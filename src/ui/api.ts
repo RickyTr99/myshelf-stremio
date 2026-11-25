@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { config } from '../config.ts';
-import { KEY_NAMES, checkKey, getKey, keyHint, keySource, keys, setKey, type KeyName } from '../secrets.ts';
+import { KEY_NAMES, checkKey, getKey, keyHint, keys, setKey, type KeyName } from '../secrets.ts';
 import { cacheDelete } from '../cache.ts';
 import { getCatalog, previewCatalog } from '../addon/catalog.ts';
 import { folderCoversQuick } from '../addon/covers.ts';
@@ -189,7 +189,7 @@ export function apiRoutes(app: FastifyInstance): void {
   });
 
   // API keys: which are set and where from, never the key itself.
-  const keyStatus = (name: KeyName) => ({ source: keySource(name), hint: keyHint(getKey(name)) });
+  const keyStatus = (name: KeyName) => ({ set: Boolean(getKey(name)), hint: keyHint(getKey(name)) });
   app.get('/api/keys', async () => Object.fromEntries(KEY_NAMES.map((n) => [n, keyStatus(n)])));
 
   // Set (after checking it with the service) or clear a key. A key the service refuses is not saved; when the service

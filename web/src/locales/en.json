@@ -202,8 +202,6 @@
     "tmdb_hint": "API Read Access Token (or v3 API key). Needed for every catalog.",
     "trakt_hint": "Client ID of an app created on Trakt. Enables the Trakt rows.",
     "mdblist_hint": "API key. Enables the MDBList rows.",
-    "from_editor": "Set",
-    "from_env": "From .env",
     "required": "Required",
     "missing": "Not set",
     "get": "Get a key",
@@ -214,6 +212,7 @@
     "invalid": "Key refused by the service",
     "unreachable": "Service not reachable, key not verified",
     "saved_unverified": "Saved, but the service was not reachable to verify it",
-    "clear_confirm": "Remove the key set here?"
+    "clear_confirm": "Delete this key? The rows that use it turn off.",
+    "set": "Set"
   }
 }

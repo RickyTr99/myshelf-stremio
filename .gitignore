@@ -1,5 +1,7 @@
 # segreti e dati locali
 .env
+.env.*
+!.env.example
 *.env
 data/
 node_modules/
