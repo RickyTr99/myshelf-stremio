@@ -15,3 +15,6 @@ dist/
 # note di lavoro, non pubbliche
 CLAUDE.md
 docs/
+
+# installazione di casa (copia sulla VPS, script)
+locale/
