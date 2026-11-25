@@ -57,7 +57,7 @@ export function buildManifest(p: LoadedProfile) {
     name: 'MyShelf',
     description: `${p.profile.name}: home rows, collections and details pages. Data from TMDB.`,
     types: ['movie', 'series'],
-    resources: p.profile.meta === false ? ['catalog'] : ['catalog', { name: 'meta', types: ['movie', 'series'], idPrefixes: ['tt', 'tmdb:', 'kitsu:'] }],
+    resources: p.profile.meta === false ? ['catalog'] : ['catalog', { name: 'meta', types: ['movie', 'series'], idPrefixes: ['tt', 'tmdb:', 'kitsu:', 'mal:', 'anilist:'] }],
     idPrefixes: ['tt'],
     catalogs: [...home, ...hidden, ...search].map(manifestCatalog),
     behaviorHints: { configurable: false, configurationRequired: false },
