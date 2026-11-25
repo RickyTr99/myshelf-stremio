@@ -102,6 +102,11 @@ The token is generated once and kept in the database; to pin it, add `"token": "
 }
 ```
 
+`"dedupe": true` on a home row leaves out the titles already among the first 20 of the home rows above it (same
+type, in profile order). Left-out titles are dropped before they are looked up on TMDB, and the source is read just
+far enough to fill the page. Clients that let users reorder rows (Nuvio) follow the profile order only when the rows
+were never reordered there, or with "Follow addons order".
+
 | `source.kind` | Fields | Notes |
 |---|---|---|
 | `builtin` | — | resolved from the catalog `id`, see below |

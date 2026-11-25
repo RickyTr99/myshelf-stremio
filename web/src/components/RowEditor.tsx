@@ -7,6 +7,7 @@ import { useI18n } from '../i18n';
 import { BTN_GHOST, BTN_PRIMARY, BTN_SECONDARY, CHIP, INPUT, LABEL, pointerFine } from '../ui';
 import { ConfirmPopover } from './ConfirmPopover';
 import { DiscoverBuilder, guidedKeys } from './DiscoverBuilder';
+import { InfoTip } from './InfoTip';
 import { Modal } from './Modal';
 import { PosterStrip } from './PosterStrip';
 import { Toggle } from './Toggle';
@@ -205,6 +206,7 @@ interface Form {
   strategy: 'interleave' | 'sequential';
   shuffle: '' | 'daily' | 'weekly';
   hideUnreleased: boolean;
+  dedupe: boolean;
   posterShape: 'poster' | 'landscape' | 'square';
 }
 
@@ -229,6 +231,7 @@ function initialForm(def?: CatalogDef): Form {
     strategy: s.strategy === 'sequential' ? 'sequential' : 'interleave',
     shuffle: def?.shuffle === 'daily' || def?.shuffle === 'weekly' ? def.shuffle : '',
     hideUnreleased: def?.hideUnreleased === true,
+    dedupe: def?.dedupe === true,
     posterShape: def?.posterShape === 'landscape' || def?.posterShape === 'square' ? def.posterShape : 'poster',
   };
 }
@@ -314,12 +317,18 @@ export function RowEditor({
           source,
           ...(f.shuffle ? { shuffle: f.shuffle } : {}),
           ...(f.hideUnreleased ? { hideUnreleased: true } : {}),
+          ...(f.dedupe ? { dedupe: true } : {}),
           ...(f.posterShape !== 'poster' ? { posterShape: f.posterShape } : {}),
         }
       : undefined;
   // The preview doesn't need a name: it uses a placeholder until one is typed.
   const previewDef = source && id ? { ...(def ?? { id, type: f.type, name: '', source }), name: f.name.trim() || id } : undefined;
-  const draft = useMemo(() => (previewDef ? [...others, previewDef] : undefined), [others, JSON.stringify(previewDef)]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The edited row keeps its place: what it leaves out (dedupe) depends on the rows above it.
+  const draft = useMemo(() => {
+    if (!previewDef) return undefined;
+    const at = editing ? catalogs.findIndex((c) => keyOf(c) === keyOf(editing)) : -1;
+    return at < 0 ? [...others, previewDef] : catalogs.map((c, i) => (i === at ? previewDef : c));
+  }, [catalogs, editing, others, JSON.stringify(previewDef)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const changeType = (type: Kind) =>
     setF((x) => ({
@@ -592,6 +601,14 @@ export function RowEditor({
                 <span className="text-sm font-medium text-gray-700 dark:text-gray-200">{t('editor.hide_unreleased')}</span>
                 <Toggle checked={f.hideUnreleased} onChange={(v) => set('hideUnreleased', v)} label={t('editor.hide_unreleased')} />
               </div>
+              {editing?.home !== false && (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-200">
+                    {t('editor.dedupe')} <InfoTip label={t('editor.dedupe')}>{t('editor.dedupe_hint')}</InfoTip>
+                  </span>
+                  <Toggle checked={f.dedupe} onChange={(v) => set('dedupe', v)} label={t('editor.dedupe')} />
+                </div>
+              )}
             </div>
 
             <div>

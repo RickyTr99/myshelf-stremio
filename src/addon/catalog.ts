@@ -1,6 +1,6 @@
 // Catalog requests: source → references → (merge, shuffle) → enrichment → filters.
 // Every response is cached; if a refresh fails or comes back empty, the last good response is served.
-import { cacheGet, cacheSet, cached, RejectedValue, trackStale } from '../cache.ts';
+import { cacheGet, cacheSet, cached, outsideScopes, RejectedValue, trackStale } from '../cache.ts';
 import { config } from '../config.ts';
 import { enrich, stripInternal, type Enriched } from '../enrich.ts';
 import { log } from '../log.ts';
@@ -18,6 +18,8 @@ import { seededShuffle } from '../util/random.ts';
 
 /** How many titles a shuffled or merged catalog draws from. */
 const POOL = 100;
+/** Deduplicated rows leave out the first DEDUPE_DEPTH titles of each home row above them. */
+export const DEDUPE_DEPTH = 20;
 
 export interface CatalogExtra { skip?: string; genre?: string; search?: string }
 
@@ -82,9 +84,78 @@ async function pageRefs(p: LoadedProfile, c: ResolvedCatalog, ctx: Ctx, offset: 
   return seededShuffle(uniqueRefs(pool), `${shuffleSeed(c)}:${c.id}`).slice(offset, offset + limit);
 }
 
-function finalize(c: ResolvedCatalog, metas: Enriched[], now = new Date()): MetaPreview[] {
-  let list = metas;
-  if (c.hideUnreleased) list = list.filter((m) => !m.released || new Date(m.released) <= now);
+// ---- Deduplication across home rows ----
+// Each home row records the IDs (IMDb and TMDB) of its first titles when its first page is built. A row with `dedupe`
+// collects those of the rows above it and drops matching references *before* enrichment: removed titles cost no
+// TMDB call, and the source is read only as far as needed to fill the page.
+
+/** IDs shown at the top of a row: [imdb, tmdb] pairs. */
+type Shown = Array<[string, number]>;
+
+const shownKey = (p: LoadedProfile, c: ResolvedCatalog) => `shown:${p.slug}:${p.updatedAt}:${c.type}:${c.id}:${shuffleSeed(c)}`;
+
+/** Home rows of the same type placed above `c`, in manifest order. */
+function rowsAbove(p: LoadedProfile, c: ResolvedCatalog): ResolvedCatalog[] {
+  const i = p.catalogs.indexOf(c);
+  return p.catalogs.slice(0, Math.max(0, i)).filter((r) => r.home && r.type === c.type && r.source.kind !== 'search');
+}
+
+export interface Exclusion { imdb: Set<string>; tmdb: Set<number> }
+
+const isExcluded = (ex: Exclusion, r: { imdb?: string; tmdb?: number }) =>
+  (r.tmdb != null && ex.tmdb.has(r.tmdb)) || (r.imdb != null && ex.imdb.has(r.imdb));
+
+function addShown(ex: Exclusion, shown: Shown): void {
+  for (const [imdb, tmdb] of shown) {
+    ex.imdb.add(imdb);
+    if (tmdb) ex.tmdb.add(tmdb);
+  }
+}
+
+/**
+ * Titles at the top of the home rows above `c`. `build`: compute a row whose record is missing (served requests);
+ * without it only what is already recorded counts (editor previews must not fetch whole homes).
+ */
+async function exclusionFor(p: LoadedProfile, c: ResolvedCatalog, build: boolean): Promise<Exclusion> {
+  const ex: Exclusion = { imdb: new Set(), tmdb: new Set() };
+  for (const r of rowsAbove(p, c)) {
+    const rec = cacheGet<Shown>(shownKey(p, r));
+    if (rec) {
+      addShown(ex, rec.value);
+      continue;
+    }
+    if (!build) continue;
+    // Built outside this row's scope: a forced refresh of this row must not refresh the rows above it.
+    const metas = await outsideScopes(() => getCatalog(p, r.type, r.id, {})).catch(() => undefined);
+    const after = cacheGet<Shown>(shownKey(p, r));
+    // Served from a copy made before the row recorded its IDs: the IMDb IDs of the response are enough.
+    addShown(ex, after?.value ?? (metas ?? []).slice(0, DEDUPE_DEPTH).map((m): [string, number] => [m.id, 0]));
+  }
+  return ex;
+}
+
+/**
+ * One page of references with the excluded titles left out, as if they were not in the source. The source is read
+ * from the start (its pages are cached) only as far as the page needs: each round asks for just the missing amount.
+ */
+async function dedupedRefs(p: LoadedProfile, c: ResolvedCatalog, ctx: Ctx, skip: number, count: number, ex: Exclusion): Promise<Ref[]> {
+  const want = skip + count;
+  let limit = want;
+  for (let round = 0; round < 6; round++) {
+    const refs = await pageRefs(p, c, ctx, 0, limit);
+    const kept = refs.filter((r) => !isExcluded(ex, r));
+    // Enough, or the source has nothing more to give.
+    if (kept.length >= want || refs.length < limit) return kept.slice(skip, want);
+    limit += want - kept.length;
+  }
+  return (await pageRefs(p, c, ctx, 0, limit)).filter((r) => !isExcluded(ex, r)).slice(skip, want);
+}
+
+function visible(c: ResolvedCatalog, metas: Enriched[], now = new Date()): Enriched[] {
+  return c.hideUnreleased ? metas.filter((m) => !m.released || new Date(m.released) <= now) : metas;
+}
+
+function finalize(c: ResolvedCatalog, list: Enriched[]): MetaPreview[] {
   return list.map((m) => {
     const out = stripInternal(m);
     if (c.posterShape === 'landscape' && m.background) return { ...out, poster: m.background, posterShape: 'landscape' as const };
@@ -104,7 +175,7 @@ export async function getCatalog(p: LoadedProfile, type: string, id: string, ext
     const q = extra.search?.trim();
     if (!q) return [];
     const refs = await searchTmdb(c.type, q, ctx, !!c.source.anime);
-    return finalize(c, await enrich(refs.slice(skip, skip + config.pageSize), ctx.language));
+    return finalize(c, visible(c, await enrich(refs.slice(skip, skip + config.pageSize), ctx.language)));
   }
 
   const base = `${p.slug}:${p.updatedAt}:${type}:${id}:${genre ?? ''}:${skip}`;
@@ -115,8 +186,16 @@ export async function getCatalog(p: LoadedProfile, type: string, id: string, ext
       // Outcome recorded here: a failed refresh may still be answered with the stored copy, without an error.
       const track = !genre && skip === 0;
       try {
-        const { value: refs, stale } = await trackStale(() => pageRefs(p, c, ctx, skip, config.pageSize));
-        const metas = finalize(c, await enrich(refs, ctx.language));
+        const ex = c.dedupe && c.home && !genre ? await exclusionFor(p, c, true) : undefined;
+        const { value: refs, stale } = await trackStale(() =>
+          ex ? dedupedRefs(p, c, ctx, skip, config.pageSize, ex) : pageRefs(p, c, ctx, skip, config.pageSize));
+        let list = visible(c, await enrich(refs, ctx.language));
+        // References that knew only one of the two IDs: the enriched title knows both.
+        if (ex) list = list.filter((m) => !isExcluded(ex, { imdb: m.id, tmdb: m.tmdbId }));
+        if (c.home && !genre && skip === 0 && list.length) {
+          cacheSet(shownKey(p, c), list.slice(0, DEDUPE_DEPTH).map((m): [string, number] => [m.id, m.tmdbId]));
+        }
+        const metas = finalize(c, list);
         if (metas.length) cacheSet(lastGood, metas);
         // Built, but from a source's old answer: the row works, its data could not be refreshed.
         if (track) recordCatalog(p.slug, type, id, !metas.length ? new Error('empty') : stale.length ? new StaleData(stale[0]!) : undefined);
@@ -145,5 +224,9 @@ export async function previewCatalog(p: LoadedProfile, type: string, id: string,
   const c = p.byKey.get(catalogKey(type, id));
   if (!c || c.source.kind === 'search') return undefined;
   const ctx: Ctx = { language: p.profile.language, region: p.profile.region };
-  return finalize(c, await enrich(await pageRefs(p, c, ctx, 0, limit), ctx.language));
+  if (!c.dedupe || !c.home) return finalize(c, visible(c, await enrich(await pageRefs(p, c, ctx, 0, limit), ctx.language)));
+  // Rows above as they are served now (recorded IDs only).
+  const ex = await exclusionFor(p, c, false);
+  const refs = await dedupedRefs(p, c, ctx, 0, limit, ex);
+  return finalize(c, visible(c, await enrich(refs, ctx.language)).filter((m) => !isExcluded(ex, { imdb: m.id, tmdb: m.tmdbId })));
 }
