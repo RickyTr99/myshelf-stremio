@@ -347,6 +347,55 @@ function NewProfileSection() {
   );
 }
 
+/** Delete the current profile (its file is kept on the server as a backup). Not the last one. */
+function DeleteProfileSection() {
+  const { t } = useI18n();
+  const { list, current, reload, select } = useProfiles();
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  if (!current || !list) return null;
+  const last = list.length < 2;
+  const remove = async () => {
+    setBusy(true);
+    setError(false);
+    try {
+      await api(`/profiles/${current.slug}`, { method: 'DELETE' });
+      const next = list.find((p) => p.slug !== current.slug);
+      if (next) select(next.slug);
+      reload();
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Section title={t('settings.delete_profile')}>
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="flex-1 min-w-48 text-sm text-gray-500 dark:text-gray-400">{t(last ? 'settings.delete_last' : 'settings.delete_hint', { x: current.name })}</p>
+        <div className="relative">
+          <button type="button" className={`${BTN_SECONDARY} text-red-600 dark:text-red-400`} disabled={last || busy} onClick={() => setConfirm((v) => !v)}>
+            {busy ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />} {t('settings.delete_profile')}
+          </button>
+          <ConfirmPopover
+            open={confirm}
+            align="right"
+            message={t('settings.delete_confirm', { x: current.name })}
+            confirmLabel={t('common.delete')}
+            onCancel={() => setConfirm(false)}
+            onConfirm={() => {
+              setConfirm(false);
+              void remove();
+            }}
+          />
+        </div>
+      </div>
+      {error && <p className="text-sm text-red-600 dark:text-red-400">{t('common.error')}</p>}
+    </Section>
+  );
+}
+
 export default function Settings() {
   const { t } = useI18n();
   return (
@@ -355,6 +404,7 @@ export default function Settings() {
       <ProfileSection />
       <KeysSection />
       <NewProfileSection />
+      <DeleteProfileSection />
     </div>
   );
 }

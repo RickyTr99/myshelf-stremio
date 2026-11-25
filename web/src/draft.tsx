@@ -73,11 +73,11 @@ export function useProfileDraft<K extends Field>(field: K): ProfileDraft<K> {
     setSaveError(null);
     try {
       const profile = { ...detail.profile, [field]: draft };
-      const r = await api<{ updatedAt: number; rows: Row[] }>(`/profiles/${current.slug}`, {
+      const r = await api<{ updatedAt: number; rows: Row[]; collectionsSync: ProfileDetail['collectionsSync'] }>(`/profiles/${current.slug}`, {
         method: 'PUT',
         body: { profile, updatedAt: detail.updatedAt },
       });
-      setDetail({ ...detail, updatedAt: r.updatedAt, rows: r.rows, profile });
+      setDetail({ ...detail, updatedAt: r.updatedAt, rows: r.rows, profile, collectionsSync: r.collectionsSync });
       reloadList();
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) setConflict(true);
@@ -112,7 +112,7 @@ export function useProfileDraft<K extends Field>(field: K): ProfileDraft<K> {
 
   const saveBar =
     detail && (dirty || conflict) ? (
-      <div className="fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] sm:bottom-6 z-40 px-3 flex justify-center pointer-events-none">
+      <div className="fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] md:bottom-6 z-40 px-3 flex justify-center pointer-events-none">
         <div className={`${CARD} pointer-events-auto shadow-xl px-4 py-3 flex flex-wrap items-center gap-3 animate-slideUp max-w-full`}>
           {conflict ? (
             <>

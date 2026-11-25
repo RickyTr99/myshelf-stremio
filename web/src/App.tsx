@@ -2,10 +2,12 @@ import { Loader2 } from 'lucide-react';
 import { Navigate, RouterProvider, createBrowserRouter } from 'react-router-dom';
 import Layout from './components/Layout';
 import Collections from './pages/Collections';
+import Details from './pages/Details';
 import Home from './pages/Home';
 import Install from './pages/Install';
 import Login from './pages/Login';
 import Settings from './pages/Settings';
+import Status from './pages/Status';
 import { ProfilesProvider } from './profiles';
 import { useSession } from './session';
 
@@ -16,6 +18,8 @@ const router = createBrowserRouter(
       children: [
         { path: '/home', element: <Home /> },
         { path: '/collections', element: <Collections /> },
+        { path: '/details', element: <Details /> },
+        { path: '/status', element: <Status /> },
         { path: '/install', element: <Install /> },
         { path: '/settings', element: <Settings /> },
         { path: '*', element: <Navigate to="/home" replace /> },

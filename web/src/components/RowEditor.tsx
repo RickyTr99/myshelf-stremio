@@ -1,11 +1,12 @@
 // Popup to create a row or edit one: source, name, options, and a live preview of the row as edited.
 // Nothing is saved here: "Apply" puts the row in the page's draft, saved with the rest of the home.
 import { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Plus, Search, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronRight, Plus, Search, Trash2, X } from 'lucide-react';
 import type { Builtins, CatalogDef, Family, Kind } from '../api';
 import { useI18n } from '../i18n';
 import { BTN_PRIMARY, BTN_SECONDARY, CHIP, INPUT, LABEL, pointerFine } from '../ui';
 import { ConfirmPopover } from './ConfirmPopover';
+import { DiscoverBuilder, guidedKeys } from './DiscoverBuilder';
 import { Modal } from './Modal';
 import { PosterStrip } from './PosterStrip';
 import { Toggle } from './Toggle';
@@ -270,6 +271,9 @@ export function RowEditor({
   const [f, setF] = useState<Form>(() => initialForm(editing));
   const [confirmDelete, setConfirmDelete] = useState(false);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }));
+  // /discover/movie and /discover/tv get the guided form.
+  const discover = /^\/discover\/(movie|tv)$/.test(f.tmdbPath.trim());
+  const guided = guidedKeys(f.type, f.tmdbParams);
 
   const others = useMemo(() => catalogs.filter((c) => !editing || keyOf(c) !== keyOf(editing)), [catalogs, editing]);
   const taken = useMemo(() => new Set(others.map(keyOf)), [others]);
@@ -375,10 +379,14 @@ export function RowEditor({
                   <input className={`${INPUT} font-mono`} list="tmdb-paths" value={f.tmdbPath} onChange={(e) => set('tmdbPath', e.target.value)} />
                   <datalist id="tmdb-paths">{TMDB_PATHS.map((p) => <option key={p} value={p} />)}</datalist>
                 </label>
-                <div>
-                  <span className={LABEL}>{t('editor.filters')}</span>
+                {discover && <DiscoverBuilder slug={slug} type={f.type} params={f.tmdbParams} onChange={(p) => set('tmdbParams', p)} />}
+                <details className="group" open={!discover}>
+                  <summary className={`${LABEL} cursor-pointer select-none list-none flex items-center gap-1 [&::-webkit-details-marker]:hidden ${discover ? '' : 'pointer-events-none'}`}>
+                    {discover && <ChevronRight size={14} className="transition-transform group-open:rotate-90" />}
+                    {t(discover ? 'discover.advanced' : 'editor.filters')}
+                  </summary>
                   <div className="flex flex-col gap-2">
-                    {f.tmdbParams.map(([k, v], i) => (
+                    {f.tmdbParams.map(([k, v], i) => (discover && guided.has(k.trim()) ? null : (
                       <div key={i} className="flex gap-2">
                         <input
                           className={`${INPUT} min-w-0 flex-1 px-3`}
@@ -402,7 +410,7 @@ export function RowEditor({
                           <X size={18} />
                         </button>
                       </div>
-                    ))}
+                    )))}
                     <datalist id="tmdb-params">{TMDB_PARAMS.map((p) => <option key={p} value={p} />)}</datalist>
                     <div className="flex flex-wrap items-center gap-3">
                       <button type="button" className={`${BTN_SECONDARY} h-9`} onClick={() => set('tmdbParams', [...f.tmdbParams, ['', '']])}>
@@ -411,7 +419,7 @@ export function RowEditor({
                       <span className="text-xs text-gray-400 font-mono">$today-90d · $region</span>
                     </div>
                   </div>
-                </div>
+                </details>
                 <label className="max-w-40">
                   <span className={LABEL}>{t('editor.max_items')}</span>
                   <input className={INPUT} inputMode="numeric" value={f.maxItems} placeholder="—" onChange={(e) => set('maxItems', e.target.value)} />

@@ -1,14 +1,14 @@
-// Page frame: header with the navigation on desktop, bottom navigation on mobile, TMDB attribution at the end.
+// Page frame: header with the navigation on desktop (md and up), bottom navigation below, TMDB attribution at the end.
 import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Check, ChevronDown, FolderOpen, Languages, LayoutList, LogOut, Moon, MoreHorizontal, PlugZap, Settings, Sun } from 'lucide-react';
+import { Activity, Check, ChevronDown, Clapperboard, FolderOpen, Languages, LayoutList, LogOut, Moon, MoreHorizontal, PlugZap, Settings, Sun } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { useProfiles } from '../profiles';
 import { useSession } from '../session';
 import { useTheme } from '../theme';
 import { hasUnsaved } from '../update';
 
-interface NavItem { to: string; label: string; Icon: ComponentType<{ size?: number; strokeWidth?: number }> }
+interface NavItem { to: string; label: string; short?: string; Icon: ComponentType<{ size?: number; strokeWidth?: number }> }
 
 function Wordmark() {
   return (
@@ -118,33 +118,35 @@ export default function Layout() {
   const items: NavItem[] = [
     { to: '/home', label: t('nav.home'), Icon: LayoutList },
     { to: '/collections', label: t('nav.collections'), Icon: FolderOpen },
+    { to: '/details', label: t('nav.details'), Icon: Clapperboard },
+    { to: '/status', label: t('nav.status'), Icon: Activity },
     { to: '/install', label: t('nav.install'), Icon: PlugZap },
-    { to: '/settings', label: t('nav.settings'), Icon: Settings },
+    { to: '/settings', label: t('nav.settings'), short: t('nav.settings_short'), Icon: Settings },
   ];
 
   const desktop = ({ isActive }: { isActive: boolean }) =>
-    `flex flex-col items-center gap-1.5 w-28 py-3.5 rounded-full transition-colors text-xs font-semibold ${
+    `flex flex-col items-center gap-1.5 w-[86px] lg:w-28 py-3.5 rounded-full transition-colors text-xs font-semibold ${
       isActive
         ? 'bg-accent-100 text-accent-600 dark:bg-accent-400/25 dark:text-accent-300'
         : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-black/5 dark:hover:bg-white/5'
     }`;
   const mobile = ({ isActive }: { isActive: boolean }) =>
-    `flex flex-col items-center justify-center gap-0.5 min-w-[60px] flex-1 py-3 px-3 rounded-full transition-colors ${
+    `flex flex-col items-center justify-center gap-0.5 min-w-0 flex-1 py-3 px-0.5 rounded-full transition-colors ${
       isActive ? 'bg-accent-100 text-accent-700 dark:bg-accent-400/30 dark:text-accent-300 font-bold' : 'text-gray-500 dark:text-gray-400 font-medium'
     }`;
 
   return (
     <div className="min-h-screen bg-page flex flex-col">
-      <header className="px-5 sm:px-10 pt-[calc(1rem+env(safe-area-inset-top))] pb-4 sm:pt-[calc(1.25rem+env(safe-area-inset-top))] sm:pb-5 flex items-center justify-between sm:grid sm:grid-cols-[1fr_auto_1fr] sticky top-0 z-40 pointer-events-none fade-top-nav">
+      <header className="px-5 sm:px-10 pt-[calc(1rem+env(safe-area-inset-top))] pb-4 sm:pt-[calc(1.25rem+env(safe-area-inset-top))] sm:pb-5 flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] sticky top-0 z-40 pointer-events-none fade-top-nav">
         <NavLink
           to="/home"
-          className="pointer-events-auto sm:justify-self-start transition-opacity duration-150"
+          className="pointer-events-auto md:justify-self-start transition-opacity duration-150"
           style={{ opacity: wordmarkOpacity, pointerEvents: wordmarkOpacity === 0 ? 'none' : undefined }}
         >
           <Wordmark />
         </NavLink>
 
-        <nav className="hidden sm:flex pointer-events-auto items-center bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-full p-1.5 shadow-[0_4px_16px_rgba(60,45,30,.08)]">
+        <nav className="hidden md:flex pointer-events-auto items-center bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-full p-1.5 shadow-[0_4px_16px_rgba(60,45,30,.08)]">
           {items.map(({ to, label, Icon }) => (
             <NavLink key={to} to={to} className={desktop}>
               <Icon size={18} strokeWidth={1.8} />
@@ -153,27 +155,27 @@ export default function Layout() {
           ))}
         </nav>
 
-        <div className="flex pointer-events-auto items-center justify-end sm:justify-self-end gap-2 sm:gap-2.5">
+        <div className="flex pointer-events-auto items-center justify-end md:justify-self-end gap-2 sm:gap-2.5">
           <ProfileSwitcher />
           <UserMenu />
         </div>
       </header>
 
-      <main key={location.pathname} className="flex-1 px-4 sm:px-8 pt-2 pb-8 max-w-5xl mx-auto w-full animate-fadeIn">
+      <main key={location.pathname} className="flex-1 px-4 sm:px-8 pt-2 pb-8 max-w-6xl mx-auto w-full animate-fadeIn">
         <Outlet />
       </main>
 
-      <footer className="px-4 sm:px-8 pb-32 sm:pb-8 max-w-5xl mx-auto w-full text-[11px] leading-snug text-gray-400 dark:text-gray-500 text-center">
+      <footer className="px-4 sm:px-8 pb-32 md:pb-8 max-w-6xl mx-auto w-full text-[11px] leading-snug text-gray-400 dark:text-gray-500 text-center">
         {t('footer.tmdb')}
       </footer>
 
-      <div className="sm:hidden fixed bottom-0 inset-x-0 h-28 pointer-events-none z-30 fade-bottom-nav" />
-      <nav className="sm:hidden fixed bottom-0 inset-x-0 z-40 px-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2">
+      <div className="md:hidden fixed bottom-0 inset-x-0 h-28 pointer-events-none z-30 fade-bottom-nav" />
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 px-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2">
         <div className="flex items-center bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-full p-1.5 gap-0.5">
-          {items.map(({ to, label, Icon }) => (
+          {items.map(({ to, label, short, Icon }) => (
             <NavLink key={to} to={to} className={mobile}>
               <Icon size={18} strokeWidth={1.8} />
-              <span className="text-[10px] font-semibold leading-none">{label}</span>
+              <span className="text-[10px] font-semibold leading-none truncate max-w-full">{short ?? label}</span>
             </NavLink>
           ))}
         </div>

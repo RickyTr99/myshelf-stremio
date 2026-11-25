@@ -35,7 +35,7 @@ export type Kind = 'movie' | 'series';
 
 export interface ProfileSummary { slug: string; name: string; catalogs: number; collections: number; installUrl: string; updatedAt: number }
 
-export interface Row { id: string; type: Kind; name: string; kind: string; available: boolean; reason?: string }
+export interface Row { id: string; type: Kind; name: string; kind: string; available: boolean; reason?: string; usedIn?: string[] }
 
 export interface CatalogDef { id: string; type: Kind; name: string; home?: boolean; source: { kind: string; [k: string]: unknown }; [k: string]: unknown }
 
@@ -75,6 +75,9 @@ export interface ProfileDetail {
   collectionsUrl: string;
   profile: Profile;
   rows: Row[];
+  /** Last download of collections.json; current: nothing changed since. Null: never downloaded. */
+  collectionsSync: { at: number; current: boolean } | null;
+  client: { seen: Partial<Record<RequestKind, { at: number; ua?: string }>>; counts: Record<RequestKind, number> };
 }
 
 export interface PreviewItem { id: string; name: string; poster?: string; year?: string }
@@ -84,3 +87,54 @@ export type Family = 'tmdb' | 'trakt' | 'anime' | 'genre' | 'studio' | 'franchis
 export interface BuiltinEntry { id: string; type: Kind; name: string; family: Family; kind: string }
 
 export interface Builtins { catalogs: BuiltinEntry[]; services: { key: string; label: string }[] }
+
+// Status page and row health (GET /api/status, /api/profiles/:slug/rows/status).
+export type SourceName = 'tmdb' | 'trakt' | 'mdblist' | 'tvdb' | 'anilist' | 'arm' | 'kitsu' | 'animelists' | 'flixpatrol';
+export interface SourceState { ok: number; errors: number; lastOk?: number; lastError?: number; lastMessage?: string; quota?: { limit: number; remaining: number; at: number } }
+export interface Failure { at: number; message: string; stale: boolean }
+export interface LastGood { count: number; at: number }
+export type RequestKind = 'manifest' | 'catalog' | 'meta';
+export interface ProfileStatus {
+  slug: string;
+  name: string;
+  meta: boolean;
+  seen: Partial<Record<RequestKind, { at: number; ua?: string }>>;
+  counts: Record<RequestKind, number>;
+  failing: Array<{ id: string; type: Kind; name: string; home: boolean; failure: Failure; lastGood?: LastGood }>;
+  unavailable: number;
+}
+export interface ServerStatus {
+  version: string;
+  startedAt: number;
+  keys: { tmdb: boolean; trakt: boolean; mdblist: boolean; tvdb: boolean };
+  sources: Partial<Record<SourceName, SourceState>>;
+  animeList: { entries: number; loadedAt: number; fileAt: number | null };
+  profiles: ProfileStatus[];
+}
+export interface RowStatus { type: Kind; id: string; lastGood: LastGood | null; failure: Failure | null }
+
+// Details page (GET /api/profiles/:slug/meta/:type/:id), as the client receives it.
+export interface Person { name: string; character?: string; photo?: string | null; tmdbId: number }
+export interface MetaVideo { id: string; title: string; season: number; episode: number; released?: string; overview?: string; thumbnail?: string; runtime?: string }
+export interface FullMeta {
+  id: string;
+  type: string;
+  name: string;
+  description?: string;
+  poster?: string;
+  background?: string;
+  logo?: string;
+  genres?: string[];
+  releaseInfo?: string;
+  status?: string;
+  runtime?: string;
+  imdbRating?: string;
+  country?: string;
+  director?: string[];
+  writer?: string[];
+  trailers?: Array<{ ytId: string; name: string; lang: string }>;
+  app_extras?: { cast?: Person[]; directors?: Person[]; writers?: Person[]; certification?: string; seasonPosters?: Record<string, string> };
+  behaviorHints?: { defaultVideoId?: string; hasScheduledVideos?: boolean };
+  videos?: MetaVideo[];
+}
+export interface FindResult { type: Kind; id: string; name: string; year?: string; poster?: string }

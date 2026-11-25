@@ -17,10 +17,19 @@ One container, SQLite, no other services. Free software (AGPL-3.0-or-later), **b
 - **Never an empty home**: every catalog keeps its last good response and serves it when a source is down.
 - **~250 predefined catalogs** for collections: genres, studios, franchises, streaming services, TV networks.
   They are hidden from the home and reachable from Nuvio collections.
-- **Web editor** at `/ui`: home rows (add from any source with a live preview, edit, reorder by dragging, show or
-  hide, delete), Nuvio collections (collections and folders, their catalogs, tile shape, cover), API keys (checked
-  with the service before saving), new profiles (empty or imported from a file), install links and QR code.
-  Password protected, English and Italian, light and dark theme.
+- **Web editor** at `/ui`, password protected, English and Italian, light and dark theme:
+  - **Home**: rows with a live poster preview, how many titles and when each was last refreshed, problems, a
+    "refresh now" button; add from any source with a live preview (TMDB discover with a guided form: genres to
+    include or exclude, release period with rolling dates, rating, language, streaming services), edit, reorder by
+    dragging, show or hide, delete. Hidden catalogs show which collection folders use them.
+  - **Collections** for Nuvio (collections and folders, their catalogs, tile shape, cover), with a warning when Nuvio's
+    copy is out of date.
+  - **Details**: any title's details page as the client gets it, found by name or ID, with every episode's ID.
+  - **Status**: first-run checklist, whether a client is using the profile, each source's health and API quota,
+    rows whose last refresh failed.
+  - **Install**: links, QR code, step-by-step guide for Nuvio and Stremio. **Settings**: profile, details pages,
+    API keys (checked with the service before saving), new profiles (empty or imported from a file), deleting a
+    profile.
 - **Collection covers**: folders without an image get one drawn by MyShelf: a backdrop from their catalogs with the
   studio/network logo or the folder title, 16:9 or square like the tile.
 - **Profiles**: one profile = one home, each with its own secret install URL.
