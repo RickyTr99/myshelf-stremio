@@ -89,7 +89,7 @@ export interface BuiltinEntry { id: string; type: Kind; name: string; family: Fa
 export interface Builtins { catalogs: BuiltinEntry[]; services: { key: string; label: string }[] }
 
 // Status page and row health (GET /api/status, /api/profiles/:slug/rows/status).
-export type SourceName = 'tmdb' | 'trakt' | 'mdblist' | 'tvdb' | 'anilist' | 'arm' | 'kitsu' | 'animelists' | 'flixpatrol';
+export type SourceName = 'tmdb' | 'trakt' | 'mdblist' | 'tvdb' | 'anilist' | 'arm' | 'kitsu' | 'animelists' | 'imdb';
 export interface SourceState { ok: number; errors: number; lastOk?: number; lastError?: number; lastMessage?: string; quota?: { limit: number; remaining: number; at: number } }
 export interface Failure { at: number; message: string; stale: boolean }
 export interface LastGood { count: number; at: number }

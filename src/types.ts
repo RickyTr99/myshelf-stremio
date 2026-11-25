@@ -39,7 +39,7 @@ export type SourceDef =
   | { kind: 'mdblist'; listId: number }
   /** Anime with an episode aired in the last `days` days (AniList). */
   | { kind: 'anime_airing'; days?: number }
-  /** Top 10 of a streaming service (FlixPatrol, optional), with a TMDB fallback. */
+  /** "Top 10" of a streaming service, approximated with TMDB (src/sources/chart.ts). */
   | { kind: 'chart'; service: string; region?: string }
   /** Several catalogs of this profile in one row. */
   | { kind: 'merged'; members: string[]; strategy?: 'interleave' | 'sequential' }

@@ -18,6 +18,10 @@ function fakeTmdb(opts: { down?: () => boolean; future?: number[] } = {}) {
     const p = url.pathname.replace('/3', '');
     const page = Number(url.searchParams.get('page') ?? 1);
     let m: RegExpExecArray | null;
+    if ((m = /^\/(movie|tv)\/(\d+)\/watch\/providers$/.exec(p))) {
+      // Odd ids on Netflix in Italy, even ones on Prime Video.
+      return { results: { IT: { flatrate: [{ provider_id: Number(m[2]) % 2 ? 8 : 119 }] } } };
+    }
     if ((m = /^\/(movie|tv)\/(\d+)$/.exec(p))) {
       const id = Number(m[2]);
       const future = opts.future?.includes(id);
@@ -108,8 +112,9 @@ test('catalog: merged rows interleave their members', async () => {
   try {
     const lp = loadProfile(saveProfile('c4', profile()).token)!;
     const ids = (await getCatalog(lp, 'movie', 'mix', {}))!.map((m) => m.id);
-    assert.deepEqual(ids.slice(0, 4), ['tt1101', 'tt1201', 'tt1102', 'tt1202']);
-    assert.equal(ids.length, 20);
+    // Charts: trending titles on each service (odd ids Netflix, even Prime), alternated; id 13 has no IMDb ID.
+    assert.deepEqual(ids.slice(0, 4), ['tt1001', 'tt1002', 'tt1003', 'tt1004']);
+    assert.equal(ids.length, 19);
   } finally {
     f.restore();
   }

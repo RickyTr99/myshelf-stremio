@@ -5,17 +5,14 @@
 // Episodes without a season number (most specials) are not in the index.
 import fs from 'node:fs';
 import path from 'node:path';
-import readline from 'node:readline';
-import { Readable } from 'node:stream';
-import type { ReadableStream } from 'node:stream/web';
-import zlib from 'node:zlib';
+import { Worker } from 'node:worker_threads';
 import Database from 'better-sqlite3';
 import { config } from '../config.ts';
 import { USER_AGENT } from '../http.ts';
 import { log } from '../log.ts';
 import { recordRequest } from '../status.ts';
 
-const URL = 'https://datasets.imdbws.com/title.episode.tsv.gz';
+const DATASET = 'https://datasets.imdbws.com/title.episode.tsv.gz';
 const DAY = 86400_000;
 
 export interface ImdbEpisode { season: number; episode: number; tconst: number }
@@ -52,54 +49,36 @@ export function indexImdbEpisodes(rows: [number, number, number, number][]): voi
   db.transaction(() => { for (const r of rows) ins.run(...r); })();
 }
 
-/** Streams the dataset into a new index file, then swaps it in. */
+/** Builds a new index file in a worker thread (bounded memory), then swaps it in. */
 async function build(f: string): Promise<number> {
-  const res = await fetch(URL, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(10 * 60_000) });
-  recordRequest(URL, res.ok, res.ok ? undefined : `HTTP ${res.status}`);
-  if (!res.ok || !res.body) throw new Error(`IMDb datasets: HTTP ${res.status}`);
   const tmp = `${f}.tmp`;
   fs.mkdirSync(path.dirname(f), { recursive: true });
   fs.rmSync(tmp, { force: true });
-  const out = new Database(tmp);
-  try {
-    out.pragma('journal_mode = OFF');
-    out.pragma('synchronous = OFF');
-    out.exec(SCHEMA);
-    const ins = out.prepare('INSERT OR IGNORE INTO ep VALUES (?, ?, ?, ?)');
-    const flush = out.transaction((rows: number[][]) => { for (const r of rows) ins.run(r[0], r[1], r[2], r[3]); });
-    const lines = readline.createInterface({
-      input: Readable.fromWeb(res.body as ReadableStream).pipe(zlib.createGunzip()),
-      crlfDelay: Infinity,
+  // Sources run as .ts in development and as .js once built.
+  const ext = import.meta.url.endsWith('.ts') ? '.ts' : '.js';
+  const r = await new Promise<{ status?: number; count?: number; error?: string }>((resolve, reject) => {
+    const w = new Worker(new URL(`./build-worker${ext}`, import.meta.url), {
+      workerData: { url: DATASET, file: tmp, userAgent: USER_AGENT, schema: SCHEMA },
+      resourceLimits: { maxOldGenerationSizeMb: 48, maxYoungGenerationSizeMb: 8 },
     });
-    let batch: number[][] = [];
-    let count = 0;
-    let header = true;
-    for await (const line of lines) {
-      if (header) { header = false; continue; }
-      // tconst, parentTconst, seasonNumber, episodeNumber; \N when missing.
-      const [t, p, s, e] = line.split('\t');
-      const season = Number(s);
-      const episode = Number(e);
-      if (!Number.isInteger(season) || !Number.isInteger(episode) || !t?.startsWith('tt') || !p?.startsWith('tt')) continue;
-      batch.push([Number(p.slice(2)), season, episode, Number(t.slice(2))]);
-      if (batch.length >= 50_000) {
-        flush(batch);
-        count += batch.length;
-        batch = [];
-      }
+    w.once('message', resolve);
+    w.once('error', reject);
+    w.once('exit', (code) => reject(new Error(`IMDb datasets: worker exited (${code})`)));
+  });
+  try {
+    if (r.error) {
+      recordRequest(DATASET, false, r.error);
+      throw new Error(`IMDb datasets: ${r.error}`);
     }
-    flush(batch);
-    count += batch.length;
-    if (count < 100_000) throw new Error(`IMDb datasets: only ${count} episodes`);
-    out.close();
+    recordRequest(DATASET, r.status === 200, r.status === 200 ? undefined : `HTTP ${r.status}`);
+    if (r.status !== 200) throw new Error(`IMDb datasets: HTTP ${r.status}`);
+    if ((r.count ?? 0) < 100_000) throw new Error(`IMDb datasets: only ${r.count} episodes`);
     db?.close();
     fs.renameSync(tmp, f);
     db = open(f);
-    return count;
-  } catch (e) {
-    if (out.open) out.close();
+    return r.count!;
+  } finally {
     fs.rmSync(tmp, { force: true });
-    throw e;
   }
 }
 

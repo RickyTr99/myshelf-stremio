@@ -30,7 +30,7 @@ const SOURCES: Array<{ name: SourceName; key?: keyof ServerStatus['keys']; optio
   { name: 'arm' },
   { name: 'kitsu' },
   { name: 'animelists' },
-  { name: 'flixpatrol', optional: true },
+  { name: 'imdb' },
 ];
 
 function health(s: SourceState | undefined, hasKey: boolean): Health {
