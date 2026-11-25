@@ -1,0 +1,133 @@
+// Editor API: profiles (read, save), catalog previews, server status. Mounted under /api, session required.
+import fs from 'node:fs';
+import path from 'node:path';
+import type { FastifyInstance } from 'fastify';
+import { config, keys } from '../config.ts';
+import { getCatalog } from '../addon/catalog.ts';
+import { resolveBuiltin } from '../catalogs/registry.ts';
+import { publicBase } from '../addon/routes.ts';
+import { log } from '../log.ts';
+import { catalogKey } from '../profile/resolve.ts';
+import { getProfileBySlug, installUrl, listProfiles, loadProfile, parseProfile, saveProfile, slugify } from '../profile/store.ts';
+import { ProfileError } from '../profile/validate.ts';
+import type { Profile } from '../types.ts';
+import { VERSION } from '../version.ts';
+
+const PREVIEW_MAX = 20;
+
+/** The editor shows posters ~70px wide: ask TMDB for its smallest useful size. */
+const smallPoster = (url?: string) => url?.replace(/(image\.tmdb\.org\/t\/p\/)w\d+\//, '$1w185/');
+
+/** The file a profile was loaded from (<data>/profiles/<name>.json), if any. */
+function profileFile(slug: string): string | undefined {
+  const dir = path.join(config.dataDir, 'profiles');
+  if (!fs.existsSync(dir)) return undefined;
+  const f = fs.readdirSync(dir).find((f) => f.endsWith('.json') && slugify(path.basename(f, '.json')) === slug);
+  return f && path.join(dir, f);
+}
+
+/**
+ * Profile files are loaded at every start and would overwrite what the editor saved: the editor writes the file
+ * too. A token kept in the file stays there.
+ */
+function writeProfileFile(slug: string, profile: Profile): void {
+  const file = profileFile(slug);
+  if (!file) return;
+  let token: unknown;
+  try {
+    token = (JSON.parse(fs.readFileSync(file, 'utf8')) as { token?: unknown }).token;
+  } catch {
+    /* unreadable file: rewrite it */
+  }
+  const out = typeof token === 'string' ? { token, ...profile } : profile;
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(out, null, 2) + '\n');
+  fs.renameSync(tmp, file);
+}
+
+/** Declared catalogs as the editor shows them: resolved name and source, or why they are off. */
+function editorRows(slug: string) {
+  const sp = getProfileBySlug(slug);
+  if (!sp) return undefined;
+  const lp = loadProfile(sp.token)!;
+  return sp.profile.catalogs.map((def) => {
+    const r = lp.byKey.get(catalogKey(def.type, def.id));
+    const off = lp.unavailable.find((u) => u.id === def.id && u.type === def.type);
+    return {
+      id: def.id,
+      type: def.type,
+      name: r?.name || def.name || def.id,
+      // An unavailable predefined catalog still has a known source (e.g. Trakt without its key).
+      kind: r?.source.kind ?? (def.source.kind === 'builtin' ? resolveBuiltin(def.id, sp.profile.language)?.source.kind : undefined) ?? def.source.kind,
+      available: Boolean(r),
+      ...(off ? { reason: off.reason } : {}),
+    };
+  });
+}
+
+export function apiRoutes(app: FastifyInstance): void {
+  app.get('/api/status', async () => ({
+    version: VERSION,
+    keys: { tmdb: keys.tmdb(), trakt: keys.trakt(), mdblist: keys.mdblist() },
+  }));
+
+  app.get('/api/profiles', async (req) =>
+    listProfiles().map((p) => ({
+      slug: p.slug,
+      name: p.profile.name,
+      catalogs: p.profile.catalogs.length,
+      collections: p.profile.collections?.length ?? 0,
+      installUrl: installUrl(p.token, publicBase(req)),
+      updatedAt: p.updatedAt,
+    })),
+  );
+
+  app.get<{ Params: { slug: string } }>('/api/profiles/:slug', async (req, reply) => {
+    const sp = getProfileBySlug(req.params.slug);
+    if (!sp) return reply.code(404).send({ error: 'not found' });
+    const base = publicBase(req);
+    return {
+      slug: sp.slug,
+      updatedAt: sp.updatedAt,
+      installUrl: installUrl(sp.token, base),
+      collectionsUrl: `${base}/${sp.token}/collections.json`,
+      profile: sp.profile,
+      rows: editorRows(sp.slug),
+    };
+  });
+
+  // Save the whole profile. `updatedAt` must match the stored one: two tabs (or the file) can't overwrite each other.
+  app.put<{ Params: { slug: string }; Body: { profile?: unknown; updatedAt?: unknown } }>('/api/profiles/:slug', async (req, reply) => {
+    const sp = getProfileBySlug(req.params.slug);
+    if (!sp) return reply.code(404).send({ error: 'not found' });
+    if (req.body?.updatedAt !== sp.updatedAt) return reply.code(409).send({ error: 'changed' });
+    let profile: Profile;
+    try {
+      profile = parseProfile(req.body.profile);
+    } catch (e) {
+      if (e instanceof ProfileError) return reply.code(400).send({ error: e.message });
+      throw e;
+    }
+    const saved = saveProfile(sp.slug, profile, sp.token);
+    try {
+      writeProfileFile(sp.slug, profile);
+    } catch (e) {
+      log.error(`profile file for "${sp.slug}" not written`, e);
+    }
+    log.info(`profile "${sp.slug}" saved from the editor`);
+    return { updatedAt: saved.updatedAt, rows: editorRows(sp.slug) };
+  });
+
+  // First items of a catalog, for the poster strip of each row.
+  app.get<{ Params: { slug: string; type: string; id: string } }>('/api/profiles/:slug/preview/:type/:id', async (req, reply) => {
+    const sp = getProfileBySlug(req.params.slug);
+    const lp = sp && loadProfile(sp.token);
+    if (!lp) return reply.code(404).send({ error: 'not found' });
+    const metas = await getCatalog(lp, req.params.type, req.params.id, {});
+    if (!metas) return reply.code(404).send({ error: 'not found' });
+    reply.header('Cache-Control', 'private, max-age=300');
+    return {
+      metas: metas.slice(0, PREVIEW_MAX).map((m) => ({ id: m.id, name: m.name, poster: smallPoster(m.poster), year: m.releaseInfo })),
+    };
+  });
+}

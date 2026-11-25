@@ -1,0 +1,82 @@
+{
+  "nav": {
+    "home": "Home",
+    "install": "Install"
+  },
+  "menu": {
+    "theme_dark": "Dark theme",
+    "theme_light": "Light theme",
+    "language": "Italiano",
+    "logout": "Log out",
+    "profile": "Profile"
+  },
+  "login": {
+    "title": "Sign in",
+    "password": "Password",
+    "submit": "Sign in",
+    "wrong": "Wrong password",
+    "locked": "Too many attempts, try again in 15 minutes",
+    "disabled": "Editor disabled",
+    "disabled_hint": "Set UI_PASSWORD in the .env file and restart"
+  },
+  "common": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "error": "Error",
+    "retry": "Retry",
+    "loading": "Loading…",
+    "copy": "Copy",
+    "copied": "Copied",
+    "reload": "Reload"
+  },
+  "home": {
+    "title": "Home rows",
+    "summary": "{shown} in home · {hidden} hidden",
+    "unsaved": "Unsaved changes",
+    "conflict": "Profile changed elsewhere",
+    "empty": "Empty",
+    "off": "Off",
+    "visible": "In home",
+    "hidden": "Hidden",
+    "drag": "Drag",
+    "no_profiles": "No profiles",
+    "no_profiles_hint": "Put a file in data/profiles/ or use the import command",
+    "leave": "There are unsaved changes. Leave?",
+    "hidden_rows": "Hidden"
+  },
+  "type": {
+    "movie": "Movies",
+    "series": "Series"
+  },
+  "kind": {
+    "tmdb": "TMDB",
+    "tmdb_collections": "Collections",
+    "trakt": "Trakt",
+    "mdblist": "MDBList",
+    "anime_airing": "Airing anime",
+    "chart": "Chart",
+    "merged": "Merged",
+    "search": "Search",
+    "builtin": "Predefined"
+  },
+  "reason": {
+    "unknown catalog": "Unknown catalog",
+    "no available members": "No available catalogs",
+    "missing": "{x} missing"
+  },
+  "install": {
+    "title": "Install",
+    "manifest": "Addon",
+    "manifest_hint": "Paste the address in Stremio or Nuvio",
+    "open_stremio": "Open in Stremio",
+    "collections": "Collections for Nuvio",
+    "collections_hint": "Import in Nuvio after every change to the collections",
+    "download": "Download",
+    "secret": "The address contains the profile key: don't share it"
+  },
+  "footer": {
+    "tmdb": "Data and images from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB."
+  }
+}

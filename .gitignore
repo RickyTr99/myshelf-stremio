@@ -3,6 +3,7 @@
 *.env
 data/
 node_modules/
+web/dist/
 dist/
 !.env.example
 

@@ -1,11 +1,4 @@
-// Test setup: fake keys, in-memory database, fetch stub.
-process.env.TMDB_TOKEN ||= 'test-token';
-process.env.LOG_LEVEL = 'error';
-// Files written by the code under test (collection covers) go to a temporary directory.
-const { mkdtempSync } = await import('node:fs');
-const { tmpdir } = await import('node:os');
-process.env.DATA_DIR = mkdtempSync(`${tmpdir()}/myshelf-test-`);
-
+// Test setup: in-memory database, fetch stub. The environment is set by test/env.ts (--import).
 const { resetDb } = await import('../src/db.ts');
 resetDb(':memory:');
 

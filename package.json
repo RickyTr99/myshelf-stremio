@@ -13,8 +13,10 @@
     "start": "node dist/index.js",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test --test-reporter=spec 'test/**/*.test.ts'",
-    "cli": "node --env-file-if-exists=.env src/cli.ts"
+    "test": "node --import ./test/env.ts --test --test-reporter=spec 'test/**/*.test.ts'",
+    "cli": "node --env-file-if-exists=.env src/cli.ts",
+    "build:web": "npm --prefix web ci --include=dev && npm --prefix web run build",
+    "dev:web": "npm --prefix web run dev"
   },
   "dependencies": {
     "better-sqlite3": "^12.4.1",
