@@ -126,3 +126,14 @@ export async function getCatalog(p: LoadedProfile, type: string, id: string, ext
     return [];
   }
 }
+
+/**
+ * First page of a catalog that may not be saved yet (editor preview). Nothing is stored at catalog level, so drafts
+ * never become a "last good" response; the source HTTP responses are still cached as usual.
+ */
+export async function previewCatalog(p: LoadedProfile, type: string, id: string, limit: number): Promise<MetaPreview[] | undefined> {
+  const c = p.byKey.get(catalogKey(type, id));
+  if (!c || c.source.kind === 'search') return undefined;
+  const ctx: Ctx = { language: p.profile.language, region: p.profile.region };
+  return finalize(c, await enrich(await pageRefs(p, c, ctx, 0, limit), ctx.language));
+}

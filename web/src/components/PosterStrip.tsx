@@ -1,17 +1,35 @@
-// First posters of a catalog, loaded when the row scrolls into view (a home has dozens of rows).
+// First posters of a catalog, loaded when the row scrolls into view (a home has dozens of rows). With `draft` the
+// row is previewed as edited (not saved yet): the server resolves it from the editor's draft catalogs.
 import { useEffect, useRef, useState } from 'react';
-import { api, type Kind, type PreviewItem } from '../api';
-import { useI18n } from '../i18n';
+import { ApiError, api, type CatalogDef, type Kind, type PreviewItem } from '../api';
+import { reasonText, useI18n } from '../i18n';
 
 const SHOWN = 12;
 const POSTER = 'shrink-0 w-[60px] sm:w-[68px] aspect-[2/3] rounded-md';
 
-export function PosterStrip({ slug, type, id, version }: { slug: string; type: Kind; id: string; version: number }) {
+export function PosterStrip({
+  slug,
+  type,
+  id,
+  version,
+  draft,
+  delay = 0,
+}: {
+  slug: string;
+  type: Kind;
+  id: string;
+  /** Changes when the saved profile changes. */
+  version: number | string;
+  draft?: CatalogDef[];
+  /** Wait before loading (ms): the editor previews while typing. */
+  delay?: number;
+}) {
   const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
   const [items, setItems] = useState<PreviewItem[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const draftKey = draft ? JSON.stringify(draft) : '';
 
   useEffect(() => {
     const el = ref.current;
@@ -24,20 +42,27 @@ export function PosterStrip({ slug, type, id, version }: { slug: string; type: K
   useEffect(() => {
     if (!visible) return;
     let live = true;
-    setFailed(false);
-    api<{ metas: PreviewItem[] }>(`/profiles/${slug}/preview/${type}/${encodeURIComponent(id)}`)
-      .then((r) => live && setItems(r.metas.slice(0, SHOWN)))
-      .catch(() => live && setFailed(true));
+    setItems(null);
+    setError(null);
+    const timer = setTimeout(() => {
+      const req = draftKey
+        ? api<{ metas: PreviewItem[] }>(`/profiles/${slug}/preview`, { method: 'POST', body: { catalogs: JSON.parse(draftKey), type, id } })
+        : api<{ metas: PreviewItem[] }>(`/profiles/${slug}/preview/${type}/${encodeURIComponent(id)}`);
+      req
+        .then((r) => live && setItems(r.metas.slice(0, SHOWN)))
+        .catch((e) => live && setError(e instanceof ApiError && e.status === 422 ? reasonText(t, e.message) : t('common.error')));
+    }, delay);
     return () => {
       live = false;
+      clearTimeout(timer);
     };
-  }, [visible, slug, type, id, version]);
+  }, [visible, slug, type, id, version, draftKey, delay, t]);
 
   return (
     <div ref={ref} className="flex gap-1.5 overflow-x-auto scrollbar-none -mx-1 px-1 min-h-[90px] sm:min-h-[102px]">
-      {items === null && !failed &&
+      {items === null && !error &&
         Array.from({ length: 8 }, (_, i) => <div key={i} className={`${POSTER} bg-gray-100 dark:bg-gray-800 animate-pulse`} />)}
-      {failed && <p className="text-xs text-gray-400 self-center">{t('common.error')}</p>}
+      {error && <p className="text-xs text-gray-400 self-center">{error}</p>}
       {items?.length === 0 && <p className="text-xs text-gray-400 self-center">{t('home.empty')}</p>}
       {items?.map((m) =>
         m.poster ? (

@@ -1,0 +1,608 @@
+// Popup to create a row or edit one: source, name, options, and a live preview of the row as edited.
+// Nothing is saved here: "Apply" puts the row in the page's draft, saved with the rest of the home.
+import { useMemo, useState } from 'react';
+import { ArrowDown, ArrowUp, Plus, Search, Trash2, X } from 'lucide-react';
+import type { BuiltinEntry, Builtins, CatalogDef, Family, Kind } from '../api';
+import { useI18n } from '../i18n';
+import { BTN_PRIMARY, BTN_SECONDARY, CHIP, INPUT, LABEL, pointerFine } from '../ui';
+import { ConfirmPopover } from './ConfirmPopover';
+import { Modal } from './Modal';
+import { PosterStrip } from './PosterStrip';
+import { Toggle } from './Toggle';
+
+export const keyOf = (c: { type: string; id: string }) => `${c.type}:${c.id}`;
+
+const SOURCE_KINDS = ['builtin', 'tmdb', 'trakt', 'mdblist', 'tmdb_collections', 'anime_airing', 'chart', 'merged'] as const;
+type SourceKind = (typeof SOURCE_KINDS)[number];
+
+const FAMILIES: Family[] = ['tmdb', 'genre', 'service', 'chart', 'studio', 'franchise', 'network', 'trakt', 'anime'];
+
+const TMDB_PATHS = [
+  '/discover/movie', '/discover/tv', '/trending/movie/week', '/trending/tv/week', '/trending/movie/day', '/trending/tv/day',
+  '/movie/popular', '/movie/top_rated', '/movie/now_playing', '/movie/upcoming', '/tv/popular', '/tv/top_rated',
+  '/tv/on_the_air', '/tv/airing_today',
+];
+const TMDB_PARAMS = [
+  'sort_by', 'with_genres', 'without_genres', 'with_keywords', 'with_companies', 'with_networks', 'with_watch_providers',
+  'watch_region', 'with_watch_monetization_types', 'with_original_language', 'vote_count.gte', 'vote_average.gte',
+  'primary_release_date.gte', 'primary_release_date.lte', 'first_air_date.gte', 'first_air_date.lte', 'with_release_type',
+  'region', 'with_runtime.gte',
+];
+const TRAKT_PATHS = [
+  '/movies/watched/weekly', '/shows/watched/weekly', '/movies/played/weekly', '/shows/played/weekly', '/movies/trending',
+  '/shows/trending', '/movies/popular', '/shows/popular', '/movies/anticipated', '/shows/anticipated',
+];
+
+const suffix = (type: Kind) => (type === 'movie' ? 'movies' : 'series');
+
+function slugify(s: string): string {
+  return s
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 40);
+}
+
+/** A readable ID for a row created here, unique among the profile's catalogs of that type. */
+function newId(name: string, kind: string, type: Kind, taken: Set<string>): string {
+  const base = slugify(name) || kind;
+  let id = `${base}_${suffix(type)}`;
+  for (let n = 2; taken.has(`${type}:${id}`); n++) id = `${base}_${n}_${suffix(type)}`;
+  return id;
+}
+
+/** Labelled choice between a few values. */
+function Segmented<V extends string>({ value, options, onChange }: { value: V; options: { value: V; label: string }[]; onChange: (v: V) => void }) {
+  return (
+    <div className="inline-flex flex-wrap p-0.5 rounded-xl bg-gray-100 dark:bg-gray-800">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={value === o.value}
+          onClick={() => onChange(o.value)}
+          className={`h-8 px-3 rounded-[10px] text-sm font-medium transition-colors ${
+            value === o.value
+              ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm'
+              : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+          }`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Searchable list of predefined catalogs of one type. */
+function BuiltinPicker({
+  entries,
+  selected,
+  taken,
+  onPick,
+}: {
+  entries: BuiltinEntry[];
+  selected?: string;
+  taken: Set<string>;
+  onPick: (e: BuiltinEntry) => void;
+}) {
+  const { t } = useI18n();
+  const [q, setQ] = useState('');
+  const [family, setFamily] = useState<Family | ''>('');
+  const families = FAMILIES.filter((f) => entries.some((e) => e.family === f));
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = entries.filter(
+    (e) => (!family || e.family === family) && words.every((w) => e.name.toLowerCase().includes(w) || e.id.includes(w)),
+  );
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="relative">
+        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+        <input
+          className={`${INPUT} pl-9`}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={t('editor.search')}
+          autoFocus={pointerFine()}
+        />
+      </div>
+      <div className="flex gap-1.5 overflow-x-auto scrollbar-none -mx-1 px-1">
+        {['' as const, ...families].map((f) => (
+          <button
+            key={f || 'all'}
+            type="button"
+            onClick={() => setFamily(f)}
+            className={`${CHIP} h-7 px-3 text-xs ${
+              family === f ? 'bg-accent-600 text-white' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'
+            }`}
+          >
+            {f ? t(`family.${f}`) : t('family.all')}
+          </button>
+        ))}
+      </div>
+      <ul className="max-h-56 overflow-y-auto rounded-xl border border-gray-200 dark:border-gray-800 divide-y divide-gray-100 dark:divide-gray-800">
+        {shown.length === 0 && <li className="px-3 py-4 text-sm text-gray-400 text-center">{t('editor.no_results')}</li>}
+        {shown.map((e) => {
+          const isTaken = taken.has(keyOf(e)) && e.id !== selected;
+          return (
+            <li key={e.id}>
+              <button
+                type="button"
+                disabled={isTaken}
+                onClick={() => onPick(e)}
+                className={`w-full text-left px-3 py-2 flex items-center gap-2 transition-colors disabled:opacity-40 ${
+                  e.id === selected ? 'bg-accent-100 dark:bg-accent-400/15' : 'hover:bg-gray-50 dark:hover:bg-gray-800/60'
+                }`}
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium text-gray-800 dark:text-gray-100 truncate">{e.name}</span>
+                  <span className="block text-[11px] font-mono text-gray-400 truncate">{e.id}</span>
+                </span>
+                {isTaken ? (
+                  <span className="text-[11px] text-gray-400 shrink-0">{t('editor.in_profile')}</span>
+                ) : (
+                  <span className="text-[11px] text-gray-400 shrink-0">{t(`family.${e.family}`)}</span>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+interface Form {
+  kind: SourceKind;
+  type: Kind;
+  name: string;
+  builtinId: string;
+  tmdbPath: string;
+  tmdbParams: [string, string][];
+  maxItems: string;
+  traktPath: string;
+  mdblistId: string;
+  collectionIds: string;
+  animeDays: string;
+  service: string;
+  members: string[];
+  strategy: 'interleave' | 'sequential';
+  shuffle: '' | 'daily' | 'weekly';
+  hideUnreleased: boolean;
+  posterShape: 'poster' | 'landscape' | 'square';
+}
+
+function initialForm(def?: CatalogDef): Form {
+  const s = (def?.source ?? { kind: 'builtin' }) as Record<string, unknown> & { kind: string };
+  const kind = (SOURCE_KINDS as readonly string[]).includes(s.kind) ? (s.kind as SourceKind) : 'tmdb';
+  const type = def?.type ?? 'movie';
+  return {
+    kind,
+    type,
+    name: def?.name ?? '',
+    builtinId: kind === 'builtin' ? (def?.id ?? '') : '',
+    tmdbPath: typeof s.path === 'string' && kind === 'tmdb' ? s.path : type === 'movie' ? '/discover/movie' : '/discover/tv',
+    tmdbParams: kind === 'tmdb' && s.params && typeof s.params === 'object' ? Object.entries(s.params).map(([k, v]) => [k, String(v)]) : [],
+    maxItems: typeof s.maxItems === 'number' ? String(s.maxItems) : '',
+    traktPath: kind === 'trakt' && typeof s.path === 'string' ? s.path : '',
+    mdblistId: typeof s.listId === 'number' ? String(s.listId) : '',
+    collectionIds: Array.isArray(s.ids) ? s.ids.join(', ') : '',
+    animeDays: typeof s.days === 'number' ? String(s.days) : '7',
+    service: typeof s.service === 'string' ? s.service : '',
+    members: Array.isArray(s.members) ? (s.members as string[]) : [],
+    strategy: s.strategy === 'sequential' ? 'sequential' : 'interleave',
+    shuffle: def?.shuffle === 'daily' || def?.shuffle === 'weekly' ? def.shuffle : '',
+    hideUnreleased: def?.hideUnreleased === true,
+    posterShape: def?.posterShape === 'landscape' || def?.posterShape === 'square' ? def.posterShape : 'poster',
+  };
+}
+
+const positiveInt = (s: string) => (/^\d+$/.test(s.trim()) && Number(s) > 0 ? Number(s) : undefined);
+
+/** The source as the profile stores it, or undefined while the form is incomplete. */
+function buildSource(f: Form): CatalogDef['source'] | undefined {
+  switch (f.kind) {
+    case 'builtin':
+      return f.builtinId ? { kind: 'builtin' } : undefined;
+    case 'tmdb': {
+      if (!f.tmdbPath.startsWith('/')) return undefined;
+      const params = Object.fromEntries(f.tmdbParams.map(([k, v]) => [k.trim(), v.trim()]).filter(([k, v]) => k && v));
+      const max = positiveInt(f.maxItems);
+      return { kind: 'tmdb', path: f.tmdbPath.trim(), ...(Object.keys(params).length ? { params } : {}), ...(max ? { maxItems: max } : {}) };
+    }
+    case 'trakt':
+      return f.traktPath.startsWith('/') ? { kind: 'trakt', path: f.traktPath.trim() } : undefined;
+    case 'mdblist': {
+      const id = positiveInt(f.mdblistId);
+      return id ? { kind: 'mdblist', listId: id } : undefined;
+    }
+    case 'tmdb_collections': {
+      const ids = f.collectionIds.split(/[\s,]+/).map(positiveInt);
+      return ids.length && ids.every(Boolean) ? { kind: 'tmdb_collections', ids: ids as number[] } : undefined;
+    }
+    case 'anime_airing':
+      return { kind: 'anime_airing', days: positiveInt(f.animeDays) ?? 7 };
+    case 'chart':
+      return f.service ? { kind: 'chart', service: f.service } : undefined;
+    case 'merged':
+      return f.members.length ? { kind: 'merged', strategy: f.strategy, members: f.members } : undefined;
+  }
+}
+
+export function RowEditor({
+  slug,
+  catalogs,
+  builtins,
+  editing,
+  usedBy,
+  onApply,
+  onDelete,
+  onClose,
+}: {
+  slug: string;
+  /** The profile's catalogs as currently edited. */
+  catalogs: CatalogDef[];
+  builtins: Builtins | null;
+  /** The row being edited; undefined for a new row. */
+  editing?: CatalogDef;
+  /** How many merged rows and collection folders use this row. */
+  usedBy: number;
+  onApply: (def: CatalogDef) => void;
+  onDelete?: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  const [f, setF] = useState<Form>(() => initialForm(editing));
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }));
+
+  const others = useMemo(() => catalogs.filter((c) => !editing || keyOf(c) !== keyOf(editing)), [catalogs, editing]);
+  const taken = useMemo(() => new Set(others.map(keyOf)), [others]);
+  const builtinsOfType = useMemo(() => builtins?.catalogs.filter((b) => b.type === f.type) ?? [], [builtins, f.type]);
+  const builtinName = (id: string, type: Kind) => builtins?.catalogs.find((b) => b.id === id && b.type === type)?.name;
+  const nameOf = (id: string) => others.find((c) => c.id === id && c.type === f.type)?.name || builtinName(id, f.type) || id;
+
+  const source = buildSource(f);
+  const id = editing?.id ?? (f.kind === 'builtin' ? f.builtinId : newId(f.name, f.kind, f.type, taken));
+  const needsName = f.kind !== 'builtin';
+  const def: CatalogDef | undefined =
+    source && id && (!needsName || f.name.trim())
+      ? {
+          id,
+          type: f.type,
+          name: f.name.trim(),
+          ...(editing?.home === false ? { home: false } : {}),
+          source,
+          ...(f.shuffle ? { shuffle: f.shuffle } : {}),
+          ...(f.hideUnreleased ? { hideUnreleased: true } : {}),
+          ...(f.posterShape !== 'poster' ? { posterShape: f.posterShape } : {}),
+        }
+      : undefined;
+  // The preview doesn't need a name: it uses a placeholder until one is typed.
+  const previewDef = source && id ? { ...(def ?? { id, type: f.type, name: '', source }), name: f.name.trim() || id } : undefined;
+  const draft = useMemo(() => (previewDef ? [...others, previewDef] : undefined), [others, JSON.stringify(previewDef)]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const changeType = (type: Kind) =>
+    setF((x) => ({
+      ...x,
+      type,
+      builtinId: '',
+      members: [],
+      tmdbPath: x.tmdbPath === '/discover/movie' || x.tmdbPath === '/discover/tv' ? (type === 'movie' ? '/discover/movie' : '/discover/tv') : x.tmdbPath,
+    }));
+
+  const memberChoices = others.filter((c) => c.type === f.type && !f.members.includes(c.id));
+  const memberBuiltins = builtinsOfType.filter((b) => !f.members.includes(b.id) && !taken.has(keyOf(b)));
+
+  return (
+    <Modal size="xl" onClose={onClose}>
+      {({ close }) => (
+        <>
+          <header className="flex items-center gap-3 px-4 sm:px-5 py-3.5 border-b border-gray-100 dark:border-gray-800">
+            <h2 className="flex-1 min-w-0 font-semibold text-lg text-gray-800 dark:text-white truncate">
+              {editing ? t('editor.edit_title') : t('editor.new_title')}
+            </h2>
+            <button type="button" onClick={close} aria-label={t('common.close')} className="p-1.5 -mr-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-black/5 dark:hover:bg-white/5">
+              <X size={20} />
+            </button>
+          </header>
+
+          <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 flex flex-col gap-5">
+            {/* Source and type are fixed once the row exists: collections refer to it by type and ID. */}
+            {editing ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className={`${CHIP} bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300`}>{t(`type.${f.type}`)}</span>
+                <span className={`${CHIP} bg-accent-100 dark:bg-accent-400/20 text-accent-700 dark:text-accent-300`}>{t(`kind.${f.kind}`)}</span>
+                <span className="text-xs font-mono text-gray-400 break-all">{editing.id}</span>
+              </div>
+            ) : (
+              <>
+                <div>
+                  <span className={LABEL}>{t('editor.type')}</span>
+                  <Segmented value={f.type} onChange={changeType} options={[{ value: 'movie', label: t('type.movie') }, { value: 'series', label: t('type.series') }]} />
+                </div>
+                <div>
+                  <span className={LABEL}>{t('editor.source')}</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {SOURCE_KINDS.filter((k) => !(k === 'anime_airing' && f.type === 'movie')).map((k) => (
+                      <button
+                        key={k}
+                        type="button"
+                        aria-pressed={f.kind === k}
+                        onClick={() => set('kind', k)}
+                        className={`h-8 px-3 rounded-lg text-sm font-medium border transition-colors ${
+                          f.kind === k
+                            ? 'bg-accent-600 border-accent-600 text-white'
+                            : 'border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-black/5 dark:hover:bg-white/5'
+                        }`}
+                      >
+                        {t(`kind.${k}`)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {!editing && f.kind === 'builtin' && (
+              <BuiltinPicker
+                entries={builtinsOfType}
+                selected={f.builtinId}
+                taken={taken}
+                onPick={(e) => set('builtinId', e.id)}
+              />
+            )}
+
+            {f.kind === 'tmdb' && (
+              <div className="flex flex-col gap-3">
+                <label>
+                  <span className={LABEL}>{t('editor.tmdb_path')}</span>
+                  <input className={`${INPUT} font-mono`} list="tmdb-paths" value={f.tmdbPath} onChange={(e) => set('tmdbPath', e.target.value)} />
+                  <datalist id="tmdb-paths">{TMDB_PATHS.map((p) => <option key={p} value={p} />)}</datalist>
+                </label>
+                <div>
+                  <span className={LABEL}>{t('editor.filters')}</span>
+                  <div className="flex flex-col gap-2">
+                    {f.tmdbParams.map(([k, v], i) => (
+                      <div key={i} className="flex gap-2">
+                        <input
+                          className={`${INPUT} min-w-0 flex-1 px-3`}
+                          list="tmdb-params"
+                          value={k}
+                          placeholder={t('editor.param')}
+                          onChange={(e) => set('tmdbParams', f.tmdbParams.map((p, j) => (j === i ? [e.target.value, p[1]] : p)))}
+                        />
+                        <input
+                          className={`${INPUT} min-w-0 flex-1 px-3`}
+                          value={v}
+                          placeholder={t('editor.value')}
+                          onChange={(e) => set('tmdbParams', f.tmdbParams.map((p, j) => (j === i ? [p[0], e.target.value] : p)))}
+                        />
+                        <button
+                          type="button"
+                          aria-label={t('common.remove')}
+                          onClick={() => set('tmdbParams', f.tmdbParams.filter((_, j) => j !== i))}
+                          className="shrink-0 w-10 rounded-lg text-gray-400 hover:text-red-500 hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-center"
+                        >
+                          <X size={18} />
+                        </button>
+                      </div>
+                    ))}
+                    <datalist id="tmdb-params">{TMDB_PARAMS.map((p) => <option key={p} value={p} />)}</datalist>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button type="button" className={`${BTN_SECONDARY} h-9`} onClick={() => set('tmdbParams', [...f.tmdbParams, ['', '']])}>
+                        <Plus size={16} /> {t('editor.add_filter')}
+                      </button>
+                      <span className="text-xs text-gray-400 font-mono">$today-90d · $region</span>
+                    </div>
+                  </div>
+                </div>
+                <label className="max-w-40">
+                  <span className={LABEL}>{t('editor.max_items')}</span>
+                  <input className={INPUT} inputMode="numeric" value={f.maxItems} placeholder="—" onChange={(e) => set('maxItems', e.target.value)} />
+                </label>
+              </div>
+            )}
+
+            {f.kind === 'trakt' && (
+              <label>
+                <span className={LABEL}>{t('editor.trakt_path')}</span>
+                <input className={`${INPUT} font-mono`} list="trakt-paths" value={f.traktPath} placeholder="/movies/trending" onChange={(e) => set('traktPath', e.target.value)} />
+                <datalist id="trakt-paths">{TRAKT_PATHS.map((p) => <option key={p} value={p} />)}</datalist>
+              </label>
+            )}
+
+            {f.kind === 'mdblist' && (
+              <label className="max-w-60">
+                <span className={LABEL}>{t('editor.mdblist_id')}</span>
+                <input className={INPUT} inputMode="numeric" value={f.mdblistId} onChange={(e) => set('mdblistId', e.target.value)} />
+              </label>
+            )}
+
+            {f.kind === 'tmdb_collections' && (
+              <label>
+                <span className={LABEL}>{t('editor.collection_ids')}</span>
+                <input className={`${INPUT} font-mono`} value={f.collectionIds} placeholder="556, 125574" onChange={(e) => set('collectionIds', e.target.value)} />
+              </label>
+            )}
+
+            {f.kind === 'anime_airing' && (
+              <label className="max-w-40">
+                <span className={LABEL}>{t('editor.days')}</span>
+                <input className={INPUT} inputMode="numeric" value={f.animeDays} onChange={(e) => set('animeDays', e.target.value)} />
+              </label>
+            )}
+
+            {f.kind === 'chart' && (
+              <label className="max-w-60">
+                <span className={LABEL}>{t('editor.service')}</span>
+                <select className={INPUT} value={f.service} onChange={(e) => set('service', e.target.value)}>
+                  <option value="">—</option>
+                  {builtins?.services.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+                </select>
+              </label>
+            )}
+
+            {f.kind === 'merged' && (
+              <div className="flex flex-col gap-3">
+                <div>
+                  <span className={LABEL}>{t('editor.strategy')}</span>
+                  <Segmented
+                    value={f.strategy}
+                    onChange={(v) => set('strategy', v)}
+                    options={[{ value: 'interleave', label: t('editor.interleave') }, { value: 'sequential', label: t('editor.sequential') }]}
+                  />
+                </div>
+                <div>
+                  <span className={LABEL}>{t('editor.members')}</span>
+                  {f.members.length > 0 && (
+                    <ol className="mb-2 rounded-xl border border-gray-200 dark:border-gray-800 divide-y divide-gray-100 dark:divide-gray-800">
+                      {f.members.map((m, i) => (
+                        <li key={m} className="flex items-center gap-1 pl-3 pr-1 py-1">
+                          <span className="min-w-0 flex-1 text-sm text-gray-700 dark:text-gray-200 truncate">{nameOf(m)}</span>
+                          {[
+                            { icon: ArrowUp, label: t('editor.up'), to: i - 1 },
+                            { icon: ArrowDown, label: t('editor.down'), to: i + 1 },
+                          ].map(({ icon: Icon, label, to }) => (
+                            <button
+                              key={label}
+                              type="button"
+                              aria-label={label}
+                              disabled={to < 0 || to >= f.members.length}
+                              onClick={() => {
+                                const next = [...f.members];
+                                [next[i], next[to]] = [next[to]!, next[i]!];
+                                set('members', next);
+                              }}
+                              className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 disabled:opacity-30"
+                            >
+                              <Icon size={16} />
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            aria-label={t('common.remove')}
+                            onClick={() => set('members', f.members.filter((x) => x !== m))}
+                            className="p-1.5 rounded-lg text-gray-400 hover:text-red-500"
+                          >
+                            <X size={16} />
+                          </button>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                  <select
+                    className={INPUT}
+                    value=""
+                    onChange={(e) => e.target.value && set('members', [...f.members, e.target.value])}
+                  >
+                    <option value="">{t('editor.add_member')}</option>
+                    {memberChoices.length > 0 && (
+                      <optgroup label={t('editor.profile_rows')}>
+                        {memberChoices.map((c) => <option key={c.id} value={c.id}>{c.name || builtinName(c.id, c.type) || c.id}</option>)}
+                      </optgroup>
+                    )}
+                    {memberBuiltins.length > 0 && (
+                      <optgroup label={t('kind.builtin')}>
+                        {memberBuiltins.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                      </optgroup>
+                    )}
+                  </select>
+                </div>
+              </div>
+            )}
+
+            <label>
+              <span className={LABEL}>{t('editor.name')}</span>
+              <input
+                className={INPUT}
+                value={f.name}
+                maxLength={80}
+                placeholder={f.kind === 'builtin' ? builtinName(f.builtinId, f.type) ?? '' : ''}
+                onChange={(e) => set('name', e.target.value)}
+                autoFocus={Boolean(editing) && pointerFine()}
+              />
+            </label>
+
+            <div className="flex flex-col gap-3">
+              <div>
+                <span className={LABEL}>{t('editor.shuffle')}</span>
+                <Segmented
+                  value={f.shuffle}
+                  onChange={(v) => set('shuffle', v)}
+                  options={[{ value: '', label: t('editor.shuffle_off') }, { value: 'daily', label: t('editor.daily') }, { value: 'weekly', label: t('editor.weekly') }]}
+                />
+              </div>
+              <div>
+                <span className={LABEL}>{t('editor.poster_shape')}</span>
+                <Segmented
+                  value={f.posterShape}
+                  onChange={(v) => set('posterShape', v)}
+                  options={[
+                    { value: 'poster', label: t('editor.shape_poster') },
+                    { value: 'landscape', label: t('editor.shape_landscape') },
+                    { value: 'square', label: t('editor.shape_square') },
+                  ]}
+                />
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm font-medium text-gray-700 dark:text-gray-200">{t('editor.hide_unreleased')}</span>
+                <Toggle checked={f.hideUnreleased} onChange={(v) => set('hideUnreleased', v)} label={t('editor.hide_unreleased')} />
+              </div>
+            </div>
+
+            <div>
+              <span className={LABEL}>{t('editor.preview')}</span>
+              {draft && previewDef ? (
+                <PosterStrip slug={slug} type={previewDef.type} id={previewDef.id} version={0} draft={draft} delay={500} />
+              ) : (
+                <p className="text-sm text-gray-400 min-h-[90px] flex items-center">{t('editor.incomplete')}</p>
+              )}
+            </div>
+          </div>
+
+          <footer className="flex items-center gap-2 px-4 sm:px-5 py-3 border-t border-gray-100 dark:border-gray-800">
+            {onDelete && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete((v) => !v)}
+                  className="inline-flex items-center gap-2 h-10 px-3 rounded-xl text-sm font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10"
+                >
+                  <Trash2 size={16} /> <span className="hidden sm:inline">{t('common.delete')}</span>
+                </button>
+                <ConfirmPopover
+                  open={confirmDelete}
+                  message={usedBy === 0 ? t('editor.delete_confirm') : usedBy === 1 ? t('editor.delete_used_one') : t('editor.delete_used', { n: usedBy })}
+                  confirmLabel={t('common.delete')}
+                  onCancel={() => setConfirmDelete(false)}
+                  onConfirm={() => {
+                    onDelete();
+                    close();
+                  }}
+                />
+              </div>
+            )}
+            <div className="flex-1" />
+            <button type="button" className={BTN_SECONDARY} onClick={close}>{t('common.cancel')}</button>
+            <button
+              type="button"
+              className={BTN_PRIMARY}
+              disabled={!def}
+              onClick={() => {
+                if (!def) return;
+                onApply(def);
+                close();
+              }}
+            >
+              {editing ? t('common.apply') : t('common.add')}
+            </button>
+          </footer>
+        </>
+      )}
+    </Modal>
+  );
+}

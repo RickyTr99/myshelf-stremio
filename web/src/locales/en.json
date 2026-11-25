@@ -29,7 +29,13 @@
     "loading": "Loading…",
     "copy": "Copy",
     "copied": "Copied",
-    "reload": "Reload"
+    "reload": "Reload",
+    "close": "Close",
+    "remove": "Remove",
+    "delete": "Delete",
+    "apply": "Apply",
+    "add": "Add",
+    "edit": "Edit"
   },
   "home": {
     "title": "Home rows",
@@ -44,7 +50,9 @@
     "no_profiles": "No profiles",
     "no_profiles_hint": "Put a file in data/profiles/ or use the import command",
     "leave": "There are unsaved changes. Leave?",
-    "hidden_rows": "Hidden"
+    "hidden_rows": "Hidden",
+    "new_row": "New row",
+    "edited": "Edited"
   },
   "type": {
     "movie": "Movies",
@@ -78,5 +86,60 @@
   },
   "footer": {
     "tmdb": "Data and images from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB."
+  },
+  "editor": {
+    "new_title": "New row",
+    "edit_title": "Edit row",
+    "type": "Type",
+    "source": "Source",
+    "name": "Name",
+    "search": "Search",
+    "no_results": "No results",
+    "in_profile": "In profile",
+    "tmdb_path": "TMDB endpoint",
+    "filters": "Filters",
+    "param": "Parameter",
+    "value": "Value",
+    "add_filter": "Filter",
+    "max_items": "Max titles",
+    "trakt_path": "Trakt endpoint",
+    "mdblist_id": "MDBList list ID",
+    "collection_ids": "TMDB collection IDs",
+    "days": "Days",
+    "service": "Service",
+    "strategy": "Order",
+    "interleave": "Alternate",
+    "sequential": "One after another",
+    "members": "Catalogs",
+    "add_member": "Add catalog…",
+    "profile_rows": "Profile rows",
+    "up": "Up",
+    "down": "Down",
+    "shuffle": "Shuffle",
+    "shuffle_off": "Off",
+    "daily": "Daily",
+    "weekly": "Weekly",
+    "poster_shape": "Images",
+    "shape_poster": "Poster",
+    "shape_landscape": "Landscape",
+    "shape_square": "Square",
+    "hide_unreleased": "Hide unreleased",
+    "preview": "Preview",
+    "incomplete": "Complete the source",
+    "delete_confirm": "Delete this row?",
+    "delete_used": "Used in {n} places. Delete?",
+    "delete_used_one": "Used in 1 place. Delete?"
+  },
+  "family": {
+    "all": "All",
+    "tmdb": "TMDB",
+    "trakt": "Trakt",
+    "anime": "Anime",
+    "genre": "Genres",
+    "studio": "Studios",
+    "franchise": "Franchises",
+    "network": "Networks",
+    "service": "Streaming",
+    "chart": "Charts"
   }
 }

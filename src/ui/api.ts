@@ -3,13 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { config, keys } from '../config.ts';
-import { getCatalog } from '../addon/catalog.ts';
-import { resolveBuiltin } from '../catalogs/registry.ts';
+import { getCatalog, previewCatalog } from '../addon/catalog.ts';
+import { listBuiltins, resolveBuiltin } from '../catalogs/registry.ts';
+import { SERVICES } from '../catalogs/services.ts';
 import { publicBase } from '../addon/routes.ts';
 import { log } from '../log.ts';
-import { catalogKey } from '../profile/resolve.ts';
+import { catalogKey, resolveProfile } from '../profile/resolve.ts';
 import { getProfileBySlug, installUrl, listProfiles, loadProfile, parseProfile, saveProfile, slugify } from '../profile/store.ts';
-import { ProfileError } from '../profile/validate.ts';
+import { ProfileError, validateProfile } from '../profile/validate.ts';
 import type { Profile } from '../types.ts';
 import { VERSION } from '../version.ts';
 
@@ -130,4 +131,39 @@ export function apiRoutes(app: FastifyInstance): void {
       metas: metas.slice(0, PREVIEW_MAX).map((m) => ({ id: m.id, name: m.name, poster: smallPoster(m.poster), year: m.releaseInfo })),
     };
   });
+
+  // Predefined catalogs and streaming services, for the "new row" picker.
+  app.get<{ Params: { slug: string } }>('/api/profiles/:slug/builtins', async (req, reply) => {
+    const sp = getProfileBySlug(req.params.slug);
+    if (!sp) return reply.code(404).send({ error: 'not found' });
+    reply.header('Cache-Control', 'private, max-age=300');
+    return {
+      catalogs: listBuiltins(sp.profile.language),
+      services: Object.entries(SERVICES).map(([key, s]) => ({ key, label: s.label })),
+    };
+  });
+
+  // Preview of a row as edited, before saving: `catalogs` is the editor's draft (merged rows may use unsaved rows).
+  app.post<{ Params: { slug: string }; Body: { catalogs?: unknown; type?: unknown; id?: unknown } }>(
+    '/api/profiles/:slug/preview',
+    async (req, reply) => {
+      const sp = getProfileBySlug(req.params.slug);
+      if (!sp) return reply.code(404).send({ error: 'not found' });
+      const { type, id } = req.body ?? {};
+      if (typeof type !== 'string' || typeof id !== 'string') return reply.code(400).send({ error: 'type and id required' });
+      let profile: Profile;
+      try {
+        profile = validateProfile({ ...sp.profile, catalogs: req.body.catalogs });
+      } catch (e) {
+        if (e instanceof ProfileError) return reply.code(400).send({ error: e.message });
+        throw e;
+      }
+      const resolved = resolveProfile(profile);
+      const off = resolved.unavailable.find((u) => u.id === id && u.type === type);
+      if (off) return reply.code(422).send({ error: off.reason });
+      const metas = await previewCatalog({ ...sp, profile, ...resolved }, type, id, PREVIEW_MAX);
+      if (!metas) return reply.code(404).send({ error: 'not found' });
+      return { metas: metas.map((m) => ({ id: m.id, name: m.name, poster: smallPoster(m.poster), year: m.releaseInfo })) };
+    },
+  );
 }

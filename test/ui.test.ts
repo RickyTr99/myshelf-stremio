@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { config } from '../src/config.ts';
+import { getDb } from '../src/db.ts';
 import { getProfileBySlug, saveProfile } from '../src/profile/store.ts';
 import { buildServer } from '../src/server.ts';
 import type { Profile } from '../src/types.ts';
@@ -100,6 +101,48 @@ test('preview returns the first posters in a small size', async () => {
   } finally {
     f.restore();
   }
+});
+
+test('preview of an unsaved row uses the draft, and stores no last good response', async () => {
+  saveProfile('draft', profile, 'tok_draft_test_1234567');
+  const f = stubFetch((url) => {
+    if (url.pathname === '/3/discover/movie') return { results: [{ id: 2, title: 'Two', poster_path: '/p2.jpg', release_date: '2021-01-01' }], total_pages: 1 };
+    if (url.pathname === '/3/movie/2') return { id: 2, title: 'Two', poster_path: '/p2.jpg', release_date: '2021-01-01', external_ids: { imdb_id: 'tt2' }, images: { logos: [] } };
+    return { results: [] };
+  });
+  try {
+    const app = buildServer();
+    const cookie = String((await login(app)).headers['set-cookie']).split(';')[0]!;
+    const row = { id: 'new_movies', type: 'movie', name: 'New', source: { kind: 'tmdb', path: '/discover/movie', params: { with_genres: '28' } } };
+    const post = (payload: unknown) => app.inject({ method: 'POST', url: '/api/profiles/draft/preview', headers: { cookie }, payload });
+    const r = await post({ catalogs: [...profile.catalogs, row], type: 'movie', id: 'new_movies' });
+    assert.equal(r.statusCode, 200);
+    assert.equal(r.json().metas[0].name, 'Two');
+    assert.ok(f.calls.some((c) => c.startsWith('/3/discover/movie?') && c.includes('with_genres=28')));
+    assert.equal(getDb().prepare("SELECT COUNT(*) AS n FROM cache WHERE key LIKE 'lg:draft:%'").get().n, 0);
+
+    // A row the profile can't serve says why; an invalid draft is refused.
+    const trakt = await post({ catalogs: profile.catalogs, type: 'movie', id: 'trakt_most_watched_movies' });
+    assert.equal(trakt.statusCode, 422);
+    assert.equal(trakt.json().error, 'TRAKT_CLIENT_ID missing');
+    assert.equal((await post({ catalogs: [{ id: 'x', type: 'movie', source: { kind: 'nope' } }], type: 'movie', id: 'x' })).statusCode, 400);
+  } finally {
+    f.restore();
+  }
+});
+
+test('builtins list resolves every entry once, in the profile language', async () => {
+  saveProfile('builtins', { ...profile, language: 'it-IT' }, 'tok_builtins_test_123456');
+  const app = buildServer();
+  const cookie = String((await login(app)).headers['set-cookie']).split(';')[0]!;
+  const r = await app.inject({ url: '/api/profiles/builtins/builtins', headers: { cookie } });
+  assert.equal(r.statusCode, 200);
+  const { catalogs, services } = r.json() as { catalogs: { id: string; type: string; name: string; family: string }[]; services: { key: string }[] };
+  assert.ok(catalogs.length > 200);
+  assert.equal(new Set(catalogs.map((c) => `${c.type}:${c.id}`)).size, catalogs.length);
+  assert.equal(catalogs.find((c) => c.id === 'tmdb_now_playing_movies')?.name, 'Al cinema');
+  assert.ok(!catalogs.some((c) => c.id === 'tmdb_now_playing_series'));
+  assert.ok(services.some((s) => s.key === 'netflix'));
 });
 
 test('editor pages fall back to index.html, unknown assets are 404', async () => {
