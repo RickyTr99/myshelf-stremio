@@ -4,7 +4,7 @@ import { kitsuEpisodeCounts } from '../anime/kitsu.ts';
 import { kitsuEpisode, showMapping, type Order } from '../anime/mapping.ts';
 import { log } from '../log.ts';
 import { keys } from '../secrets.ts';
-import { tvdbEpisodes, tvdbImage, tvdbLanguage } from '../sources/tvdb.ts';
+import { tvdbEpisodes, tvdbLanguage } from '../sources/tvdb.ts';
 import { pickLogo, releaseInfo, type Details } from '../enrich.ts';
 import { imdbNumbering } from './imdb.ts';
 import { imdbRating } from './ratings.ts';
@@ -229,7 +229,10 @@ async function tmdbEpisodes(tmdbId: number, seasons: SeasonSummary[], language: 
   return (await mapLimit(seasons, 4, (s) => tmdbSeason(tmdbId, s.season_number, language))).flat();
 }
 
-/** All episodes from TVDB in its default order, English where the profile's language is missing. */
+/**
+ * All episodes from TVDB in its default order, English where the profile's language is missing. No TVDB images (its
+ * terms don't cover them): thumbnails come from TMDB afterwards (tmdbThumbs).
+ */
 async function tvdbAll(tvdbId: number, language: string): Promise<Ep[]> {
   const lang3 = tvdbLanguage(language);
   const eps = await tvdbEpisodes(tvdbId, lang3);
@@ -240,9 +243,26 @@ async function tvdbAll(tvdbId: number, language: string): Promise<Ep[]> {
     const name = e.name && !PLACEHOLDER.test(e.name.trim()) ? e.name : x?.name || e.name || undefined;
     return {
       season: e.seasonNumber, episode: e.number, name: name ?? undefined, overview: e.overview || x?.overview || undefined,
-      date: e.aired || undefined, thumb: tvdbImage(e.image), runtime: e.runtime ?? undefined,
+      date: e.aired || undefined, runtime: e.runtime ?? undefined,
     };
   });
+}
+
+/**
+ * TMDB stills for episodes in another numbering (TVDB's), matched by air date: a day with the same number of episodes
+ * on both sides pairs them in order; other episodes get none.
+ */
+function tmdbThumbs(eps: Ep[], tmdb: Ep[]): void {
+  const byDay = (list: Ep[]) => {
+    const m = new Map<string, Ep[]>();
+    for (const e of list) if (e.season > 0 && e.date) m.set(e.date.slice(0, 10), [...(m.get(e.date.slice(0, 10)) ?? []), e]);
+    return m;
+  };
+  const theirs = byDay(tmdb);
+  for (const [day, mine] of byDay(eps)) {
+    const other = theirs.get(day);
+    if (other?.length === mine.length) mine.forEach((e, i) => { e.thumb = other[i].thumb; });
+  }
 }
 
 export type EpisodeSource = 'tmdb' | 'tvdb';
@@ -263,7 +283,10 @@ export async function buildSeries(tmdbId: number, language: string, region: stri
       log.warn(`TVDB episodes of ${tvdbId} unavailable, using TMDB`, e);
       return undefined;
     });
-    if (all?.length) order = 'tvdb';
+    if (all?.length) {
+      order = 'tvdb';
+      tmdbThumbs(all, await tmdbEpisodes(tmdbId, seasons, language).catch(() => []));
+    }
     else all = undefined;
   }
   all ??= await tmdbEpisodes(tmdbId, seasons, language);

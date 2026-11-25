@@ -1,10 +1,11 @@
 // Page frame: floating navigation (top from md up, bottom below) whose highlight springs to the active section,
-// profile and menu on the right, TMDB attribution at the end.
+// profile and menu on the right, TMDB (and TVDB, when its key is set) attribution at the end, as their terms require.
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Activity, Check, ChevronDown, Clapperboard, Download, Home as HomeIcon, Languages, Layers, LogOut, Moon, MoreHorizontal, Settings2, Sun } from 'lucide-react';
+import { api } from '../api';
+import tmdbLogo from '../assets/tmdb.svg';
 import { useI18n } from '../i18n';
-import { InfoTip } from './InfoTip';
 import { Logo } from './Logo';
 import { useProfiles } from '../profiles';
 import { useSession } from '../session';
@@ -156,6 +157,11 @@ export default function Layout() {
   const { t } = useI18n();
   const location = useLocation();
   const [logoOpacity, setLogoOpacity] = useState(1);
+  const [tvdb, setTvdb] = useState(false);
+
+  useEffect(() => {
+    api<Record<string, { set: boolean }>>('/keys').then((k) => setTvdb(Boolean(k.tvdb?.set))).catch(() => {});
+  }, []);
 
   useEffect(() => {
     const onScroll = () => setLogoOpacity(Math.max(0, 1 - window.scrollY / 120));
@@ -197,9 +203,17 @@ export default function Layout() {
         <Outlet />
       </main>
 
-      <footer className="px-4 sm:px-8 pb-36 md:pb-10 max-w-6xl mx-auto w-full flex items-center justify-center gap-1.5 text-xs text-gray-400 dark:text-gray-500">
-        {t('footer.tmdb_short')}
-        <InfoTip label={t('footer.tmdb_short')}>{t('footer.tmdb')}</InfoTip>
+      <footer className="px-4 sm:px-8 pb-36 md:pb-10 max-w-6xl mx-auto w-full flex flex-col items-center gap-2 text-center text-xs text-gray-400 dark:text-gray-500">
+        <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer" aria-label="TMDB">
+          <img src={tmdbLogo} alt="TMDB" className="h-3" />
+        </a>
+        <p>{t('footer.tmdb')}</p>
+        {tvdb && (
+          <p>
+            {t('footer.tvdb')}{' '}
+            <a href="https://thetvdb.com/subscribe" target="_blank" rel="noreferrer" className="underline hover:text-gray-200">TheTVDB</a>
+          </p>
+        )}
       </footer>
 
       <div className="md:hidden fixed bottom-0 inset-x-0 h-32 pointer-events-none z-30 fade-bottom-nav" />

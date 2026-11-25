@@ -112,8 +112,8 @@
     "stremio_note": "Stremio does not read collections: they are a Nuvio feature."
   },
   "footer": {
-    "tmdb_short": "Data by TMDB",
-    "tmdb": "Data and images from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB."
+    "tmdb": "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+    "tvdb": "Metadata provided by"
   },
   "editor": {
     "new_title": "New row",

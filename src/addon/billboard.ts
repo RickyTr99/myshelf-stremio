@@ -149,6 +149,22 @@ export interface BillboardInput {
   square?: boolean;
 }
 
+/** Delete covers older than `days` (TMDB's 6-month cache limit): they are drawn again when asked. */
+export function pruneCovers(days: number): number {
+  const dir = coversDir();
+  if (!fs.existsSync(dir)) return 0;
+  const limit = Date.now() - days * 86400_000;
+  let n = 0;
+  for (const f of fs.readdirSync(dir)) {
+    const file = path.join(dir, f);
+    if (fs.statSync(file).mtimeMs < limit) {
+      fs.rmSync(file, { force: true });
+      n++;
+    }
+  }
+  return n;
+}
+
 /** Draw (or reuse) the cover and return its file name. */
 export async function billboard(input: BillboardInput): Promise<string> {
   const hash = crypto.createHash('sha1').update(JSON.stringify([STYLE, input.backdrop, input.title, input.logoPath ?? '', ...(input.square ? ['square'] : [])])).digest('hex').slice(0, 20);

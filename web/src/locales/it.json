@@ -112,8 +112,8 @@
     "stremio_note": "Stremio non legge le collection: restano una funzione di Nuvio."
   },
   "footer": {
-    "tmdb_short": "Dati TMDB",
-    "tmdb": "Dati e immagini da TMDB. Questo prodotto usa l'API di TMDB ma non è approvato né certificato da TMDB."
+    "tmdb": "Questo prodotto usa l'API di TMDB ma non è approvato né certificato da TMDB.",
+    "tvdb": "Metadati forniti da"
   },
   "editor": {
     "new_title": "Nuova riga",

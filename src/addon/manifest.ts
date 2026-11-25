@@ -55,7 +55,8 @@ export function buildManifest(p: LoadedProfile) {
     id: addonId(p),
     version: `${VERSION.split('.').slice(0, 2).join('.')}.${Math.floor(p.updatedAt / 1000)}`,
     name: 'MyShelf',
-    description: `${p.profile.name}: home rows, collections and details pages. Data from TMDB.`,
+    // Attribution required by TMDB's terms (and TheTVDB's, when episodes come from it).
+    description: `${p.profile.name}: home rows, collections and details pages. This product uses the TMDB API but is not endorsed or certified by TMDB.${p.profile.episodes === 'tvdb' && p.profile.meta !== false ? ' Episode metadata provided by TheTVDB (thetvdb.com).' : ''}`,
     types: ['movie', 'series'],
     resources: p.profile.meta === false ? ['catalog'] : ['catalog', { name: 'meta', types: ['movie', 'series', 'anime'], idPrefixes: ['tt', 'tmdb:', 'kitsu:', 'mal:', 'anilist:', 'anidb:'] }],
     idPrefixes: ['tt'],

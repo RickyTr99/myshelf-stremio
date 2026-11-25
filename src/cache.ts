@@ -24,9 +24,15 @@ export function cacheDelete(prefix: string): number {
 }
 
 /** Drop entries not refreshed for `days`, except the "last good" catalog responses. */
+/** TMDB's terms allow caching its data for at most 6 months: nothing is kept longer, not even a last good answer. */
+export const MAX_KEEP_DAYS = 180;
+
+/** Drop entries not refreshed for `days` days; last good answers (lg:) are kept up to MAX_KEEP_DAYS. */
 export function cachePrune(days = 30): number {
-  const limit = Date.now() - days * 86400_000;
-  return getDb().prepare("DELETE FROM cache WHERE updated_at < ? AND key NOT LIKE 'lg:%'").run(limit).changes;
+  const now = Date.now();
+  const db = getDb();
+  return db.prepare("DELETE FROM cache WHERE updated_at < ? AND key NOT LIKE 'lg:%'").run(now - days * 86400_000).changes
+    + db.prepare("DELETE FROM cache WHERE updated_at < ? AND key LIKE 'lg:%'").run(now - MAX_KEEP_DAYS * 86400_000).changes;
 }
 
 const inflight = new Map<string, Promise<unknown>>();
