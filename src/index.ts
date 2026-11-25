@@ -12,9 +12,9 @@ import { buildServer } from './server.ts';
 openDb();
 loadProfilesDir();
 
-if (!keys.tmdb()) log.warn('TMDB_TOKEN is not set: catalogs cannot be built');
-if (!keys.trakt()) log.info('TRAKT_CLIENT_ID not set: Trakt catalogs are disabled');
-if (!keys.mdblist()) log.info('MDBLIST_API_KEY not set: MDBList catalogs are disabled');
+if (!keys.tmdb()) log.warn('no TMDB key (editor → Settings, or TMDB_TOKEN): catalogs cannot be built');
+if (!keys.trakt()) log.info('no Trakt key: Trakt catalogs are disabled');
+if (!keys.mdblist()) log.info('no MDBList key: MDBList catalogs are disabled');
 
 const profiles = listProfiles();
 if (profiles.length === 0) log.warn(`no profiles: put one in ${config.dataDir}/profiles/ or run the "import" command`);

@@ -1,6 +1,6 @@
 // Settings: the profile (name, language, country), the API keys, new profiles (empty or from a JSON file).
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, ExternalLink, FileUp, KeyRound, Loader2, Plus, X } from 'lucide-react';
+import { AlertTriangle, Check, ExternalLink, FileUp, KeyRound, Loader2, Plus, Trash2 } from 'lucide-react';
 import { ApiError, api, type ProfileDetail } from '../api';
 import { ConfirmPopover } from '../components/ConfirmPopover';
 import { useI18n } from '../i18n';
@@ -12,7 +12,7 @@ const LANGUAGES = ['it-IT', 'en-US', 'en-GB', 'es-ES', 'fr-FR', 'de-DE', 'pt-BR'
 const REGIONS = ['IT', 'US', 'GB', 'ES', 'FR', 'DE', 'BR', 'PT', 'NL', 'PL', 'JP', 'CH', 'AT', 'BE', 'CA', 'AU', 'IE'];
 
 type KeyName = 'tmdb' | 'trakt' | 'mdblist';
-interface KeyStatus { source: 'editor' | 'env' | null; hint: string; check?: 'ok' | 'unreachable' }
+interface KeyStatus { set: boolean; hint: string; check?: 'ok' | 'unreachable' }
 const KEY_LINKS: Record<KeyName, string> = {
   tmdb: 'https://www.themoviedb.org/settings/api',
   trakt: 'https://trakt.tv/oauth/applications',
@@ -154,9 +154,9 @@ function KeyRow({ name, status, onChange }: { name: KeyName; status: KeyStatus; 
       <div className="flex flex-wrap items-center gap-2">
         <KeyRound size={16} className="text-gray-400" />
         <span className="font-medium text-gray-800 dark:text-gray-100">{t(`keys.${name}`)}</span>
-        {status.source ? (
+        {status.set ? (
           <span className={`${CHIP} bg-green-100 dark:bg-green-400/15 text-green-800 dark:text-green-300`}>
-            {t(status.source === 'editor' ? 'keys.from_editor' : 'keys.from_env')} {status.hint}
+            {t('keys.set')} {status.hint}
           </span>
         ) : (
           <span className={`${CHIP} bg-amber-100 dark:bg-amber-400/15 text-amber-800 dark:text-amber-300`}>
@@ -181,27 +181,27 @@ function KeyRow({ name, status, onChange }: { name: KeyName; status: KeyStatus; 
           autoComplete="off"
           spellCheck={false}
           value={value}
-          placeholder={status.source ? t('keys.replace') : t('keys.paste')}
+          placeholder={status.set ? t('keys.replace') : t('keys.paste')}
           onChange={(e) => setValue(e.target.value)}
         />
         <button type="submit" className={BTN_PRIMARY} disabled={!value.trim() || busy !== null}>
           {busy === 'save' && <Loader2 size={16} className="animate-spin" />} {t('common.save')}
         </button>
-        {status.source && (
+        {status.set && (
           <button type="button" className={BTN_SECONDARY} disabled={busy !== null} onClick={check}>
             {busy === 'check' && <Loader2 size={16} className="animate-spin" />} {t('keys.check')}
           </button>
         )}
-        {status.source === 'editor' && (
+        {status.set && (
           <div className="relative">
-            <button type="button" className={BTN_SECONDARY} disabled={busy !== null} onClick={() => setConfirmClear((v) => !v)} aria-label={t('common.remove')} title={t('common.remove')}>
-              <X size={16} />
+            <button type="button" className={BTN_SECONDARY} disabled={busy !== null} onClick={() => setConfirmClear((v) => !v)} aria-label={t('common.delete')} title={t('common.delete')}>
+              <Trash2 size={16} />
             </button>
             <ConfirmPopover
               open={confirmClear}
               align="right"
               message={t('keys.clear_confirm')}
-              confirmLabel={t('common.remove')}
+              confirmLabel={t('common.delete')}
               onCancel={() => setConfirmClear(false)}
               onConfirm={() => {
                 setConfirmClear(false);

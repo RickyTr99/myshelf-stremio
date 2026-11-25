@@ -39,8 +39,9 @@ Install the printed `…/manifest.json` URL in Stremio or Nuvio. Behind a revers
 printed links use your domain (clients need HTTPS, except on localhost).
 
 Open the editor at `http://<server>:7000/ui` (set `UI_PASSWORD` to enable it). In **Settings** add your TMDB key
-(required; Trakt and MDBList are optional) and create a profile, or import one from a file. Keys set in the editor
-are stored in the database and take precedence over `.env`.
+(required; Trakt and MDBList are optional) and create a profile, or import one from a file. Keys are stored in the
+database and managed from the editor; keys written in `.env` are copied there at startup (again only when their
+`.env` value changes), so they can be replaced or deleted from the editor too.
 
 The editor saves to the database and, for profiles loaded from `data/profiles/`, rewrites the file too, so a restart
 keeps the changes. Profiles can also be dropped there as JSON files (see `examples/profile.json`).
@@ -116,9 +117,9 @@ on that service in your region (films from the last year, series with an episode
 
 | Variable | Default | |
 |---|---|---|
-| `TMDB_TOKEN` / `TMDB_API_KEY` | — | **required** |
-| `TRAKT_CLIENT_ID` | — | enables Trakt rows |
-| `MDBLIST_API_KEY` | — | enables MDBList rows |
+| `TMDB_TOKEN` / `TMDB_API_KEY` | — | **required** (or set in the editor) |
+| `TRAKT_CLIENT_ID` | — | enables Trakt rows (or set in the editor) |
+| `MDBLIST_API_KEY` | — | enables MDBList rows (or set in the editor) |
 | `UI_PASSWORD` | — | password of the web editor; empty: editor disabled |
 | `BASE_URL` | — | public URL, used in printed links |
 | `PORT` / `LISTEN_HOST` | `7000` / `0.0.0.0` | |

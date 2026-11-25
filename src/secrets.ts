@@ -1,7 +1,8 @@
-// API keys of the user's own accounts. Set from the editor (stored in the settings table) or in .env; the editor's
-// value wins, clearing it falls back to .env. Keys never leave the server whole: the editor sees the last digits.
+// API keys of the user's own accounts, stored in the settings table and managed from the editor. A key in .env is
+// only a seed: copied once (and again if the .env value changes), after which the editor can replace or delete it.
+// Keys never leave the server whole: the editor sees the last digits.
 import { config } from './config.ts';
-import { getDb } from './db.ts';
+import { getDb, getSetting, setSetting } from './db.ts';
 import { USER_AGENT } from './http.ts';
 
 export const KEY_NAMES = ['tmdb', 'trakt', 'mdblist'] as const;
@@ -14,26 +15,40 @@ const ENV: Record<KeyName, () => string> = {
 };
 
 const settingKey = (name: KeyName) => `key.${name}`;
+/** The .env value last copied, so an unchanged .env doesn't bring back a key deleted in the editor. */
+const seedKey = (name: KeyName) => `key.${name}.env`;
 
-function stored(name: KeyName): string {
-  const r = getDb().prepare('SELECT value FROM settings WHERE key = ?').get(settingKey(name)) as { value: string } | undefined;
-  return r?.value ?? '';
+const seeded = new WeakSet<object>();
+
+/** Copy the .env keys that are new or changed since the last copy (done once per database, on first use). */
+export function seedKeysFromEnv(): void {
+  for (const name of KEY_NAMES) {
+    const env = ENV[name]();
+    if (env && env !== getSetting(seedKey(name))) {
+      setSetting(settingKey(name), env);
+      setSetting(seedKey(name), env);
+    }
+  }
+}
+
+function db() {
+  const d = getDb();
+  if (!seeded.has(d)) {
+    seeded.add(d);
+    seedKeysFromEnv();
+  }
+  return d;
 }
 
 export function getKey(name: KeyName): string {
-  return stored(name) || ENV[name]();
+  const r = db().prepare('SELECT value FROM settings WHERE key = ?').get(settingKey(name)) as { value: string } | undefined;
+  return r?.value ?? '';
 }
 
-export function keySource(name: KeyName): 'editor' | 'env' | null {
-  if (stored(name)) return 'editor';
-  return ENV[name]() ? 'env' : null;
-}
-
-/** Save a key set from the editor; empty removes it (the .env value, if any, applies again). */
+/** Save a key; empty deletes it. */
 export function setKey(name: KeyName, value: string): void {
-  const db = getDb();
-  if (value) db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(settingKey(name), value);
-  else db.prepare('DELETE FROM settings WHERE key = ?').run(settingKey(name));
+  if (value) db().prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(settingKey(name), value);
+  else db().prepare('DELETE FROM settings WHERE key = ?').run(settingKey(name));
 }
 
 /** Which keys are present (the sources that need a missing key are off). */

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { config } from '../src/config.ts';
 import { getDb } from '../src/db.ts';
 import { getProfileBySlug, loadProfile, saveProfile } from '../src/profile/store.ts';
-import { getKey, setKey } from '../src/secrets.ts';
+import { getKey, seedKeysFromEnv, setKey } from '../src/secrets.ts';
 import { buildServer } from '../src/server.ts';
 import type { Profile } from '../src/types.ts';
 
@@ -160,7 +160,7 @@ test('editor pages fall back to index.html, unknown assets are 404', async () =>
   assert.ok([200, 301, 302].includes(root.statusCode));
 });
 
-test('API keys: checked before saving, editor value wins over .env, never returned whole', async () => {
+test('API keys: .env seeds them once, checked before saving, deletable, never returned whole', async () => {
   const app = buildServer();
   const cookie = String((await login(app)).headers['set-cookie']).split(';')[0]!;
   const put = (name: string, value: string) => app.inject({ method: 'PUT', url: `/api/keys/${name}`, headers: { cookie }, payload: { value } });
@@ -172,8 +172,8 @@ test('API keys: checked before saving, editor value wins over .env, never return
   });
   try {
     const before = (await app.inject({ url: '/api/keys', headers: { cookie } })).json();
-    assert.equal(before.tmdb.source, 'env');
-    assert.equal(before.trakt.source, null);
+    assert.deepEqual(before.tmdb, { set: true, hint: getKey('tmdb') && `…${getKey('tmdb').slice(-4)}` });
+    assert.equal(before.trakt.set, false);
 
     traktStatus = 403;
     const bad = await put('trakt', 'wrong-client-id');
@@ -183,7 +183,7 @@ test('API keys: checked before saving, editor value wins over .env, never return
     traktStatus = 200;
     const ok = await put('trakt', 'good-client-id-1234');
     assert.equal(ok.statusCode, 200);
-    assert.deepEqual(ok.json(), { source: 'editor', hint: '…1234', check: 'ok' });
+    assert.deepEqual(ok.json(), { set: true, hint: '…1234', check: 'ok' });
     assert.equal(getKey('trakt'), 'good-client-id-1234');
     assert.doesNotMatch((await app.inject({ url: '/api/keys', headers: { cookie } })).body, /good-client-id/);
     // A Trakt row becomes available without a restart.
@@ -194,10 +194,17 @@ test('API keys: checked before saving, editor value wins over .env, never return
     const offline = await put('mdblist', 'some-key');
     assert.equal(offline.json().check, 'unreachable');
 
-    // Cleared: back to .env (none for Trakt), and the Trakt row is off again.
-    assert.equal((await put('trakt', '')).json().source, null);
+    // Deleted: the Trakt row is off again.
+    assert.equal((await put('trakt', '')).json().set, false);
     assert.ok(!loadProfile('tok_keys_test_1234567890')!.byKey.has('movie:trakt_most_watched_movies'));
     assert.equal((await put('nope', 'x')).statusCode, 404);
+
+    // A key that came from .env can be deleted too, and an unchanged .env doesn't bring it back.
+    const tmdb = getKey('tmdb');
+    setKey('tmdb', '');
+    seedKeysFromEnv();
+    assert.equal(getKey('tmdb'), '');
+    setKey('tmdb', tmdb);
   } finally {
     setKey('mdblist', '');
     setKey('trakt', '');
