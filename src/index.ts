@@ -4,6 +4,7 @@ import { config } from './config.ts';
 import { keys } from './secrets.ts';
 import { openDb } from './db.ts';
 import { startAnimeList } from './anime/mapping.ts';
+import { startImdbEpisodes } from './imdb/episodes.ts';
 import { log } from './log.ts';
 import { getCatalog } from './addon/catalog.ts';
 import { folderCovers } from './addon/covers.ts';
@@ -13,6 +14,7 @@ import { buildServer } from './server.ts';
 openDb();
 loadProfilesDir();
 startAnimeList();
+startImdbEpisodes();
 
 if (!keys.tmdb()) log.warn('no TMDB key (editor → Settings, or TMDB_TOKEN): catalogs cannot be built');
 if (!keys.trakt()) log.info('no Trakt key: Trakt catalogs are disabled');

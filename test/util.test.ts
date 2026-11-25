@@ -6,7 +6,7 @@ import { fnv1a, seededShuffle } from '../src/util/random.ts';
 import { Limiter, mapLimit } from '../src/util/async.ts';
 import { interleave } from '../src/addon/catalog.ts';
 import { parseCatalogPath } from '../src/addon/routes.ts';
-import { alignEpisodes, alignSpecials } from '../src/meta/imdb.ts';
+import { imdbNumbering } from '../src/meta/imdb.ts';
 
 test('expandDate handles relative dates', () => {
   const now = new Date('2026-11-25T10:00:00Z');
@@ -63,32 +63,21 @@ test('mapLimit keeps order; Limiter caps concurrency', async () => {
   assert.equal(peak, 2);
 });
 
-test('alignEpisodes: in order, skipping episodes without a counterpart by air date', () => {
-  const ep = (season: number, episode: number, date?: string) => ({ season, episode, date });
-  const pairs = (m: Map<{ season: number; episode: number }, { season: number; episode: number }>) =>
-    [...m].map(([a, b]) => `${a.season}.${a.episode}>${b.season}.${b.episode}`);
-  // TMDB has one episode IMDb lacks (1.2) and IMDb one more at the end, not yet on TMDB.
-  const ours = [ep(1, 1, '2024-01-01'), ep(1, 2, '2024-01-08'), ep(1, 3, '2024-01-15'), ep(2, 1, '2025-03-01')];
-  const imdb = [ep(1, 1, '2024-01-01T00:00:00Z'), ep(2, 1, '2024-01-16'), ep(3, 1, '2025-03-01'), ep(3, 2, '2025-03-08')];
-  assert.deepEqual(pairs(alignEpisodes(ours, imdb)), ['1.1>1.1', '1.3>2.1', '2.1>3.1']);
-  assert.deepEqual(pairs(alignEpisodes(ours.slice(0, 2), [ep(1, 1), ep(2, 1)])), ['1.1>1.1', '1.2>2.1']);
-  assert.equal(alignEpisodes(ours, []).size, 0);
-});
-
-test('alignSpecials: same English title, then a day with one special on each side; otherwise left alone', () => {
-  const sp = (episode: number, en?: string, date?: string) => ({ season: 0, episode, en, date });
-  const ours = [
-    sp(1, 'The Christmas Invasion', '2005-12-25'), sp(2, 'The Attack of the Graske', '2005-12-25'),
-    sp(3, '60 Minutes Profile', '2019-04-14'), sp(4, 'Making of', '2020-01-01'), sp(5, 'Gag Reel', '2021-01-01'),
-    sp(6, 'Recap', '2022-05-05'), sp(7, 'Recap', '2022-06-06'),
-  ];
-  const imdb = [
-    sp(2, 'The Christmas Invasion', '2005-12-25'), sp(3, 'Attack of the Graske', '2005-12-25'),
-    sp(42, '60 Minutes Profile', '2019-04-15'), sp(43, 'The Story So Far', '2019-04-14'),
-    sp(9, 'Behind the Scenes', '2020-01-01'), sp(10, 'Bloopers', '2021-01-01'), sp(11, 'Outtakes', '2021-01-01'),
-    sp(12, 'Recap', '2022-06-06'), sp(13, 'Recap', '2022-07-07'),
-  ];
-  const pairs = [...alignSpecials(ours, imdb)].map(([a, b]) => `${a.episode}>${b.episode}`).sort();
-  // 5: two IMDb specials that day; 6: two "Recap" on IMDb, neither on its day.
-  assert.deepEqual(pairs, ['1>2', '2>3', '3>42', '4>9', '7>12'].sort());
+test('imdbNumbering: same-size seasons in order; the whole show in order when only the total matches', async () => {
+  const ep = (season: number, episode: number) => ({ season, episode });
+  const imdb = (season: number, episode: number, tconst = 0) => ({ season, episode, tconst });
+  const show = (m: Map<{ season: number; episode: number }, { season: number; episode: number }>) =>
+    [...m].map(([a, b]) => `${a.season}.${a.episode}>${b.season}.${b.episode}`).sort();
+  // TMDB season 1 is IMDb seasons 1 and 2; season 2 is IMDb's 3. No TMDB lookups (no TMDB id): order of the whole show.
+  const ours = [ep(0, 1), ep(1, 1), ep(1, 2), ep(1, 3), ep(2, 1)];
+  const theirs = [imdb(1, 1), imdb(1, 2), imdb(2, 1), imdb(3, 1)];
+  assert.deepEqual(show(await imdbNumbering(ours, 'tt1', undefined, theirs)), ['1.1>1.1', '1.2>1.2', '1.3>2.1', '2.1>3.1']);
+  // Same seasons on both: our numbers stay, even if a season has a different number of episodes.
+  assert.equal((await imdbNumbering([ep(1, 1), ep(2, 1), ep(2, 2)], 'tt1', undefined, [imdb(1, 1), imdb(2, 1)])).size, 0);
+  // More seasons on IMDb, totals differ, no TMDB lookups: only the season of the same size is paired.
+  assert.deepEqual(show(await imdbNumbering([ep(1, 1), ep(2, 1), ep(2, 2)], 'tt1', undefined, [imdb(1, 1), imdb(2, 1), imdb(3, 1), imdb(3, 2)])), ['1.1>1.1']);
+  assert.equal((await imdbNumbering(ours, 'tt1', undefined, [])).size, 0);
+  // IMDb lists seasons not out yet (totals far apart): our numbers stay.
+  const future = [1, 2, 3, 4, 5].map((e) => imdb(3, e));
+  assert.equal((await imdbNumbering([ep(1, 1), ep(2, 1)], 'tt1', undefined, [imdb(1, 1), imdb(2, 1), ...future])).size, 0);
 });
