@@ -1,7 +1,7 @@
 // Page frame: header with the navigation on desktop, bottom navigation on mobile, TMDB attribution at the end.
 import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Check, ChevronDown, FolderOpen, Languages, LayoutList, LogOut, Moon, MoreHorizontal, PlugZap, Sun } from 'lucide-react';
+import { Check, ChevronDown, FolderOpen, Languages, LayoutList, LogOut, Moon, MoreHorizontal, PlugZap, Settings, Sun } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { useProfiles } from '../profiles';
 import { useSession } from '../session';
@@ -119,6 +119,7 @@ export default function Layout() {
     { to: '/home', label: t('nav.home'), Icon: LayoutList },
     { to: '/collections', label: t('nav.collections'), Icon: FolderOpen },
     { to: '/install', label: t('nav.install'), Icon: PlugZap },
+    { to: '/settings', label: t('nav.settings'), Icon: Settings },
   ];
 
   const desktop = ({ isActive }: { isActive: boolean }) =>

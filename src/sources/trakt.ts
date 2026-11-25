@@ -1,5 +1,5 @@
 // Trakt lists (most watched, trending, popular…). Needs the user's own TRAKT_CLIENT_ID.
-import { config } from '../config.ts';
+import { getKey } from '../secrets.ts';
 import { fetchJsonCached } from '../http.ts';
 import type { Ctx, Kind, Ref } from '../types.ts';
 
@@ -12,12 +12,13 @@ function genreSlug(genre: string): string {
 }
 
 export async function listTrakt(def: { path: string; maxItems?: number }, type: Kind, ctx: Ctx): Promise<Ref[]> {
-  if (!config.traktClientId) throw new Error('Trakt: TRAKT_CLIENT_ID missing');
+  const clientId = getKey('trakt');
+  if (!clientId) throw new Error('Trakt: TRAKT_CLIENT_ID missing');
   const url = new URL('https://api.trakt.tv' + def.path);
   url.searchParams.set('limit', String(def.maxItems ?? 100));
   if (ctx.genre && ctx.genre.toLowerCase() !== 'none') url.searchParams.set('genres', genreSlug(ctx.genre));
   const items = await fetchJsonCached<TraktItem[]>(`trakt:${url.pathname}${url.search}`, 12 * 3600, url.toString(), {
-    headers: { 'trakt-api-version': '2', 'trakt-api-key': config.traktClientId },
+    headers: { 'trakt-api-version': '2', 'trakt-api-key': clientId },
     label: `Trakt ${def.path}`,
   });
   const refs: Ref[] = [];

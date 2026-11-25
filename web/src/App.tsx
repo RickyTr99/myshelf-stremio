@@ -5,6 +5,7 @@ import Collections from './pages/Collections';
 import Home from './pages/Home';
 import Install from './pages/Install';
 import Login from './pages/Login';
+import Settings from './pages/Settings';
 import { ProfilesProvider } from './profiles';
 import { useSession } from './session';
 
@@ -16,6 +17,7 @@ const router = createBrowserRouter(
         { path: '/home', element: <Home /> },
         { path: '/collections', element: <Collections /> },
         { path: '/install', element: <Install /> },
+        { path: '/settings', element: <Settings /> },
         { path: '*', element: <Navigate to="/home" replace /> },
       ],
     },

@@ -18,7 +18,8 @@ One container, SQLite, no other services. Free software (AGPL-3.0-or-later), **b
 - **~250 predefined catalogs** for collections: genres, studios, franchises, streaming services, TV networks.
   They are hidden from the home and reachable from Nuvio collections.
 - **Web editor** at `/ui`: home rows (add from any source with a live preview, edit, reorder by dragging, show or
-  hide, delete) and Nuvio collections (collections and folders, their catalogs, tile shape, cover), install links.
+  hide, delete), Nuvio collections (collections and folders, their catalogs, tile shape, cover), API keys (checked
+  with the service before saving), new profiles (empty or imported from a file), install links and QR code.
   Password protected, English and Italian, light and dark theme.
 - **Collection covers**: folders without an image get one drawn by MyShelf: a backdrop from their catalogs with the
   studio/network logo or the folder title, 16:9 or square like the tile.
@@ -30,17 +31,19 @@ One container, SQLite, no other services. Free software (AGPL-3.0-or-later), **b
 
 ```sh
 git clone https://github.com/RickyTr99/myshelf-stremio.git myshelf && cd myshelf
-cp .env.example .env          # TMDB token (required), editor password; Trakt and MDBList are optional
-mkdir -p data/profiles && cp examples/profile.json data/profiles/home.json
+cp .env.example .env          # editor password; API keys here or later from the editor
 docker compose up -d --build
-docker compose logs myshelf   # prints the install URL of each profile
 ```
 
 Install the printed `…/manifest.json` URL in Stremio or Nuvio. Behind a reverse proxy, set `BASE_URL` so the
 printed links use your domain (clients need HTTPS, except on localhost).
 
-The editor is at `http://<server>:7000/ui` (set `UI_PASSWORD` to enable it). It saves to the database and, for
-profiles loaded from `data/profiles/`, rewrites the file too, so a restart keeps the changes.
+Open the editor at `http://<server>:7000/ui` (set `UI_PASSWORD` to enable it). In **Settings** add your TMDB key
+(required; Trakt and MDBList are optional) and create a profile, or import one from a file. Keys set in the editor
+are stored in the database and take precedence over `.env`.
+
+The editor saves to the database and, for profiles loaded from `data/profiles/`, rewrites the file too, so a restart
+keeps the changes. Profiles can also be dropped there as JSON files (see `examples/profile.json`).
 
 For Nuvio collections: download `…/<token>/collections.json` (same URL as the manifest, different file) and import it in Nuvio.
 Nuvio keeps its own copy: import it again after changing the collections.

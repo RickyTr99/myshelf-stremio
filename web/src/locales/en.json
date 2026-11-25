@@ -2,7 +2,8 @@
   "nav": {
     "home": "Home",
     "install": "Install",
-    "collections": "Collections"
+    "collections": "Collections",
+    "settings": "Settings"
   },
   "menu": {
     "theme_dark": "Dark theme",
@@ -49,7 +50,7 @@
     "hidden": "Hidden",
     "drag": "Drag",
     "no_profiles": "No profiles",
-    "no_profiles_hint": "Put a file in data/profiles/ or use the import command",
+    "no_profiles_hint": "Create one in Settings",
     "leave": "There are unsaved changes. Leave?",
     "hidden_rows": "Hidden",
     "new_row": "New row",
@@ -83,7 +84,8 @@
     "collections": "Collections for Nuvio",
     "collections_hint": "Import in Nuvio after every change to the collections",
     "download": "Download",
-    "secret": "The address contains the profile key: don't share it"
+    "secret": "The address contains the profile key: don't share it",
+    "qr": "Scan with the phone"
   },
   "footer": {
     "tmdb": "Data and images from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB."
@@ -175,5 +177,43 @@
     "reimport": "After saving, import collections.json in Nuvio again",
     "covers_pending": "Covers being drawn",
     "move_to": "Collection"
+  },
+  "settings": {
+    "title": "Settings",
+    "profile": "Profile",
+    "name": "Name",
+    "language": "Language",
+    "region": "Country",
+    "keys": "API keys",
+    "new_profile": "New profile",
+    "create": "Create",
+    "import": "Import file",
+    "import_hint": "MyShelf profile or Xperience export (JSON)",
+    "replace_confirm": "A profile with this name exists. Replace it? Its address stays the same.",
+    "replace": "Replace",
+    "exists": "A profile with this name exists",
+    "bad_file": "Not a valid profile file",
+    "created": "Profile \"{x}\" ready"
+  },
+  "keys": {
+    "tmdb": "TMDB",
+    "trakt": "Trakt",
+    "mdblist": "MDBList",
+    "tmdb_hint": "API Read Access Token (or v3 API key). Needed for every catalog.",
+    "trakt_hint": "Client ID of an app created on Trakt. Enables the Trakt rows.",
+    "mdblist_hint": "API key. Enables the MDBList rows.",
+    "from_editor": "Set",
+    "from_env": "From .env",
+    "required": "Required",
+    "missing": "Not set",
+    "get": "Get a key",
+    "paste": "Paste the key",
+    "replace": "New key",
+    "check": "Check",
+    "valid": "Key works",
+    "invalid": "Key refused by the service",
+    "unreachable": "Service not reachable, key not verified",
+    "saved_unverified": "Saved, but the service was not reachable to verify it",
+    "clear_confirm": "Remove the key set here?"
   }
 }
