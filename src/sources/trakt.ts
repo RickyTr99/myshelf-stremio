@@ -18,7 +18,7 @@ export async function listTrakt(def: { path: string; maxItems?: number }, type: 
   url.searchParams.set('limit', String(def.maxItems ?? 100));
   if (ctx.genre && ctx.genre.toLowerCase() !== 'none') url.searchParams.set('genres', genreSlug(ctx.genre));
   const items = await fetchJsonCached<TraktItem[]>(`trakt:${url.pathname}${url.search}`, 12 * 3600, url.toString(), {
-    headers: { 'trakt-api-version': '2', 'trakt-api-key': clientId },
+    headers: { 'Content-Type': 'application/json', 'trakt-api-version': '2', 'trakt-api-key': clientId },
     label: `Trakt ${def.path}`,
   });
   const refs: Ref[] = [];

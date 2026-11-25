@@ -2,6 +2,9 @@
 import { cached } from './cache.ts';
 import type { Limiter } from './util/async.ts';
 
+/** Sent with every request: some APIs (Trakt) refuse requests without an application name. */
+export const USER_AGENT = 'MyShelf (+https://github.com/RickyTr99/myshelf-stremio)';
+
 export class HttpError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -31,7 +34,7 @@ export async function fetchJson<T>(url: string, opts: FetchOptions = {}): Promis
         method: opts.method ?? 'GET',
         headers: {
           Accept: 'application/json',
-          'User-Agent': 'MyShelf (+https://github.com/RickyTr99/myshelf-stremio)',
+          'User-Agent': USER_AGENT,
           ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
           ...opts.headers,
         },
