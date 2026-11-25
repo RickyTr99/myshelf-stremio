@@ -43,6 +43,12 @@ function fakeTmdb() {
       })));
       return { data: { episodes: eps }, links: { next: null } };
     }
+    if (url.host === 'v3-cinemeta.strem.io') {
+      // Show 3 on IMDb: TMDB season 1 is split in two (2 + 1 episodes), TMDB season 2 is IMDb season 3.
+      if (url.pathname !== '/meta/series/tt0000003.json') return new Response('{}', { status: 404 });
+      const imdb = [[1, 1], [1, 2], [2, 1], [3, 1], [3, 2], [3, 3]];
+      return { meta: { videos: imdb.map(([season, episode]) => ({ season, episode })) } };
+    }
     if (url.host === 'kitsu.io') {
       const ids = (url.searchParams.get('filter[id]') ?? '').split(',');
       return { data: ids.map((id) => ({ id, attributes: { episodeCount: id === '100' ? 5 : 3, status: 'finished' } })) };
@@ -134,6 +140,10 @@ test('meta: series episodes, Kitsu IDs for anime, English fallback, requested ID
     // Not an anime: ordinary IDs.
     const three = (await getMeta('series', 'tmdb:3', ctx))!;
     assert.ok(three.videos!.every((v) => v.id.startsWith('tt0000003:')));
+    // Seasons shown as on TMDB, IDs in IMDb's numbering (what stream addons expect); specials unchanged.
+    assert.deepEqual(three.videos!.map((v) => `${v.season}.${v.episode}=${v.id.slice(10)}`), [
+      '0.1=0:1', '0.2=0:2', '0.3=0:3', '1.1=1:1', '1.2=1:2', '1.3=2:1', '2.1=3:1', '2.2=3:2', '2.3=3:3',
+    ]);
 
     // Unknown: undefined (the client asks its next addon).
     assert.equal(await getMeta('series', 'tt0000099', ctx), undefined);
