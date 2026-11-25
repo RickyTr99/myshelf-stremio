@@ -57,6 +57,8 @@ export interface CatalogDef {
   source: SourceDef;
   shuffle?: 'daily' | 'weekly';
   hideUnreleased?: boolean;
+  /** Home row: leave out titles already among the first ones of the home rows above it (same type). */
+  dedupe?: boolean;
   posterShape?: 'poster' | 'landscape' | 'square';
 }
 

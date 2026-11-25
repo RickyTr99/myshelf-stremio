@@ -62,6 +62,7 @@ function Problem({ status }: { status?: RowStatus }) {
 function meta(t: (k: string, v?: Record<string, string | number>) => string, lang: Parameters<typeof ago>[1], def: CatalogDef, row?: Row, status?: RowStatus): string {
   const parts = [t(`type.${def.type}`), t(`kind.${row?.kind ?? def.source.kind}`)];
   if (typeof def.shuffle === 'string') parts.push(t(`editor.${def.shuffle}`));
+  if (def.dedupe === true) parts.push(t('editor.dedupe_short'));
   if (status?.lastGood) parts.push(String(status.lastGood.count), ago(status.lastGood.at, lang));
   return parts.join(' · ');
 }

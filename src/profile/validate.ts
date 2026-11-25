@@ -86,6 +86,7 @@ export function validateProfile(input: unknown): Profile {
       source: s,
       ...(c.shuffle ? { shuffle: c.shuffle } : {}),
       ...(c.hideUnreleased ? { hideUnreleased: true } : {}),
+      ...(c.dedupe ? { dedupe: true } : {}),
       ...(c.posterShape && c.posterShape !== 'poster' ? { posterShape: c.posterShape } : {}),
     };
   });

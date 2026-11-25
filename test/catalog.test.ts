@@ -182,3 +182,38 @@ test('collections: folders without an image get distinct covers drawn by MyShelf
     api.restore();
   }
 });
+
+test('catalog: dedupe leaves out the top titles of the rows above, without enriching them', async () => {
+  const f = fakeTmdb();
+  try {
+    const src = { kind: 'tmdb' as const, path: '/discover/movie', params: { sort_by: 'popularity.desc' } };
+    const lp = loadProfile(saveProfile('c-dedupe', profile({
+      catalogs: [
+        { id: 'top', type: 'movie', name: 'Top', source: src },
+        { id: 'hidden', type: 'movie', name: 'Hidden', home: false, source: { ...src, params: { with_watch_providers: '8' } } },
+        { id: 'shows', type: 'series', name: 'Shows', source: { kind: 'tmdb', path: '/discover/tv' } },
+        { id: 'again', type: 'movie', name: 'Again', dedupe: true, source: src },
+      ],
+    })).token)!;
+    cacheDelete('meta:');
+    const before = f.calls.length;
+    // The row above is built on demand, then the deduplicated row.
+    const again = (await getCatalog(lp, 'movie', 'again', {}))!;
+    const top = (await getCatalog(lp, 'movie', 'top', {}))!;
+    const excluded = new Set(top.slice(0, 20).map((m) => m.id));
+    assert.ok(again.every((m) => !excluded.has(m.id)));
+    // Top's first 20 are ids 1..21 (13 has no IMDb ID): the deduplicated row starts right after them.
+    assert.equal(again[0].id, 'tt1022');
+    assert.equal(again.length, 49); // id 13 (no IMDb ID) is still in the source and dropped at enrichment, as usual
+    // Each title enriched once: no details call for the titles left out of "again".
+    const details = f.calls.slice(before).filter((u) => /^\/3\/movie\/\d+\?/.test(u)).map((u) => u.split('?')[0]);
+    assert.equal(details.length, new Set(details).size);
+    // Top's page: ids 1..50. "again" adds only what it shows beyond that: 51..70 (13 is known to be missing).
+    assert.equal(details.length, 70);
+    // Next page continues the deduplicated list.
+    const page2 = (await getCatalog(lp, 'movie', 'again', { skip: '50' }))!;
+    assert.equal(page2[0].id, 'tt1071');
+  } finally {
+    f.restore();
+  }
+});

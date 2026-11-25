@@ -61,6 +61,11 @@ export function forceRefresh<T>(which: (key: string) => boolean, fn: () => Promi
 // Stale answers inside trackStale(): which cached values were served because their refresh failed.
 const staleScope = new AsyncLocalStorage<string[]>();
 
+/** Run `fn` outside forceRefresh() and trackStale(): work done for another key must not inherit their scope. */
+export function outsideScopes<T>(fn: () => T): T {
+  return forcing.exit(() => staleScope.exit(fn));
+}
+
 export async function trackStale<T>(fn: () => Promise<T>): Promise<{ value: T; stale: string[] }> {
   const notes: string[] = [];
   const value = await staleScope.run(notes, fn);
