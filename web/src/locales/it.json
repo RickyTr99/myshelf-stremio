@@ -301,7 +301,7 @@
     "src_arm": "ARM",
     "src_kitsu": "Kitsu",
     "src_animelists": "Lista anime",
-    "src_flixpatrol": "FlixPatrol",
+    "src_imdb": "IMDb (dataset)",
     "use_tmdb": "cataloghi e schede",
     "use_trakt": "righe Trakt",
     "use_mdblist": "liste e voto IMDb",
@@ -310,7 +310,7 @@
     "use_arm": "ID degli anime",
     "use_kitsu": "episodi degli anime",
     "use_animelists": "mappatura anime",
-    "use_flixpatrol": "classifiche"
+    "use_imdb": "numerazione episodi"
   },
   "details": {
     "title": "Schede",

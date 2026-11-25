@@ -39,8 +39,9 @@ One container, SQLite, no other services. Free software (AGPL-3.0-or-later), **b
   **Anime** episodes get the Kitsu IDs stream addons expect (`kitsu:<entry>:<episode>`): one-entry shows like
   Dragon Ball Z or One Piece are numbered across seasons (titles show the absolute number), split shows like
   Attack on Titan point each part to its own entry. Episodes can come from TVDB instead (per profile, with a TVDB
-  key; TMDB when TVDB fails). Other series keep the seasons as TMDB (or TVDB) shows them, but episode IDs follow
-  IMDb's numbering, the one stream addons use (e.g. a show whose TMDB season 1 is two seasons on IMDb). Types `movie`, `series` and `anime`; IDs `tt…`, `tmdb:…`, `kitsu:…`, `mal:…`, `anilist:…` and `anidb:…` (also those left in a client's
+  key; TMDB when TVDB fails; thumbnails always from TMDB). When IMDb splits a show's episodes into different seasons
+  (e.g. TMDB's season 1 is two seasons on IMDb), the seasons stay as shown but episode IDs follow IMDb's numbering,
+  the one stream addons use; it is read from IMDb's non-commercial datasets (downloaded daily, ~150 MB on disk). Types `movie`, `series` and `anime`; IDs `tt…`, `tmdb:…`, `kitsu:…`, `mal:…`, `anilist:…` and `anidb:…` (also those left in a client's
   history by other addons). Can be switched off per profile (Settings): the client then uses its other addons.
 - Localized titles, posters and logos (TMDB), catalog names in English and Italian.
 
@@ -136,9 +137,9 @@ The full list of genres, studios and services is in `src/catalogs/registry.ts` a
 
 ### Streaming charts
 
-FlixPatrol has no public API. With `CHARTS_FLIXPATROL=true` its pages are read (this can stop working at any time,
-and it is often blocked); otherwise, or when it fails, the chart is approximated with TMDB: the most popular titles
-on that service in your region (films from the last year, series with an episode in the last three months).
+Real per-country charts have no free source whose terms allow automated use, so the "top 10" is approximated with
+TMDB: titles trending on TMDB this week that the service offers by subscription in your region, in trending order,
+filled up with the service's most popular recent titles when there are fewer than ten.
 
 ## Configuration
 
@@ -155,7 +156,6 @@ on that service in your region (films from the last year, series with an episode
 | `PAGE_SIZE` | `50` | items per catalog page |
 | `CATALOG_TTL` | `10800` | seconds a catalog stays fresh (served stale up to 4× while refreshing) |
 | `WARMUP` | `1` | refresh home rows in the background; `0` = only when a client asks (e.g. a standby copy) |
-| `CHARTS_FLIXPATROL` | `false` | see above |
 
 ## Development
 
@@ -176,7 +176,10 @@ The editor (`web/`) is React + Vite + Tailwind, with its own `package.json`; tex
 ## Credits and license
 
 AGPL-3.0-or-later, see `LICENSE` and `NOTICE`.
-This product uses the TMDB API but is not endorsed or certified by TMDB. TMDB and IMDb data are for non-commercial use.
+This product uses the TMDB API but is not endorsed or certified by TMDB. Watch-provider data on TMDB comes from
+JustWatch. Episode metadata can be provided by [TheTVDB](https://thetvdb.com) (with your own key). IMDb episode
+numbering from [IMDb's non-commercial datasets](https://developer.imdb.com/non-commercial-datasets/) (personal and
+non-commercial use). TMDB and IMDb data are for non-commercial use; cached TMDB data is kept at most six months.
 Anime ID mappings from [ARM](https://arm.haglund.dev) and [Fribb's anime-lists](https://github.com/Fribb/anime-lists)
 (downloaded daily by each installation), episode counts from [Kitsu](https://kitsu.io),
 IMDb episode numbering from Stremio's public Cinemeta service. Not affiliated with Stremio, Nuvio or Xperience.

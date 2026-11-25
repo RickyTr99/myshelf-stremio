@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { getDb, getSetting, setSetting } from './db.ts';
 
-export type SourceName = 'tmdb' | 'trakt' | 'mdblist' | 'tvdb' | 'anilist' | 'arm' | 'kitsu' | 'animelists' | 'flixpatrol';
+export type SourceName = 'tmdb' | 'trakt' | 'mdblist' | 'tvdb' | 'anilist' | 'arm' | 'kitsu' | 'animelists' | 'imdb';
 
 interface SourceState { ok: number; errors: number; lastOk?: number; lastError?: number; lastMessage?: string; quota?: { limit: number; remaining: number; at: number } }
 
@@ -20,7 +20,7 @@ const HOSTS: Array<[RegExp, SourceName]> = [
   [/^arm\.haglund\.dev$/, 'arm'],
   [/(^|\.)kitsu\.(io|app)$/, 'kitsu'],
   [/^raw\.githubusercontent\.com$/, 'animelists'],
-  [/(^|\.)flixpatrol\.com$/, 'flixpatrol'],
+  [/^datasets\.imdbws\.com$/, 'imdb'],
 ];
 
 export function sourceOf(url: string): SourceName | undefined {

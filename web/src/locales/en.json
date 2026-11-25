@@ -301,7 +301,7 @@
     "src_arm": "ARM",
     "src_kitsu": "Kitsu",
     "src_animelists": "Anime list",
-    "src_flixpatrol": "FlixPatrol",
+    "src_imdb": "IMDb (datasets)",
     "use_tmdb": "catalogs and details",
     "use_trakt": "Trakt rows",
     "use_mdblist": "lists and IMDb rating",
@@ -310,7 +310,7 @@
     "use_arm": "anime IDs",
     "use_kitsu": "anime episodes",
     "use_animelists": "anime mapping",
-    "use_flixpatrol": "charts"
+    "use_imdb": "episode numbering"
   },
   "details": {
     "title": "Details",
