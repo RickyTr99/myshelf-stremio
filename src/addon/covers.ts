@@ -24,7 +24,9 @@ export type Covers = Record<string, Cover>;
 const TTL = 7 * 86400;
 
 const hasImage = (f: NuvioFolder) => !!(f.coverImageUrl || f.customCoverImageUrl || f.coverEmoji);
+// Nuvio's tile shapes: POSTER, LANDSCAPE, SQUARE (its default when the field is missing).
 const portrait = (f: NuvioFolder) => typeof f.tileShape === 'string' && /POSTER|PORTRAIT/i.test(f.tileShape);
+const square = (f: NuvioFolder) => f.tileShape == null || f.tileShape === 'SQUARE';
 const coversKey = (p: LoadedProfile) => `cov:${STYLE}:${p.slug}:${p.updatedAt}`;
 
 async function compute(p: LoadedProfile): Promise<Covers> {
@@ -67,7 +69,7 @@ async function compute(p: LoadedProfile): Promise<Covers> {
         seen.add(`${brand.kind}${brand.id}`);
         if ((logoPath = await brandLogo(brand))) break;
       }
-      out[f.id] = { cover: await billboard({ backdrop: pick.background, title: f.title, logoPath }), hero: pick.background, titled: true };
+      out[f.id] = { cover: await billboard({ backdrop: pick.background, title: f.title, logoPath, square: square(f) }), hero: pick.background, titled: true };
     } catch (e) {
       log.warn(`cover for folder "${f.title}" not drawn`, e);
       out[f.id] = plain;

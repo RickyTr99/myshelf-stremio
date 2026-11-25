@@ -1,21 +1,19 @@
 // Home rows of the profile: order (drag), visibility, poster preview, new and edited rows. Changes stay local until
 // "Save".
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useBlocker } from 'react-router-dom';
+import { useEffect, useState } from 'react';
 import {
   DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent,
 } from '@dnd-kit/core';
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { AlertTriangle, ChevronRight, GripVertical, Loader2, Pencil, Plus, RotateCcw } from 'lucide-react';
-import { ApiError, api, type Builtins, type CatalogDef, type ProfileDetail, type Row } from '../api';
+import { AlertTriangle, ChevronRight, GripVertical, Pencil, Plus } from 'lucide-react';
+import { api, type Builtins, type CatalogDef, type Row } from '../api';
 import { reasonText, useI18n } from '../i18n';
-import { useProfiles } from '../profiles';
+import { useProfileDraft } from '../draft';
 import { PosterStrip } from '../components/PosterStrip';
 import { RowEditor, keyOf } from '../components/RowEditor';
 import { Toggle } from '../components/Toggle';
-import { blockReload } from '../update';
-import { BTN_PRIMARY, BTN_SECONDARY, CARD, CHIP } from '../ui';
+import { BTN_PRIMARY, CARD, CHIP } from '../ui';
 
 /** Saved definition without its place in the home: tells whether a row was edited since the last save. */
 const sourceKey = (c?: CatalogDef) => {
@@ -124,36 +122,16 @@ function HiddenRow({ def, row, fallbackName, onToggle, onEdit }: Pick<RowProps, 
 
 export default function Home() {
   const { t } = useI18n();
-  const { current, list, error: listError, reload: reloadList } = useProfiles();
-  const [detail, setDetail] = useState<ProfileDetail | null>(null);
-  const [draft, setDraft] = useState<CatalogDef[]>([]);
-  const [loadError, setLoadError] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [conflict, setConflict] = useState(false);
+  const { slug, detail, draft, setDraft, placeholder, saveBar } = useProfileDraft('catalogs');
   const [builtins, setBuiltins] = useState<Builtins | null>(null);
   // Open row editor: the row as it was when opened, null for a new row (kept while the popup animates out).
   const [editor, setEditor] = useState<{ editing: CatalogDef | null } | null>(null);
 
-  const load = useCallback(() => {
-    if (!current) return;
-    setLoadError(false);
-    setConflict(false);
-    setSaveError(null);
-    api<ProfileDetail>(`/profiles/${current.slug}`)
-      .then((d) => {
-        setDetail(d);
-        setDraft(d.profile.catalogs);
-      })
-      .catch(() => setLoadError(true));
-  }, [current]);
-  useEffect(load, [load]);
-
   // Names of predefined catalogs (rows without a name of their own) and the "new row" picker.
   useEffect(() => {
-    if (!current) return;
+    if (!slug) return;
     let live = true;
-    api<Builtins>(`/profiles/${current.slug}/builtins`)
+    api<Builtins>(`/profiles/${slug}/builtins`)
       .then((b) => live && setBuiltins(b))
       .catch(() => {
         /* names fall back to IDs; the picker shows an empty list */
@@ -161,26 +139,7 @@ export default function Home() {
     return () => {
       live = false;
     };
-  }, [current]);
-
-  const dirty = useMemo(() => detail !== null && JSON.stringify(draft) !== JSON.stringify(detail.profile.catalogs), [draft, detail]);
-
-  // Unsaved changes: ask before leaving the page, the editor or the tab; never auto-reload over them.
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
-  useEffect(() => {
-    if (blocker.state === 'blocked') {
-      if (window.confirm(t('home.leave'))) blocker.proceed();
-      else blocker.reset();
-    }
-  }, [blocker, t]);
-  useEffect(() => {
-    blockReload('home', dirty);
-    if (!dirty) return;
-    const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [dirty]);
-  useEffect(() => () => blockReload('home', false), []);
+  }, [slug]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -229,48 +188,7 @@ export default function Home() {
     return merged + folders;
   };
 
-  const save = async () => {
-    if (!detail || !current) return;
-    setSaving(true);
-    setSaveError(null);
-    try {
-      const r = await api<{ updatedAt: number; rows: Row[] }>(`/profiles/${current.slug}`, {
-        method: 'PUT',
-        body: { profile: { ...detail.profile, catalogs: draft }, updatedAt: detail.updatedAt },
-      });
-      setDetail({ ...detail, updatedAt: r.updatedAt, rows: r.rows, profile: { ...detail.profile, catalogs: draft } });
-      reloadList();
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 409) setConflict(true);
-      else setSaveError(e instanceof ApiError && e.status === 400 ? e.message : t('common.error'));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  if (listError || loadError) {
-    return (
-      <div className="py-16 text-center">
-        <p className="text-gray-500 dark:text-gray-400">{t('common.error')}</p>
-        <button className={`${BTN_SECONDARY} mt-4`} onClick={listError ? reloadList : load}>{t('common.retry')}</button>
-      </div>
-    );
-  }
-  if (list && list.length === 0) {
-    return (
-      <div className="py-16 text-center">
-        <p className="font-semibold text-gray-700 dark:text-gray-200">{t('home.no_profiles')}</p>
-        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{t('home.no_profiles_hint')}</p>
-      </div>
-    );
-  }
-  if (!detail || !current) {
-    return (
-      <div className="py-16 flex justify-center text-gray-400">
-        <Loader2 className="animate-spin" />
-      </div>
-    );
-  }
+  if (placeholder || !detail || !slug) return placeholder;
 
   const rows = new Map(detail.rows.map((r) => [keyOf(r), r]));
   const saved = new Map(detail.profile.catalogs.map((c) => [keyOf(c), c]));
@@ -300,7 +218,7 @@ export default function Home() {
                 def={c}
                 row={rows.get(keyOf(c))}
                 fallbackName={builtinName.get(keyOf(c))}
-                slug={current.slug}
+                slug={slug}
                 version={detail.updatedAt}
                 draft={editedDraft(c)}
                 onToggle={(v) => toggle(keyOf(c), v)}
@@ -335,7 +253,7 @@ export default function Home() {
 
       {editor && (
         <RowEditor
-          slug={current.slug}
+          slug={slug}
           catalogs={draft}
           builtins={builtins}
           editing={editor.editing ?? undefined}
@@ -346,30 +264,7 @@ export default function Home() {
         />
       )}
 
-      {(dirty || conflict) && (
-        <div className="fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] sm:bottom-6 z-40 px-3 flex justify-center pointer-events-none">
-          <div className={`${CARD} pointer-events-auto shadow-xl px-4 py-3 flex flex-wrap items-center gap-3 animate-slideUp max-w-full`}>
-            {conflict ? (
-              <>
-                <span className="flex items-center gap-2 text-sm font-medium text-amber-700 dark:text-amber-400">
-                  <AlertTriangle size={16} /> {t('home.conflict')}
-                </span>
-                <button className={BTN_SECONDARY} onClick={load}>
-                  <RotateCcw size={16} /> {t('common.reload')}
-                </button>
-              </>
-            ) : (
-              <>
-                <span className="text-sm font-medium text-gray-700 dark:text-gray-200">{saveError ?? t('home.unsaved')}</span>
-                <button className={BTN_SECONDARY} disabled={saving} onClick={() => setDraft(detail.profile.catalogs)}>{t('common.cancel')}</button>
-                <button className={BTN_PRIMARY} disabled={saving} onClick={save}>
-                  {saving && <Loader2 size={16} className="animate-spin" />} {saving ? t('common.saving') : t('common.save')}
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      {saveBar}
     </div>
   );
 }

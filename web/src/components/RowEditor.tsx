@@ -2,7 +2,7 @@
 // Nothing is saved here: "Apply" puts the row in the page's draft, saved with the rest of the home.
 import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, Search, Trash2, X } from 'lucide-react';
-import type { BuiltinEntry, Builtins, CatalogDef, Family, Kind } from '../api';
+import type { Builtins, CatalogDef, Family, Kind } from '../api';
 import { useI18n } from '../i18n';
 import { BTN_PRIMARY, BTN_SECONDARY, CHIP, INPUT, LABEL, pointerFine } from '../ui';
 import { ConfirmPopover } from './ConfirmPopover';
@@ -54,7 +54,7 @@ function newId(name: string, kind: string, type: Kind, taken: Set<string>): stri
 }
 
 /** Labelled choice between a few values. */
-function Segmented<V extends string>({ value, options, onChange }: { value: V; options: { value: V; label: string }[]; onChange: (v: V) => void }) {
+export function Segmented<V extends string>({ value, options, onChange }: { value: V; options: { value: V; label: string }[]; onChange: (v: V) => void }) {
   return (
     <div className="inline-flex flex-wrap p-0.5 rounded-xl bg-gray-100 dark:bg-gray-800">
       {options.map((o) => (
@@ -76,22 +76,31 @@ function Segmented<V extends string>({ value, options, onChange }: { value: V; o
   );
 }
 
-/** Searchable list of predefined catalogs of one type. */
-function BuiltinPicker({
+/** An entry of the catalog picker: a predefined catalog, or a row of the profile (family "profile"). */
+export interface PickerEntry { id: string; type: Kind; name: string; family: Family | 'profile' }
+
+/** Searchable list of catalogs (predefined, and the profile's rows when given). */
+export function BuiltinPicker({
   entries,
   selected,
   taken,
+  takenLabel,
+  showType = false,
   onPick,
 }: {
-  entries: BuiltinEntry[];
+  entries: PickerEntry[];
   selected?: string;
   taken: Set<string>;
-  onPick: (e: BuiltinEntry) => void;
+  /** Shown on entries already used (default: "In profile"). */
+  takenLabel?: string;
+  /** Entries of both types: say which. */
+  showType?: boolean;
+  onPick: (e: PickerEntry) => void;
 }) {
   const { t } = useI18n();
   const [q, setQ] = useState('');
-  const [family, setFamily] = useState<Family | ''>('');
-  const families = FAMILIES.filter((f) => entries.some((e) => e.family === f));
+  const [family, setFamily] = useState<PickerEntry['family'] | ''>('');
+  const families = (['profile', ...FAMILIES] as const).filter((f) => entries.some((e) => e.family === f));
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = entries.filter(
     (e) => (!family || e.family === family) && words.every((w) => e.name.toLowerCase().includes(w) || e.id.includes(w)),
@@ -128,7 +137,7 @@ function BuiltinPicker({
         {shown.map((e) => {
           const isTaken = taken.has(keyOf(e)) && e.id !== selected;
           return (
-            <li key={e.id}>
+            <li key={keyOf(e)}>
               <button
                 type="button"
                 disabled={isTaken}
@@ -142,9 +151,12 @@ function BuiltinPicker({
                   <span className="block text-[11px] font-mono text-gray-400 truncate">{e.id}</span>
                 </span>
                 {isTaken ? (
-                  <span className="text-[11px] text-gray-400 shrink-0">{t('editor.in_profile')}</span>
+                  <span className="text-[11px] text-gray-400 shrink-0">{takenLabel ?? t('editor.in_profile')}</span>
                 ) : (
-                  <span className="text-[11px] text-gray-400 shrink-0">{t(`family.${e.family}`)}</span>
+                  <span className="text-[11px] text-gray-400 shrink-0">
+                    {showType ? `${t(`type.${e.type}`)} · ` : ''}
+                    {t(`family.${e.family}`)}
+                  </span>
                 )}
               </button>
             </li>
@@ -557,7 +569,7 @@ export function RowEditor({
             <div>
               <span className={LABEL}>{t('editor.preview')}</span>
               {draft && previewDef ? (
-                <PosterStrip slug={slug} type={previewDef.type} id={previewDef.id} version={0} draft={draft} delay={500} />
+                <PosterStrip slug={slug} type={previewDef.type} id={previewDef.id} version={0} draft={draft} eager delay={500} />
               ) : (
                 <p className="text-sm text-gray-400 min-h-[90px] flex items-center">{t('editor.incomplete')}</p>
               )}

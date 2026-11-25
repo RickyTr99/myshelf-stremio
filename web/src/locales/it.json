@@ -1,7 +1,8 @@
 {
   "nav": {
     "home": "Home",
-    "install": "Installa"
+    "install": "Installa",
+    "collections": "Collection"
   },
   "menu": {
     "theme_dark": "Tema scuro",
@@ -140,6 +141,39 @@
     "franchise": "Saghe",
     "network": "Reti",
     "service": "Streaming",
-    "chart": "Classifiche"
+    "chart": "Classifiche",
+    "profile": "Righe del profilo"
+  },
+  "collections": {
+    "title": "Collection",
+    "summary": "{c} collection · {f} cartelle",
+    "new": "Nuova collection",
+    "new_folder": "Cartella",
+    "empty": "Nessuna collection",
+    "folder_empty": "Nessun catalogo",
+    "edit_collection": "Modifica collection",
+    "new_collection_title": "Nuova collection",
+    "edit_folder": "Modifica cartella",
+    "new_folder_title": "Nuova cartella",
+    "name": "Titolo",
+    "pin": "In cima",
+    "all_tab": "Scheda \"Tutti\"",
+    "glow": "Bagliore al focus",
+    "view": "Vista",
+    "view_follow": "Come la home",
+    "view_rows": "Righe",
+    "view_grid": "Griglia a schede",
+    "shape": "Riquadro",
+    "cover": "Immagine di copertina",
+    "cover_hint": "Vuota: la disegna MyShelf",
+    "hide_title": "Nascondi titolo",
+    "catalogs": "Cataloghi",
+    "add_catalog": "Catalogo",
+    "in_folder": "Già presente",
+    "delete_collection": "Eliminare la collection e le sue cartelle?",
+    "delete_folder": "Eliminare la cartella?",
+    "reimport": "Dopo il salvataggio reimporta collections.json in Nuvio",
+    "covers_pending": "Copertine in preparazione",
+    "move_to": "Collection"
   }
 }
