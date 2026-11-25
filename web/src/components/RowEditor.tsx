@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronRight, Plus, Search, Trash2, X } from 'lucide-react';
 import type { Builtins, CatalogDef, Family, Kind } from '../api';
 import { useI18n } from '../i18n';
-import { BTN_PRIMARY, BTN_SECONDARY, CHIP, INPUT, LABEL, pointerFine } from '../ui';
+import { BTN_GHOST, BTN_PRIMARY, BTN_SECONDARY, CHIP, INPUT, LABEL, pointerFine } from '../ui';
 import { ConfirmPopover } from './ConfirmPopover';
 import { DiscoverBuilder, guidedKeys } from './DiscoverBuilder';
 import { Modal } from './Modal';
@@ -337,16 +337,16 @@ export function RowEditor({
     <Modal size="xl" onClose={onClose}>
       {({ close }) => (
         <>
-          <header className="flex items-center gap-3 px-4 sm:px-5 py-3.5 border-b border-gray-100 dark:border-gray-800">
-            <h2 className="flex-1 min-w-0 font-semibold text-lg text-gray-800 dark:text-white truncate">
+          <header className="flex items-center gap-3 px-5 sm:px-6 pt-5 pb-3">
+            <h2 className="flex-1 min-w-0 font-display text-xl font-semibold tracking-tight text-gray-900 dark:text-white truncate">
               {editing ? t('editor.edit_title') : t('editor.new_title')}
             </h2>
-            <button type="button" onClick={close} aria-label={t('common.close')} className="p-1.5 -mr-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-black/5 dark:hover:bg-white/5">
+            <button type="button" onClick={close} aria-label={t('common.close')} className={`${BTN_GHOST} -mr-2`}>
               <X size={20} />
             </button>
           </header>
 
-          <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 flex flex-col gap-5">
+          <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-4 flex flex-col gap-6">
             {/* Source and type are fixed once the row exists: collections refer to it by type and ID. */}
             {editing ? (
               <div className="flex flex-wrap items-center gap-1.5">
@@ -604,7 +604,7 @@ export function RowEditor({
             </div>
           </div>
 
-          <footer className="flex items-center gap-2 px-4 sm:px-5 py-3 border-t border-gray-100 dark:border-gray-800">
+          <footer className="flex items-center gap-2 px-5 sm:px-6 py-4 border-t border-gray-200 dark:border-white/[0.07]">
             {onDelete && (
               <div className="relative">
                 <button

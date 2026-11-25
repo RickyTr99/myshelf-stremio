@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Check, CheckCircle2, Copy, Download, ExternalLink, ShieldAlert, Smartphone } from 'lucide-react';
+import { AlertTriangle, Check, CheckCircle2, Copy, Download, ExternalLink, ShieldAlert } from 'lucide-react';
 import { api, type ProfileDetail } from '../api';
 import { useI18n } from '../i18n';
 import { useProfiles } from '../profiles';
 import { QrCode } from '../components/QrCode';
 import { InfoTip } from '../components/InfoTip';
-import { BTN_SECONDARY, CARD, copyToClipboard, H1 } from '../ui';
+import { BTN_SECONDARY, copyToClipboard, H1 } from '../ui';
 import { Segmented } from '../components/RowEditor';
 import { ago, clientName } from '../time';
 
@@ -61,19 +61,20 @@ export default function Install() {
   const sync = detail?.collectionsSync;
 
   return (
-    <div className="flex flex-col gap-4">
-      <h1 className={H1}>{t('install.title')}</h1>
+    <div className="flex flex-col gap-8">
+      <div>
+        <h1 className={H1}>{t('install.title')}</h1>
+        {detail && (
+          <p className="mt-2 flex items-center gap-2 text-[13px] text-gray-500 dark:text-gray-400">
+            <span className={`w-[7px] h-[7px] rounded-full ${last ? 'bg-emerald-500' : 'bg-gray-400'}`} />
+            {last ? t('install.in_use', { client: clientName(last.ua) ?? t('status.a_client'), x: ago(last.at, lang) }) : t('install.not_yet')}
+          </p>
+        )}
+      </div>
 
-      {detail && (
-        <p className={`flex items-center gap-2 text-sm ${last ? 'text-green-700 dark:text-green-400' : 'text-gray-500 dark:text-gray-400'}`}>
-          {last ? <CheckCircle2 size={16} className="shrink-0" /> : <Smartphone size={16} className="shrink-0" />}
-          {last ? t('install.in_use', { client: clientName(last.ua) ?? t('status.a_client'), x: ago(last.at, lang) }) : t('install.not_yet')}
-        </p>
-      )}
-
-      <div className="grid lg:grid-cols-[1fr_minmax(0,22rem)] gap-4 items-start">
+      <div className="grid lg:grid-cols-[1fr_minmax(0,24rem)] gap-x-10 gap-y-10 items-start stagger">
         <div className="flex flex-col gap-4 min-w-0">
-          <section className={`${CARD} p-4 sm:p-5 flex gap-5`}>
+          <section className="flex gap-6 pt-4 border-t border-gray-200 dark:border-white/[0.07]">
             <div className="min-w-0 flex-1 flex flex-col gap-3">
               <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-gray-900 dark:text-white">
                 {t('install.manifest')}
@@ -94,7 +95,7 @@ export default function Install() {
           </section>
 
           {detail && (
-            <section className={`${CARD} p-4 sm:p-5 flex flex-col gap-3`}>
+            <section className="flex flex-col gap-3 pt-4 border-t border-gray-200 dark:border-white/[0.07]">
               <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-gray-900 dark:text-white">
                 {t('install.collections')}
                 <InfoTip label={t('install.collections')}>{t('install.collections_hint')}</InfoTip>
@@ -122,7 +123,7 @@ export default function Install() {
           </p>
         </div>
 
-        <section className={`${CARD} p-4 sm:p-5 flex flex-col gap-4`}>
+        <section className="flex flex-col gap-4 lg:pl-10 lg:border-l pt-4 lg:pt-0 border-t lg:border-t-0 border-gray-200 dark:border-white/[0.07]">
           <div className="flex items-center justify-between gap-3">
             <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-gray-900 dark:text-white">
               {t('install.how')}

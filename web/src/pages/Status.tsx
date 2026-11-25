@@ -2,13 +2,13 @@
 // refresh failed (with a button to try again), server facts. Refreshed every 30 seconds.
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, CheckCircle2, Circle, Loader2, RefreshCw, Server, Smartphone, Wifi } from 'lucide-react';
+import { Check, Loader2, RefreshCw } from 'lucide-react';
 import { api, type ProfileStatus, type ServerStatus, type SourceName, type SourceState } from '../api';
 import { useI18n, type T } from '../i18n';
 import { useProfiles } from '../profiles';
 import { InfoTip } from '../components/InfoTip';
 import { ago, clientName } from '../time';
-import { CARD, CHIP, H1 } from '../ui';
+import { BTN_GHOST, H1 } from '../ui';
 
 type Health = 'ok' | 'warn' | 'error' | 'idle' | 'off';
 
@@ -41,13 +41,14 @@ function health(s: SourceState | undefined, hasKey: boolean): Health {
   return 'ok';
 }
 
-export function Section({ title, icon, tip, children, className = '' }: { title: string; icon?: React.ReactNode; tip?: string; children: React.ReactNode; className?: string }) {
+/** Section without a box: a title over a hairline, then its rows. */
+function Section({ title, tip, aside, children, className = '' }: { title: string; tip?: string; aside?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section className={`${CARD} p-5 sm:p-6 flex flex-col gap-3 ${className}`}>
-      <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-gray-900 dark:text-white">
-        {icon}
+    <section className={`flex flex-col ${className}`}>
+      <h2 className="flex items-center gap-2 pb-3 border-b border-gray-200 dark:border-white/[0.07] font-display text-lg font-semibold tracking-tight text-gray-900 dark:text-white">
         {title}
         {tip && <InfoTip label={title}>{tip}</InfoTip>}
+        {aside && <span className="ml-auto font-sans text-[13px] font-normal tracking-normal text-gray-500 dark:text-gray-400">{aside}</span>}
       </h2>
       {children}
     </section>
@@ -55,7 +56,7 @@ export function Section({ title, icon, tip, children, className = '' }: { title:
 }
 
 /** First-run steps: TMDB key, a profile with rows, the addon installed in a client. Hidden once all are done. */
-export function SetupSteps({ status, profile }: { status: ServerStatus; profile?: ProfileStatus }) {
+function SetupSteps({ status, profile }: { status: ServerStatus; profile?: ProfileStatus }) {
   const { t } = useI18n();
   const { current } = useProfiles();
   const steps = [
@@ -65,26 +66,24 @@ export function SetupSteps({ status, profile }: { status: ServerStatus; profile?
   ];
   if (steps.every((s) => s.done)) return null;
   return (
-    <section className={`${CARD} p-4 sm:p-5 border-accent-600/40 dark:border-accent-400/40`}>
-      <h2 className="font-display text-lg font-semibold text-gray-900 dark:text-white mb-3">{t('status.setup')}</h2>
-      <ol className="grid sm:grid-cols-3 gap-2">
-        {steps.map((s, i) => (
-          <li key={s.to}>
-            <Link
-              to={s.to}
-              className={`flex items-center gap-2.5 h-full rounded-xl px-3 py-2.5 text-sm transition-colors ${
-                s.done ? 'text-gray-400 dark:text-gray-500' : 'bg-accent-100/60 dark:bg-accent-400/10 text-gray-800 dark:text-gray-100 hover:bg-accent-100 dark:hover:bg-accent-400/20'
-              }`}
-            >
-              {s.done ? <CheckCircle2 size={18} className="text-green-600 shrink-0" /> : <Circle size={18} className="text-accent-600 shrink-0" />}
-              <span>
-                <span className="font-semibold">{i + 1}.</span> {s.label}
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ol>
-    </section>
+    <ol className="flex flex-wrap items-center gap-2">
+      {steps.map((s, i) => (
+        <li key={s.to} className="flex items-center gap-2">
+          {i > 0 && <span aria-hidden="true" className="w-6 h-px bg-gray-300 dark:bg-gray-700" />}
+          <Link
+            to={s.to}
+            className={`inline-flex items-center gap-2 h-10 px-4 rounded-full text-sm font-semibold transition-colors ${
+              s.done
+                ? 'text-gray-400 dark:text-gray-500'
+                : 'bg-accent-400 text-gray-950 hover:bg-accent-300'
+            }`}
+          >
+            {s.done ? <Check size={16} className="text-emerald-500" /> : <span className="tabular-nums">{i + 1}</span>}
+            {s.label}
+          </Link>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -97,20 +96,20 @@ function SourceRow({ name, state, hasKey, t, lang }: { name: SourceName; state?:
   else detail = `${t('status.ok')} · ${ago(state!.lastOk!, lang)}${h === 'warn' ? ` · ${t('status.errors', { n: state!.errors })}` : ''}`;
   const q = state?.quota;
   return (
-    <li className="flex items-start gap-3 py-2.5 first:pt-0 last:pb-0">
-      <span className={`mt-1.5 w-2.5 h-2.5 rounded-full shrink-0 ${DOT[h]}`} />
+    <li className="flex items-start gap-3 py-3.5 border-b border-gray-200 dark:border-white/[0.07] last:border-b-0">
+      <span className={`mt-[7px] w-2 h-2 rounded-full shrink-0 ${DOT[h]}`} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2">
-          <span className="font-medium text-gray-800 dark:text-gray-100">{t(`status.src_${name}`)}</span>
-          <span className="text-xs text-gray-400">{t(`status.use_${name}`)}</span>
+          <span className="font-semibold text-gray-900 dark:text-white">{t(`status.src_${name}`)}</span>
+          <span className="text-[13px] text-gray-500 dark:text-gray-400">{t(`status.use_${name}`)}</span>
         </div>
-        <p className={`text-xs ${h === 'error' ? 'text-red-600 dark:text-red-400' : h === 'warn' ? 'text-amber-700 dark:text-amber-400' : 'text-gray-500 dark:text-gray-400'}`}>
+        <p className={`mt-0.5 text-[13px] ${h === 'error' ? 'text-red-600 dark:text-red-400' : h === 'warn' ? 'text-amber-700 dark:text-amber-400' : 'text-gray-500 dark:text-gray-400'}`}>
           {h === 'off' ? <Link to="/settings" className="underline underline-offset-2">{detail}</Link> : detail}
         </p>
         {q && (
           <div className="mt-1.5 flex items-center gap-2">
-            <div className="h-1.5 flex-1 max-w-48 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
-              <div className={`h-full rounded-full ${q.remaining / q.limit < 0.1 ? 'bg-red-500' : 'bg-accent-400'}`} style={{ width: `${Math.max(2, (100 * (q.limit - q.remaining)) / q.limit)}%` }} />
+            <div className="h-1 flex-1 max-w-56 rounded-full bg-gray-200 dark:bg-gray-800 overflow-hidden">
+              <div className={`h-full rounded-full spring ${q.remaining / q.limit < 0.1 ? 'bg-red-500' : 'bg-accent-400'}`} style={{ width: `${Math.max(2, (100 * (q.limit - q.remaining)) / q.limit)}%` }} />
             </div>
             <span className="text-[11px] text-gray-500 dark:text-gray-400">{t('status.quota', { used: q.limit - q.remaining, limit: q.limit })}</span>
           </div>
@@ -155,115 +154,119 @@ export default function Status() {
   const shown = SOURCES.filter((s) => !s.optional || status.sources[s.name]);
 
   return (
-    <div className="flex flex-col gap-4">
-      <div>
-        <h1 className={H1}>{t('status.title')}</h1>
-        <p className="text-sm text-gray-500 dark:text-gray-400">{t('status.since', { x: ago(status.startedAt, lang) })}</p>
+    <div className="flex flex-col gap-10">
+      <div className="flex flex-col gap-5">
+        <h1 className={`${H1} flex flex-wrap items-baseline gap-x-3`}>
+          {t('status.title')}
+          <span className="font-sans text-sm font-medium tracking-normal text-gray-500 dark:text-gray-400">{t('status.since', { x: ago(status.startedAt, lang) })}</span>
+        </h1>
+        <SetupSteps status={status} profile={profile} />
       </div>
 
-      <SetupSteps status={status} profile={profile} />
-
-      <div className="grid lg:grid-cols-2 gap-4 items-start">
-        <div className="flex flex-col gap-4">
-          <Section title={t('status.client')} tip={t('status.counts_hint')} icon={<Smartphone size={18} className="text-gray-400" />}>
+      <div className="grid lg:grid-cols-2 gap-x-12 gap-y-10 items-start stagger">
+        <div className="flex flex-col gap-10">
+          <Section
+            title={t('status.client')}
+            tip={t('status.counts_hint')}
+            aside={lastClient ? `${clientName(lastClient.ua) ?? t('status.a_client')} · ${ago(Math.max(...Object.values(seen).map((x) => x!.at)), lang)}` : undefined}
+          >
             {lastClient ? (
               <>
-                <p className="text-sm text-gray-700 dark:text-gray-200">
-                  <span className="font-semibold">{clientName(lastClient.ua) ?? t('status.a_client')}</span> · {ago(Math.max(...Object.values(seen).map((x) => x!.at)), lang)}
-                </p>
-                <dl className="grid grid-cols-3 gap-2 text-center">
-                  {(['manifest', 'catalog', 'meta'] as const).map((k) => (
-                    <div key={k} className="rounded-xl bg-gray-50 dark:bg-gray-800/60 py-2.5 px-1">
-                      <dt className="text-[11px] uppercase tracking-wide text-gray-500 dark:text-gray-400">{t(`status.req_${k}`)}</dt>
-                      <dd className="text-lg font-bold text-gray-800 dark:text-gray-100 tabular-nums">{profile?.counts[k] ?? 0}</dd>
-                      <dd className="text-[11px] text-gray-400">{seen[k] ? ago(seen[k]!.at, lang) : '—'}</dd>
+                <dl className="grid grid-cols-3">
+                  {(['manifest', 'catalog', 'meta'] as const).map((k, i) => (
+                    <div key={k} className={`py-4 ${i > 0 ? 'pl-5 border-l border-gray-200 dark:border-white/[0.07]' : ''}`}>
+                      <dt className="text-[13px] text-gray-500 dark:text-gray-400">{t(`status.req_${k}`)}</dt>
+                      <dd className="mt-1 font-display text-3xl font-semibold tracking-tight text-gray-900 dark:text-white tabular-nums">{profile?.counts[k] ?? 0}</dd>
+                      <dd className="text-[12px] text-gray-500 dark:text-gray-400">{seen[k] ? ago(seen[k]!.at, lang) : '—'}</dd>
                     </div>
                   ))}
                 </dl>
-                {profile && !profile.meta && <p className="text-xs text-gray-500 dark:text-gray-400">{t('status.meta_off')}</p>}
+                {profile && !profile.meta && (
+                  <p className="flex items-center gap-2 text-[13px] text-gray-500 dark:text-gray-400">
+                    <span className="w-[7px] h-[7px] rounded-full bg-gray-400" /> {t('status.meta_off')}
+                  </p>
+                )}
               </>
             ) : (
-              <p className="text-sm text-gray-500 dark:text-gray-400">
-                {t('status.never')} <Link to="/install" className="text-accent-700 dark:text-accent-300 underline underline-offset-2">{t('status.install_now')}</Link>
+              <p className="py-4 text-sm text-gray-500 dark:text-gray-400">
+                {t('status.never')} <Link to="/install" className="font-semibold text-accent-700 dark:text-accent-300">{t('status.install_now')} →</Link>
               </p>
             )}
           </Section>
 
-          <Section title={t('status.rows')} icon={<AlertTriangle size={18} className="text-gray-400" />}>
+          <Section
+            title={t('status.rows')}
+            aside={profile && profile.unavailable > 0 ? (
+              <Link to="/settings" className="hover:text-gray-900 dark:hover:text-white">{t('status.unavailable', { n: profile.unavailable })}</Link>
+            ) : undefined}
+          >
             {!profile || profile.failing.length === 0 ? (
-              <p className="flex items-center gap-2 text-sm text-green-700 dark:text-green-400">
-                <CheckCircle2 size={16} /> {t('status.rows_ok')}
+              <p className="py-4 flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+                <span className="w-[7px] h-[7px] rounded-full bg-emerald-500" /> {t('status.rows_ok')}
               </p>
             ) : (
-              <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+              <ul>
                 {profile.failing.map((c) => (
-                  <li key={`${c.type}:${c.id}`} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+                  <li key={`${c.type}:${c.id}`} className="flex items-center gap-3 py-3.5 border-b border-gray-200 dark:border-white/[0.07] last:border-b-0">
+                    <span className={`w-2 h-2 rounded-full shrink-0 ${c.failure.stale ? 'bg-amber-500' : 'bg-red-500'}`} />
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-medium text-gray-800 dark:text-gray-100 truncate">{c.name}</span>
-                        <span className={`${CHIP} bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300`}>{t(`type.${c.type}`)}</span>
-                        <span className={`${CHIP} ${c.failure.stale ? 'bg-amber-100 dark:bg-amber-400/15 text-amber-800 dark:text-amber-300' : 'bg-red-100 dark:bg-red-400/15 text-red-700 dark:text-red-300'}`}>
-                          {t(c.failure.stale ? 'status.stale' : 'status.failed')}
-                        </span>
-                      </div>
-                      <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
-                        {c.failure.message} · {ago(c.failure.at, lang)}
-                        {c.lastGood ? ` · ${t('status.serving', { n: c.lastGood.count, x: ago(c.lastGood.at, lang) })}` : ''}
+                      <p className="flex items-center gap-2 min-w-0">
+                        <span className="font-semibold text-gray-900 dark:text-white truncate">{c.name}</span>
+                        <InfoTip label={c.name}>
+                          {c.failure.message}
+                          {c.lastGood ? <span className="block mt-1 text-gray-500 dark:text-gray-400">{t('status.serving', { n: c.lastGood.count, x: ago(c.lastGood.at, lang) })}</span> : null}
+                        </InfoTip>
+                      </p>
+                      <p className={`text-[13px] ${c.failure.stale ? 'text-amber-700 dark:text-amber-300' : 'text-red-600 dark:text-red-400'}`}>
+                        {t(`type.${c.type}`)} · {t(c.failure.stale ? 'status.stale' : 'status.failed')} · {ago(c.failure.at, lang)}
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => void refresh(c.type, c.id)}
                       disabled={busy !== null}
-                      className="shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-gray-500 hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-50"
+                      className={BTN_GHOST}
                       title={t('home.refresh')}
                       aria-label={t('home.refresh')}
                     >
-                      <RefreshCw size={16} className={busy === `${c.type}:${c.id}` ? 'animate-spin' : ''} />
+                      <RefreshCw size={17} className={busy === `${c.type}:${c.id}` ? 'animate-spin' : ''} />
                     </button>
                   </li>
                 ))}
               </ul>
             )}
-            {profile && profile.unavailable > 0 && (
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                {t('status.unavailable', { n: profile.unavailable })} <Link to="/settings" className="underline underline-offset-2">{t('status.keys_link')}</Link>
-              </p>
-            )}
-          </Section>
-        </div>
-
-        <div className="flex flex-col gap-4">
-          <Section title={t('status.sources')} icon={<Wifi size={18} className="text-gray-400" />}>
-            <ul className="divide-y divide-gray-100 dark:divide-gray-800">
-              {shown.map((s) => (
-                <SourceRow
-                  key={s.name}
-                  name={s.name}
-                  // The anime list is read from disk at start: loaded counts as working even without a download yet.
-                  state={s.name === 'animelists' && status.animeList.entries && !status.sources.animelists?.lastError
-                    ? { ok: status.sources.animelists?.ok ?? 0, errors: 0, lastOk: status.animeList.fileAt ?? status.animeList.loadedAt }
-                    : status.sources[s.name]}
-                  hasKey={s.key ? status.keys[s.key] : true}
-                  t={t}
-                  lang={lang}
-                />
-              ))}
-            </ul>
           </Section>
 
-          <Section title={t('status.server')} icon={<Server size={18} className="text-gray-400" />}>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-              <dt className="text-gray-500 dark:text-gray-400">{t('status.version')}</dt>
-              <dd className="text-gray-800 dark:text-gray-100 font-mono text-xs self-center">{status.version}</dd>
-              <dt className="text-gray-500 dark:text-gray-400">{t('status.anime_list')}</dt>
-              <dd className="text-gray-800 dark:text-gray-100">
+          <Section title={t('status.server')}>
+            <dl className="grid grid-cols-[auto_1fr] text-sm">
+              <dt className="py-3 pr-6 text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-white/[0.07]">{t('status.version')}</dt>
+              <dd className="py-3 text-gray-900 dark:text-white font-mono text-[13px] border-b border-gray-200 dark:border-white/[0.07]">{status.version}</dd>
+              <dt className="py-3 pr-6 text-gray-500 dark:text-gray-400">{t('status.anime_list')}</dt>
+              <dd className="py-3 text-gray-900 dark:text-white">
                 {status.animeList.entries ? t('status.anime_entries', { n: status.animeList.entries.toLocaleString(lang) }) : '—'}
-                {status.animeList.fileAt ? <span className="text-gray-400"> · {ago(status.animeList.fileAt, lang)}</span> : null}
+                {status.animeList.fileAt ? <span className="text-gray-500 dark:text-gray-400"> · {ago(status.animeList.fileAt, lang)}</span> : null}
               </dd>
             </dl>
           </Section>
         </div>
+
+        <Section title={t('status.sources')}>
+          <ul>
+            {shown.map((s) => (
+              <SourceRow
+                key={s.name}
+                name={s.name}
+                // The anime list is read from disk at start: loaded counts as working even without a download yet.
+                state={s.name === 'animelists' && status.animeList.entries && !status.sources.animelists?.lastError
+                  ? { ok: status.sources.animelists?.ok ?? 0, errors: 0, lastOk: status.animeList.fileAt ?? status.animeList.loadedAt }
+                  : status.sources[s.name]}
+                hasKey={s.key ? status.keys[s.key] : true}
+                t={t}
+                lang={lang}
+              />
+            ))}
+          </ul>
+        </Section>
       </div>
     </div>
   );

@@ -6,7 +6,7 @@ import { Check, Copy, Loader2, Play, Search, Star, X } from 'lucide-react';
 import { ApiError, api, type FindResult, type FullMeta, type Kind, type MetaVideo } from '../api';
 import { useI18n } from '../i18n';
 import { useProfiles } from '../profiles';
-import { BTN_PRIMARY, CARD, CHIP, H1, INPUT, copyToClipboard, pointerFine } from '../ui';
+import { BTN_PRIMARY, H1, INPUT, copyToClipboard, pointerFine } from '../ui';
 import { Segmented } from '../components/RowEditor';
 import { InfoTip } from '../components/InfoTip';
 
@@ -26,9 +26,9 @@ function IdChip({ id }: { id: string }) {
         }
       }}
       title={t('common.copy')}
-      className={`inline-flex items-center gap-1 h-6 px-2 rounded-md font-mono text-[11px] whitespace-nowrap transition-colors ${
-        anime ? 'bg-accent-100 text-accent-700 dark:bg-accent-400/20 dark:text-accent-300' : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300'
-      } hover:brightness-95`}
+      className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full font-mono text-[11px] whitespace-nowrap transition-colors ${
+        anime ? 'bg-accent-400/15 text-accent-700 dark:text-accent-300' : 'bg-black/5 text-gray-600 dark:bg-white/10 dark:text-gray-300'
+      } hover:brightness-110`}
     >
       {copied ? <Check size={11} /> : <Copy size={11} className="opacity-60" />}
       {id}
@@ -41,17 +41,17 @@ function Hero({ meta }: { meta: FullMeta }) {
   const facts = [meta.releaseInfo, meta.runtime, meta.app_extras?.certification, meta.country].filter(Boolean);
   const trailer = meta.trailers?.[0];
   return (
-    <section className="relative overflow-hidden rounded-2xl bg-gray-900 text-white min-h-[320px] flex">
+    <section className="relative overflow-hidden rounded-3xl bg-gray-900 text-white min-h-[380px] flex animate-fadeIn">
       {meta.background && <img src={meta.background} alt="" className="absolute inset-0 w-full h-full object-cover opacity-70" />}
       <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/60 to-black/10" />
       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
-      <div className="relative flex gap-5 p-5 sm:p-7 items-end w-full">
+      <div className="relative flex gap-6 p-6 sm:p-9 items-end w-full">
         {meta.poster && <img src={meta.poster} alt="" className="hidden sm:block w-36 lg:w-44 aspect-[2/3] object-cover rounded-xl shadow-2xl shrink-0" />}
         <div className="min-w-0 flex flex-col gap-3 max-w-2xl">
           {meta.logo ? (
             <img src={meta.logo} alt={meta.name} className="max-h-20 sm:max-h-24 max-w-[80%] object-contain object-left drop-shadow-lg" />
           ) : (
-            <h1 className="text-3xl sm:text-4xl font-extrabold leading-tight drop-shadow">{meta.name}</h1>
+            <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight leading-tight drop-shadow">{meta.name}</h2>
           )}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-white/85">
             {meta.imdbRating && (
@@ -61,11 +61,7 @@ function Hero({ meta }: { meta: FullMeta }) {
             )}
             {facts.map((f) => <span key={f}>{f}</span>)}
           </div>
-          {meta.genres && meta.genres.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {meta.genres.map((g) => <span key={g} className={`${CHIP} bg-white/15 text-white`}>{g}</span>)}
-            </div>
-          )}
+          {meta.genres && meta.genres.length > 0 && <p className="text-sm text-white/70">{meta.genres.join(' · ')}</p>}
           {meta.description && <p className="text-sm leading-relaxed text-white/85 line-clamp-4">{meta.description}</p>}
           <div className="flex flex-wrap items-center gap-2">
             {trailer && (
@@ -73,7 +69,7 @@ function Hero({ meta }: { meta: FullMeta }) {
                 href={`https://www.youtube.com/watch?v=${trailer.ytId}`}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-white text-gray-900 text-sm font-semibold hover:bg-white/90"
+                className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-white text-gray-900 text-sm font-semibold hover:bg-white/90 active:scale-95 transition-transform"
               >
                 <Play size={15} fill="currentColor" /> {t('details.trailer')}
               </a>
@@ -96,32 +92,32 @@ function People({ meta }: { meta: FullMeta }) {
   ];
   if (!cast.length && !crew.length) return null;
   return (
-    <section className={`${CARD} p-4 sm:p-5 flex flex-col gap-4`}>
+    <section className="flex flex-col gap-5">
       {crew.length > 0 && (
-        <dl className="grid sm:grid-cols-2 gap-3 text-sm">
+        <dl className="flex flex-wrap gap-x-10 gap-y-3 text-sm">
           {crew.map(([k, v]) => (
             <div key={k}>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{k}</dt>
-              <dd className="text-gray-800 dark:text-gray-100">{v}</dd>
+              <dt className="text-[13px] text-gray-500 dark:text-gray-400">{k}</dt>
+              <dd className="font-medium text-gray-900 dark:text-white">{v}</dd>
             </div>
           ))}
         </dl>
       )}
       {cast.length > 0 && (
         <div>
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-2">{t('details.cast')}</h2>
-          <ul className="flex gap-3 overflow-x-auto scrollbar-none -mx-1 px-1 pb-1">
+          <h2 className="font-display text-lg font-semibold tracking-tight text-gray-900 dark:text-white mb-3">{t('details.cast')}</h2>
+          <ul className="flex gap-4 overflow-x-auto scrollbar-none -mx-2 px-2 pt-2 -mt-2 pb-1">
             {cast.map((p) => (
-              <li key={p.tmdbId} className="w-20 shrink-0 text-center">
+              <li key={p.tmdbId} className="w-24 shrink-0 text-center">
                 {p.photo ? (
-                  <img src={p.photo} alt="" loading="lazy" className="w-16 h-16 mx-auto rounded-full object-cover bg-gray-100 dark:bg-gray-800" />
+                  <img src={p.photo} alt="" loading="lazy" className="lift w-20 h-20 mx-auto rounded-full object-cover bg-gray-100 dark:bg-gray-800" />
                 ) : (
-                  <div className="w-16 h-16 mx-auto rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center text-lg font-semibold text-gray-400">
+                  <div className="w-20 h-20 mx-auto rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center text-xl font-semibold text-gray-400">
                     {p.name.slice(0, 1)}
                   </div>
                 )}
-                <p className="mt-1.5 text-xs font-medium text-gray-800 dark:text-gray-100 leading-tight line-clamp-2">{p.name}</p>
-                {p.character && <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-tight line-clamp-2">{p.character}</p>}
+                <p className="mt-2 text-[13px] font-medium text-gray-900 dark:text-white leading-tight line-clamp-2">{p.name}</p>
+                {p.character && <p className="mt-0.5 text-[12px] text-gray-500 dark:text-gray-400 leading-tight line-clamp-2">{p.character}</p>}
               </li>
             ))}
           </ul>
@@ -145,46 +141,41 @@ function Episodes({ meta }: { meta: FullMeta }) {
   const future = (v: MetaVideo) => v.released && new Date(v.released).getTime() > Date.now();
 
   return (
-    <section className={`${CARD} p-4 sm:p-5 flex flex-col gap-4`}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-semibold text-gray-800 dark:text-gray-100">{t('details.episodes', { n: videos.length })}</h2>
-        <p className="text-xs text-gray-500 dark:text-gray-400">
-          {kitsu.length
-            ? t('details.kitsu_ids', { n: kitsu.length, entries: entries.map((e) => `kitsu:${e}`).join(', ') })
-            : t('details.plain_ids')}
-        </p>
-      </div>
-      <div className="flex gap-1.5 overflow-x-auto scrollbar-none -mx-1 px-1">
-        {seasons.map((s) => (
-          <button
-            key={s}
-            type="button"
-            onClick={() => setSeason(s)}
-            className={`shrink-0 h-8 px-3 rounded-full text-sm font-medium transition-colors ${
-              s === season ? 'bg-accent-400 text-gray-950' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
-            }`}
-          >
-            {s === 0 ? t('details.specials') : t('details.season', { n: s })}
-          </button>
-        ))}
+    <section className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <h2 className="flex items-center gap-2 font-display text-lg font-semibold tracking-tight text-gray-900 dark:text-white">
+          {t('details.episodes', { n: videos.length })}
+          <InfoTip label={t('details.episodes', { n: videos.length })}>
+            {kitsu.length ? t('details.kitsu_ids', { n: kitsu.length, entries: entries.map((e) => `kitsu:${e}`).join(', ') }) : t('details.plain_ids')}
+          </InfoTip>
+        </h2>
+        {seasons.length > 1 && (
+          <div className="max-w-full overflow-x-auto scrollbar-none">
+            <Segmented
+              value={String(season)}
+              onChange={(v) => setSeason(Number(v))}
+              options={seasons.map((s) => ({ value: String(s), label: s === 0 ? t('details.specials') : t('details.season', { n: s }) }))}
+            />
+          </div>
+        )}
       </div>
       <div className="flex gap-4">
-        {poster && <img src={poster} alt="" className="hidden lg:block w-36 self-start aspect-[2/3] object-cover rounded-xl shrink-0" />}
-        <ul className="flex-1 min-w-0 divide-y divide-gray-100 dark:divide-gray-800">
+        {poster && <img src={poster} alt="" className="hidden lg:block w-40 self-start aspect-[2/3] object-cover rounded-2xl shrink-0 mt-4" />}
+        <ul className="flex-1 min-w-0">
           {list.map((v) => (
-            <li key={v.id} className={`flex gap-3 py-3 first:pt-0 last:pb-0 ${future(v) ? 'opacity-60' : ''}`}>
+            <li key={v.id} className={`flex gap-4 py-4 border-t border-gray-200 dark:border-white/[0.07] ${future(v) ? 'opacity-60' : ''}`}>
               {v.thumbnail ? (
-                <img src={v.thumbnail} alt="" loading="lazy" className="w-28 sm:w-40 aspect-video object-cover rounded-lg bg-gray-100 dark:bg-gray-800 shrink-0" />
+                <img src={v.thumbnail} alt="" loading="lazy" className="lift w-28 sm:w-44 aspect-video object-cover rounded-xl bg-gray-100 dark:bg-gray-800 shrink-0" />
               ) : (
-                <div className="w-28 sm:w-40 aspect-video rounded-lg bg-gray-100 dark:bg-gray-800 shrink-0 flex items-center justify-center text-gray-400 text-sm font-semibold">{v.episode}</div>
+                <div className="w-28 sm:w-44 aspect-video rounded-xl bg-gray-100 dark:bg-gray-800 shrink-0 flex items-center justify-center text-gray-400 text-sm font-semibold">{v.episode}</div>
               )}
               <div className="min-w-0 flex-1 flex flex-col gap-1">
                 <div className="flex flex-wrap items-baseline gap-x-2">
                   <span className="text-xs font-semibold text-gray-400 tabular-nums">{v.episode}</span>
-                  <span className="font-medium text-gray-800 dark:text-gray-100 leading-snug">{v.title}</span>
+                  <span className="font-semibold text-gray-900 dark:text-white leading-snug">{v.title}</span>
                 </div>
-                <p className="text-xs text-gray-500 dark:text-gray-400">{[date(v), v.runtime].filter(Boolean).join(' · ')}</p>
-                {v.overview && <p className="hidden sm:block text-xs text-gray-600 dark:text-gray-300 line-clamp-2">{v.overview}</p>}
+                <p className="text-[13px] text-gray-500 dark:text-gray-400">{[date(v), v.runtime].filter(Boolean).join(' · ')}</p>
+                {v.overview && <p className="hidden sm:block text-[13px] text-gray-600 dark:text-gray-300 line-clamp-2">{v.overview}</p>}
                 <div><IdChip id={v.id} /></div>
               </div>
             </li>
@@ -263,33 +254,33 @@ export default function Details() {
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-8">
       <h1 className={`${H1} flex items-center gap-3`}>
         {t('details.title')}
         <InfoTip label={t('details.title')}>{t('details.subtitle')}</InfoTip>
       </h1>
 
       <form
-        className="flex flex-wrap gap-2"
+        className="flex flex-wrap items-center gap-2.5 -mt-3"
         onSubmit={(e) => {
           e.preventDefault();
           if (isId) open(idType, query.trim());
         }}
       >
         <div className="relative flex-1 min-w-0 basis-64">
-          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+          <Search size={18} className="absolute left-5 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
             ref={input}
-            className={`${INPUT} pl-10 pr-10`}
+            className={`${INPUT} !rounded-full h-12 pl-12 pr-12 text-base`}
             value={query}
             placeholder={t('details.search')}
             onChange={(e) => setQuery(e.target.value)}
             spellCheck={false}
           />
           {searching ? (
-            <Loader2 size={16} className="absolute right-3.5 top-1/2 -translate-y-1/2 animate-spin text-gray-400" />
+            <Loader2 size={16} className="absolute right-5 top-1/2 -translate-y-1/2 animate-spin text-gray-400" />
           ) : query ? (
-            <button type="button" className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600" onClick={() => setQuery('')} aria-label={t('common.close')}>
+            <button type="button" className="absolute right-4 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600" onClick={() => setQuery('')} aria-label={t('common.close')}>
               <X size={16} />
             </button>
           ) : null}
@@ -306,17 +297,17 @@ export default function Details() {
         results.length === 0 ? (
           <p className="text-sm text-gray-500 dark:text-gray-400">{t('editor.no_results')}</p>
         ) : (
-          <ul className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3">
+          <ul className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-4 stagger">
             {results.map((r) => (
               <li key={`${r.type}:${r.id}`}>
                 <button type="button" onClick={() => open(r.type, r.id)} className="w-full text-left group">
                   {r.poster ? (
-                    <img src={r.poster} alt="" loading="lazy" className="w-full aspect-[2/3] object-cover rounded-lg bg-gray-100 dark:bg-gray-800 group-hover:ring-2 ring-accent-600" />
+                    <img src={r.poster} alt="" loading="lazy" className="lift w-full aspect-[2/3] object-cover rounded-xl bg-gray-100 dark:bg-gray-800" />
                   ) : (
-                    <div className="w-full aspect-[2/3] rounded-lg bg-gray-100 dark:bg-gray-800 group-hover:ring-2 ring-accent-600" />
+                    <div className="lift w-full aspect-[2/3] rounded-xl bg-gray-100 dark:bg-gray-800" />
                   )}
-                  <p className="mt-1 text-xs font-medium text-gray-800 dark:text-gray-100 line-clamp-2">{r.name}</p>
-                  <p className="text-[11px] text-gray-500 dark:text-gray-400">{[t(`type.${r.type}`), r.year].filter(Boolean).join(' · ')}</p>
+                  <p className="mt-2 text-[13px] font-semibold text-gray-900 dark:text-white line-clamp-2">{r.name}</p>
+                  <p className="text-[12px] text-gray-500 dark:text-gray-400">{[t(`type.${r.type}`), r.year].filter(Boolean).join(' · ')}</p>
                 </button>
               </li>
             ))}
@@ -325,8 +316,8 @@ export default function Details() {
       )}
 
       {!results && state === 'loading' && <div className="flex justify-center py-16 text-gray-400"><Loader2 className="animate-spin" /></div>}
-      {!results && state === 'missing' && <p className={`${CARD} p-5 text-sm text-gray-500 dark:text-gray-400`}>{t('details.missing')}</p>}
-      {!results && state === 'error' && <p className={`${CARD} p-5 text-sm text-red-600 dark:text-red-400`}>{t('common.error')}</p>}
+      {!results && state === 'missing' && <p className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400"><span className="w-[7px] h-[7px] rounded-full bg-gray-400" /> {t('details.missing')}</p>}
+      {!results && state === 'error' && <p className="flex items-center gap-2 text-sm text-red-600 dark:text-red-400"><span className="w-[7px] h-[7px] rounded-full bg-red-500" /> {t('common.error')}</p>}
       {!results && state === 'idle' && meta && (
         <>
           <Hero meta={meta} />
@@ -334,7 +325,6 @@ export default function Details() {
           <Episodes key={meta.id} meta={meta} />
         </>
       )}
-      {!results && !id && <p className="text-sm text-gray-400">{t('details.hint')}</p>}
     </div>
   );
 }

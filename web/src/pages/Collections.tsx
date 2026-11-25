@@ -14,7 +14,7 @@ import { api, type Builtins, type Collection, type Folder } from '../api';
 import { CollectionEditor, FolderEditor } from '../components/CollectionEditors';
 import { useProfileDraft } from '../draft';
 import { useI18n } from '../i18n';
-import { BTN_PRIMARY, CARD, CHIP, H1 } from '../ui';
+import { BTN_PRIMARY, CHIP, H1 } from '../ui';
 import { InfoTip } from '../components/InfoTip';
 import { ago } from '../time';
 
@@ -103,7 +103,7 @@ function CollectionCard({
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={`${CARD} relative p-3 sm:p-4 flex flex-col gap-3 ${isDragging ? 'z-10 shadow-xl ring-2 ring-accent-600/40' : ''}`}
+      className={`group relative py-6 flex flex-col gap-4 border-t border-gray-200 dark:border-white/[0.07] ${isDragging ? 'z-10 bg-page rounded-3xl shadow-2xl ring-1 ring-accent-400/40 px-4 -mx-4' : ''}`}
     >
       <div className="flex items-center gap-2">
         <button
@@ -279,7 +279,7 @@ export default function Collections() {
 
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={draft.map((c) => c.id)} strategy={verticalListSortingStrategy}>
-          <ul className="flex flex-col gap-2.5">
+          <ul className="flex flex-col stagger">
             {draft.map((col) => (
               <CollectionCard
                 key={col.id}

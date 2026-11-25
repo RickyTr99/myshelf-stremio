@@ -44,14 +44,14 @@ export function Modal({
   return (
     <Portal>
       <div
-        className={`fixed inset-0 z-50 flex items-center justify-center px-3 sm:px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] bg-black/50 dark:bg-black/70 backdrop-blur-sm ${closing ? 'animate-overlayOut' : 'animate-overlayIn'}`}
+        className={`fixed inset-0 z-50 flex items-end sm:items-center justify-center px-2 sm:px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:pb-[max(1rem,env(safe-area-inset-bottom))] bg-black/50 dark:bg-black/70 backdrop-blur-md ${closing ? 'animate-overlayOut' : 'animate-overlayIn'}`}
         onClick={close}
       >
         <div
           role="dialog"
           aria-modal="true"
           onClick={(e) => e.stopPropagation()}
-          className={`bg-white dark:bg-gray-900 rounded-2xl shadow-2xl ring-1 ring-black/5 dark:ring-white/10 w-full ${WIDTHS[size]} max-h-full flex flex-col overflow-hidden ${closing ? 'animate-modalOut' : 'animate-modalIn'} ${className}`}
+          className={`bg-white dark:bg-gray-900 rounded-[28px] shadow-[0_24px_80px_rgba(0,0,0,0.5)] ring-1 ring-black/5 dark:ring-white/[0.08] w-full ${WIDTHS[size]} max-h-full flex flex-col overflow-hidden ${closing ? 'animate-modalOut' : 'animate-modalIn'} ${className}`}
         >
           {typeof children === 'function' ? children({ close }) : children}
         </div>
