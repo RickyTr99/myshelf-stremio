@@ -278,3 +278,37 @@ function streaming(type: Kind, key: string, variant: Variant, language: string):
   };
   return { type, name: named(language, variant, svc.label), source: discover(type, params, variant === 'top50' ? 50 : undefined) };
 }
+
+export type Family = 'tmdb' | 'trakt' | 'anime' | 'genre' | 'studio' | 'franchise' | 'network' | 'service' | 'chart';
+
+export interface BuiltinEntry { id: string; type: Kind; name: string; family: Family; kind: SourceDef['kind'] }
+
+const TMDB_LISTS = ['popular', 'trending', 'now_playing', 'upcoming', 'airing_today', 'on_the_air', 'top_rated', 'new_digital', 'all'];
+const TRAKT_LISTS = ['most_watched', 'most_played', 'trending', 'popular', 'anticipated'];
+const VARIANTS = ['', '_latest', '_toprated'];
+
+/** Every predefined catalog (MDBList lists aside, they take any list ID), with its name in `language`. */
+export function listBuiltins(language: string): BuiltinEntry[] {
+  const stems: [Family, string][] = [
+    ...TMDB_LISTS.map((l): [Family, string] => ['tmdb', `tmdb_${l}`]),
+    ['anime', 'anime_airing'],
+    ...TRAKT_LISTS.map((l): [Family, string] => ['trakt', `trakt_${l}`]),
+    ...Object.keys(GENRES).flatMap((g) => VARIANTS.map((v): [Family, string] => ['genre', `genre_${g}${v}`])),
+    ...Object.keys(STUDIOS).flatMap((s) => VARIANTS.map((v): [Family, string] => ['studio', `studio_${s}${v}`])),
+    ...Object.keys(FRANCHISES).map((f): [Family, string] => ['franchise', `franchise_${f}`]),
+    ...Object.keys(NETWORKS).flatMap((n) => VARIANTS.map((v): [Family, string] => ['network', `network_${n}${v}`])),
+    ...Object.keys(SERVICES).flatMap((s) =>
+      ['', '_latest', '_toprated', '_originals', '_top50'].map((v): [Family, string] => ['service', `service_${s}${v}`]),
+    ),
+    ...Object.keys(SERVICES).map((s): [Family, string] => ['chart', `chart_${s}`]),
+  ];
+  const out: BuiltinEntry[] = [];
+  for (const [family, stem] of stems) {
+    for (const suffix of ['movies', 'series'] as const) {
+      const id = `${stem}_${suffix}`;
+      const b = resolveBuiltin(id, language);
+      if (b) out.push({ id, type: b.type, name: b.name, family, kind: b.source.kind });
+    }
+  }
+  return out;
+}

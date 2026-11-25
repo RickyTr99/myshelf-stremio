@@ -57,3 +57,11 @@ export function useI18n(): I18n {
   if (!c) throw new Error('useI18n outside I18nProvider');
   return c;
 }
+
+/** Why a catalog is off, as the server says it ("unknown catalog", "TRAKT_CLIENT_ID missing"…). */
+export function reasonText(t: T, reason: string): string {
+  const m = /^(\w+) missing$/.exec(reason);
+  if (m) return t('reason.missing', { x: m[1]! });
+  const s = t(`reason.${reason}`);
+  return s.startsWith('reason.') ? reason : s;
+}

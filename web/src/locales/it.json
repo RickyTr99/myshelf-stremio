@@ -29,7 +29,13 @@
     "loading": "Caricamento…",
     "copy": "Copia",
     "copied": "Copiato",
-    "reload": "Ricarica"
+    "reload": "Ricarica",
+    "close": "Chiudi",
+    "remove": "Togli",
+    "delete": "Elimina",
+    "apply": "Applica",
+    "add": "Aggiungi",
+    "edit": "Modifica"
   },
   "home": {
     "title": "Righe della home",
@@ -44,7 +50,9 @@
     "no_profiles": "Nessun profilo",
     "no_profiles_hint": "Metti un file in data/profiles/ o usa il comando import",
     "leave": "Ci sono modifiche non salvate. Uscire?",
-    "hidden_rows": "Nascoste"
+    "hidden_rows": "Nascoste",
+    "new_row": "Nuova riga",
+    "edited": "Modificata"
   },
   "type": {
     "movie": "Film",
@@ -78,5 +86,60 @@
   },
   "footer": {
     "tmdb": "Dati e immagini da TMDB. Questo prodotto usa l'API di TMDB ma non è approvato né certificato da TMDB."
+  },
+  "editor": {
+    "new_title": "Nuova riga",
+    "edit_title": "Modifica riga",
+    "type": "Tipo",
+    "source": "Fonte",
+    "name": "Nome",
+    "search": "Cerca",
+    "no_results": "Nessun risultato",
+    "in_profile": "Già presente",
+    "tmdb_path": "Endpoint TMDB",
+    "filters": "Filtri",
+    "param": "Parametro",
+    "value": "Valore",
+    "add_filter": "Filtro",
+    "max_items": "Titoli max",
+    "trakt_path": "Endpoint Trakt",
+    "mdblist_id": "ID lista MDBList",
+    "collection_ids": "ID raccolte TMDB",
+    "days": "Giorni",
+    "service": "Servizio",
+    "strategy": "Ordine",
+    "interleave": "Alternati",
+    "sequential": "Uno dopo l'altro",
+    "members": "Cataloghi",
+    "add_member": "Aggiungi catalogo…",
+    "profile_rows": "Righe del profilo",
+    "up": "Su",
+    "down": "Giù",
+    "shuffle": "Rimescola",
+    "shuffle_off": "No",
+    "daily": "Ogni giorno",
+    "weekly": "Ogni settimana",
+    "poster_shape": "Immagini",
+    "shape_poster": "Poster",
+    "shape_landscape": "Orizzontali",
+    "shape_square": "Quadrate",
+    "hide_unreleased": "Nascondi non usciti",
+    "preview": "Anteprima",
+    "incomplete": "Completa la fonte",
+    "delete_confirm": "Eliminare la riga?",
+    "delete_used": "Usata in {n} punti. Eliminare?",
+    "delete_used_one": "Usata in 1 punto. Eliminare?"
+  },
+  "family": {
+    "all": "Tutti",
+    "tmdb": "TMDB",
+    "trakt": "Trakt",
+    "anime": "Anime",
+    "genre": "Generi",
+    "studio": "Studi",
+    "franchise": "Saghe",
+    "network": "Reti",
+    "service": "Streaming",
+    "chart": "Classifiche"
   }
 }

@@ -2,6 +2,8 @@
 // (or the installed app) stays open; /ui/version.json changes only when the built code changes. The check runs when
 // the page comes back to the foreground after a while, and never reloads over unsaved work.
 
+import { overlaysOpen } from './components/Portal';
+
 const VERSION_URL = '/ui/version.json';
 const MIN_HIDDEN_MS = 60_000;
 const TEXT_FIELDS = 'input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=password]), textarea';
@@ -27,7 +29,7 @@ async function readVersion(): Promise<string | null> {
 }
 
 function safeToReload(): boolean {
-  if (hasUnsaved()) return false;
+  if (hasUnsaved() || overlaysOpen() > 0) return false;
   for (const f of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(TEXT_FIELDS)) {
     if (!f.disabled && f.value) return false;
   }
