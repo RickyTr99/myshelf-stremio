@@ -11,6 +11,7 @@ import { getCatalog, type CatalogExtra } from './catalog.ts';
 import { applyCovers, folderCoversQuick } from './covers.ts';
 import { getMeta } from '../meta/index.ts';
 import { log } from '../log.ts';
+import { recordClient } from '../status.ts';
 
 function parseExtra(s: string | undefined): CatalogExtra {
   if (!s) return {};
@@ -46,6 +47,7 @@ export function addonRoutes(app: FastifyInstance): void {
   app.get<{ Params: { token: string } }>('/:token/manifest.json', async (req, reply) => {
     const p = loadProfile(req.params.token);
     if (!p) return notFound(reply);
+    recordClient(p.slug, 'manifest', req.headers['user-agent']);
     reply.header('Cache-Control', 'max-age=300');
     return buildManifest(p);
   });
@@ -72,6 +74,7 @@ export function addonRoutes(app: FastifyInstance): void {
     const p = loadProfile(req.params.token);
     const parsed = parseCatalogPath(req.params['*']);
     if (!p || !parsed) return notFound(reply);
+    recordClient(p.slug, 'catalog', req.headers['user-agent']);
     const metas = await getCatalog(p, req.params.type, parsed.id, parsed.extra);
     if (!metas) return notFound(reply);
     const searching = !!parsed.extra.search;
@@ -84,6 +87,7 @@ export function addonRoutes(app: FastifyInstance): void {
     const p = loadProfile(req.params.token);
     const rest = req.params['*'];
     if (!p || p.profile.meta === false || !rest.endsWith('.json')) return notFound(reply);
+    recordClient(p.slug, 'meta', req.headers['user-agent']);
     let id: string;
     try {
       id = decodeURIComponent(rest.slice(0, -5));

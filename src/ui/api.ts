@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { config } from '../config.ts';
 import { KEY_NAMES, checkKey, getKey, keyHint, keys, setKey, type KeyName } from '../secrets.ts';
-import { cacheDelete } from '../cache.ts';
+import { cacheDelete, forceRefresh } from '../cache.ts';
 import { getCatalog, previewCatalog } from '../addon/catalog.ts';
 import { folderCoversQuick } from '../addon/covers.ts';
 import { listBuiltins, resolveBuiltin } from '../catalogs/registry.ts';
@@ -12,10 +12,14 @@ import { SERVICES } from '../catalogs/services.ts';
 import { publicBase } from '../addon/routes.ts';
 import { log } from '../log.ts';
 import { catalogKey, resolveProfile } from '../profile/resolve.ts';
-import { forgetLoaded, getProfileBySlug, installUrl, listProfiles, loadProfile, parseProfile, saveProfile, slugify } from '../profile/store.ts';
+import { deleteProfile, forgetLoaded, getProfileBySlug, installUrl, listProfiles, loadProfile, parseProfile, saveProfile, slugify } from '../profile/store.ts';
 import { ProfileError, validateProfile } from '../profile/validate.ts';
-import type { Profile } from '../types.ts';
+import type { Kind, Profile } from '../types.ts';
 import { VERSION } from '../version.ts';
+import { animeListStatus } from '../anime/mapping.ts';
+import { getMeta } from '../meta/index.ts';
+import { tmdbGet } from '../sources/tmdb.ts';
+import { catalogFailure, catalogLastGood, clientStatus, sourcesStatus, startedAt } from '../status.ts';
 
 const PREVIEW_MAX = 20;
 
@@ -35,21 +39,29 @@ function profileFile(slug: string): string | undefined {
 
 /**
  * Profile files are loaded at every start and would overwrite what the editor saved: the editor writes the file
- * too. A token kept in the file stays there.
+ * too, with the token, so the files alone are a full backup (the install address survives a lost database).
  */
-function writeProfileFile(slug: string, profile: Profile): void {
-  const file = profileFile(slug);
-  if (!file) return;
-  let token: unknown;
-  try {
-    token = (JSON.parse(fs.readFileSync(file, 'utf8')) as { token?: unknown }).token;
-  } catch {
-    /* unreadable file: rewrite it */
-  }
-  const out = typeof token === 'string' ? { token, ...profile } : profile;
+function writeProfileFile(slug: string, profile: Profile, token: string): void {
+  const dir = path.join(config.dataDir, 'profiles');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = profileFile(slug) ?? path.join(dir, `${slug}.json`);
   const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(out, null, 2) + '\n');
+  fs.writeFileSync(tmp, JSON.stringify({ token, ...profile }, null, 2) + '\n', { mode: 0o600 });
   fs.renameSync(tmp, file);
+}
+
+/** Where each catalog is used in the collections: "Collection › Folder". */
+function usage(profile: Profile): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const c of profile.collections ?? []) {
+    for (const f of c.folders) {
+      for (const s of f.catalogSources) {
+        const k = catalogKey(s.type as Kind, s.catalogId);
+        out.set(k, [...(out.get(k) ?? []), `${c.title} › ${f.title}`]);
+      }
+    }
+  }
+  return out;
 }
 
 /** Declared catalogs as the editor shows them: resolved name and source, or why they are off. */
@@ -57,6 +69,7 @@ function editorRows(slug: string) {
   const sp = getProfileBySlug(slug);
   if (!sp) return undefined;
   const lp = loadProfile(sp.token)!;
+  const used = usage(sp.profile);
   return sp.profile.catalogs.map((def) => {
     const r = lp.byKey.get(catalogKey(def.type, def.id));
     const off = lp.unavailable.find((u) => u.id === def.id && u.type === def.type);
@@ -68,14 +81,26 @@ function editorRows(slug: string) {
       kind: r?.source.kind ?? (def.source.kind === 'builtin' ? resolveBuiltin(def.id, sp.profile.language)?.source.kind : undefined) ?? def.source.kind,
       available: Boolean(r),
       ...(off ? { reason: off.reason } : {}),
+      usedIn: used.get(catalogKey(def.type, def.id)) ?? [],
     };
   });
 }
 
 export function apiRoutes(app: FastifyInstance): void {
+  // Status page: sources, keys, anime list, and per profile the clients' last requests and failing rows.
   app.get('/api/status', async () => ({
     version: VERSION,
-    keys: { tmdb: keys.tmdb(), trakt: keys.trakt(), mdblist: keys.mdblist() },
+    startedAt,
+    keys: { tmdb: keys.tmdb(), trakt: keys.trakt(), mdblist: keys.mdblist(), tvdb: keys.tvdb() },
+    sources: sourcesStatus(),
+    animeList: animeListStatus(),
+    profiles: listProfiles().map((sp) => {
+      const lp = loadProfile(sp.token)!;
+      const failing = lp.catalogs
+        .map((c) => ({ id: c.id, type: c.type, name: c.name, home: c.home, failure: catalogFailure(sp.slug, c.type, c.id), lastGood: catalogLastGood(sp.slug, c.type, c.id) }))
+        .filter((c) => c.failure);
+      return { slug: sp.slug, name: sp.profile.name, meta: sp.profile.meta !== false, ...clientStatus(sp.slug), failing, unavailable: lp.unavailable.length };
+    }),
   }));
 
   app.get('/api/profiles', async (req) =>
@@ -117,7 +142,7 @@ export function apiRoutes(app: FastifyInstance): void {
     }
     const saved = saveProfile(sp.slug, profile, sp.token);
     try {
-      writeProfileFile(sp.slug, profile);
+      writeProfileFile(sp.slug, profile, sp.token);
     } catch (e) {
       log.error(`profile file for "${sp.slug}" not written`, e);
     }
@@ -241,7 +266,7 @@ export function apiRoutes(app: FastifyInstance): void {
       const saved = saveProfile(slug, profile);
       cacheDelete(`cat:${slug}:`);
       try {
-        writeProfileFile(slug, profile);
+        writeProfileFile(slug, profile, saved.token);
       } catch (e) {
         log.error(`profile file for "${slug}" not written`, e);
       }
@@ -249,4 +274,83 @@ export function apiRoutes(app: FastifyInstance): void {
       return { slug, updatedAt: saved.updatedAt };
     },
   );
+
+  // Status of every row: titles in the last good first page, when it was built, last failure.
+  app.get<{ Params: { slug: string } }>('/api/profiles/:slug/rows/status', async (req, reply) => {
+    const sp = getProfileBySlug(req.params.slug);
+    if (!sp) return reply.code(404).send({ error: 'not found' });
+    return sp.profile.catalogs.map((c) => ({
+      type: c.type,
+      id: c.id,
+      lastGood: catalogLastGood(sp.slug, c.type, c.id) ?? null,
+      failure: catalogFailure(sp.slug, c.type, c.id) ?? null,
+    }));
+  });
+
+  // Rebuild a row now, asking its sources again (posters and titles already known stay cached).
+  app.post<{ Params: { slug: string; type: string; id: string } }>('/api/profiles/:slug/rows/:type/:id/refresh', async (req, reply) => {
+    const sp = getProfileBySlug(req.params.slug);
+    const lp = sp && loadProfile(sp.token);
+    const { type, id } = req.params;
+    if (!lp || !lp.byKey.has(catalogKey(type as Kind, id))) return reply.code(404).send({ error: 'not found' });
+    const metas = await forceRefresh((k) => /^(cat|http|src):/.test(k), () => getCatalog(lp, type, id, {}));
+    return {
+      lastGood: catalogLastGood(sp.slug, type, id) ?? null,
+      failure: catalogFailure(sp.slug, type, id) ?? null,
+      metas: (metas ?? []).slice(0, PREVIEW_MAX).map((m) => ({ id: m.id, name: m.name, poster: smallPoster(m.poster), year: m.releaseInfo })),
+    };
+  });
+
+  // Details page as the client gets it, for the "Details" page of the editor.
+  app.get<{ Params: { slug: string; type: string; id: string } }>('/api/profiles/:slug/meta/:type/:id', async (req, reply) => {
+    const sp = getProfileBySlug(req.params.slug);
+    if (!sp) return reply.code(404).send({ error: 'not found' });
+    const ctx = { language: sp.profile.language, region: sp.profile.region, episodes: sp.profile.episodes };
+    const meta = await getMeta(req.params.type, req.params.id, ctx).catch((e) => {
+      log.warn(`meta preview ${req.params.type}/${req.params.id} failed`, e);
+      return undefined;
+    });
+    if (!meta) return reply.code(404).send({ error: 'not found' });
+    return { meta };
+  });
+
+  // Title search for the details page: TMDB movies and series in the profile's language.
+  app.get<{ Params: { slug: string }; Querystring: { q?: string } }>('/api/profiles/:slug/find', async (req, reply) => {
+    const sp = getProfileBySlug(req.params.slug);
+    const q = req.query.q?.trim();
+    if (!sp) return reply.code(404).send({ error: 'not found' });
+    if (!q) return { results: [] };
+    interface Hit { id: number; media_type: string; title?: string; name?: string; release_date?: string; first_air_date?: string; poster_path?: string | null; popularity?: number }
+    const r = await tmdbGet<{ results: Hit[] }>('/search/multi', { query: q, language: sp.profile.language, include_adult: false }, 3600);
+    return {
+      results: r.results
+        .filter((h) => h.media_type === 'movie' || h.media_type === 'tv')
+        .slice(0, 12)
+        .map((h) => ({
+          type: h.media_type === 'movie' ? 'movie' : 'series',
+          id: `tmdb:${h.id}`,
+          name: h.title ?? h.name ?? '',
+          year: (h.release_date ?? h.first_air_date ?? '').slice(0, 4) || undefined,
+          poster: h.poster_path ? `https://image.tmdb.org/t/p/w185${h.poster_path}` : undefined,
+        })),
+    };
+  });
+
+  // Delete a profile. Its file goes to <data>/profiles/deleted/ (a backup), its cached rows are dropped.
+  app.delete<{ Params: { slug: string } }>('/api/profiles/:slug', async (req, reply) => {
+    const sp = getProfileBySlug(req.params.slug);
+    if (!sp) return reply.code(404).send({ error: 'not found' });
+    if (listProfiles().length <= 1) return reply.code(409).send({ error: 'last' });
+    const file = profileFile(sp.slug);
+    if (file) {
+      const dir = path.join(config.dataDir, 'profiles', 'deleted');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.renameSync(file, path.join(dir, `${sp.slug}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`));
+    }
+    deleteProfile(sp.slug);
+    cacheDelete(`cat:${sp.slug}:`);
+    cacheDelete(`lg:${sp.slug}:`);
+    log.info(`profile "${sp.slug}" deleted from the editor`);
+    return { ok: true };
+  });
 }

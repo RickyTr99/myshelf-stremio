@@ -1,6 +1,7 @@
 // Two cache primitives on top of SQLite:
 // - cached(): value with a TTL; when refreshing fails, the stale value is returned ("never an empty home").
 // - concurrent calls for the same key share one refresh.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { getDb } from './db.ts';
 import { log } from './log.ts';
 
@@ -49,9 +50,27 @@ export interface CachedOptions<T> {
 
 export class RejectedValue extends Error {}
 
+// Forced refresh ("refresh now" in the editor): inside forceRefresh(), keys accepted by the predicate are treated as
+// expired, so their sources are asked again. Failures still fall back to the stored value.
+const forcing = new AsyncLocalStorage<(key: string) => boolean>();
+
+export function forceRefresh<T>(which: (key: string) => boolean, fn: () => Promise<T>): Promise<T> {
+  return forcing.run(which, fn);
+}
+
+// Stale answers inside trackStale(): which cached values were served because their refresh failed.
+const staleScope = new AsyncLocalStorage<string[]>();
+
+export async function trackStale<T>(fn: () => Promise<T>): Promise<{ value: T; stale: string[] }> {
+  const notes: string[] = [];
+  const value = await staleScope.run(notes, fn);
+  return { value, stale: notes };
+}
+
 export async function cached<T>(key: string, opts: CachedOptions<T>, fn: () => Promise<T>): Promise<T> {
   const hit = cacheGet<T>(key);
-  if (hit && hit.age < opts.ttl) return hit.value;
+  const forced = forcing.getStore()?.(key) ?? false;
+  if (hit && hit.age < opts.ttl && !forced) return hit.value;
 
   const refresh = () =>
     dedupe(key, async () => {
@@ -61,7 +80,7 @@ export async function cached<T>(key: string, opts: CachedOptions<T>, fn: () => P
       return v;
     });
 
-  if (hit && opts.swr && hit.age < opts.ttl * opts.swr) {
+  if (hit && opts.swr && hit.age < opts.ttl * opts.swr && !forced) {
     refresh().catch((e) => log.warn(`background refresh failed: ${key}`, e));
     return hit.value;
   }
@@ -70,6 +89,7 @@ export async function cached<T>(key: string, opts: CachedOptions<T>, fn: () => P
   } catch (e) {
     if (hit) {
       log.warn(`serving stale value: ${key}`, e);
+      staleScope.getStore()?.push(e instanceof Error ? e.message : String(e));
       return hit.value;
     }
     throw e;

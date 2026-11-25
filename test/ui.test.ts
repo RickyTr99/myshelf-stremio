@@ -234,3 +234,75 @@ test('profiles created empty or imported from a file; an existing one is replace
   assert.equal(getProfileBySlug('nuovo-profilo')!.profile.catalogs.length, 3);
   assert.equal((await post({ data: { name: 'X', catalogs: 'no' } })).statusCode, 400);
 });
+
+test('status: source outcomes, failing rows with their last good page, refresh asks the sources again', async () => {
+  const { resetStatus } = await import('../src/status.ts');
+  const { cacheDelete } = await import('../src/cache.ts');
+  resetStatus();
+  cacheDelete('cat:status');
+  cacheDelete('lg:status');
+  cacheDelete('http:');
+  const app = buildServer();
+  const cookie = String((await login(app)).headers['set-cookie']).split(';')[0]!;
+  saveProfile('status', profile, 'tok_status_test_1234567890');
+  let down = false;
+  let lists = 0;
+  const f = stubFetch((url) => {
+    if (down) return new Response('{}', { status: 503 });
+    if (/\/(movie|tv)\/popular$/.test(url.pathname)) {
+      lists++;
+      return { page: 1, total_pages: 1, results: [{ id: 1 }, { id: 2 }] };
+    }
+    const id = Number(url.pathname.split('/').pop());
+    return { id, title: `M${id}`, name: `S${id}`, external_ids: { imdb_id: `tt${100 + id}` } };
+  });
+  try {
+    // A client reads the manifest and a row.
+    await app.inject({ url: '/tok_status_test_1234567890/manifest.json', headers: { 'user-agent': 'NuvioTV/1.0' } });
+    await app.inject({ url: '/tok_status_test_1234567890/catalog/movie/a_movies.json' });
+    const rows = (await app.inject({ url: '/api/profiles/status/rows/status', headers: { cookie } })).json();
+    const a = rows.find((r: { id: string }) => r.id === 'a_movies');
+    assert.equal(a.lastGood.count, 2);
+    assert.equal(a.failure, null);
+
+    // Refresh with TMDB down: the row fails (and still has its last good page); the source shows the error.
+    down = true;
+    const r = (await app.inject({ method: 'POST', url: '/api/profiles/status/rows/movie/a_movies/refresh', headers: { cookie } })).json();
+    assert.equal(r.lastGood.count, 2);
+    assert.equal(r.metas.length, 2);
+    const st = (await app.inject({ url: '/api/status', headers: { cookie } })).json();
+    assert.ok(st.sources.tmdb.errors > 0 && st.sources.tmdb.ok > 0);
+    assert.equal(st.sources.tmdb.lastMessage, 'HTTP 503');
+    const prof = st.profiles.find((p: { slug: string }) => p.slug === 'status');
+    assert.equal(prof.seen.manifest.ua, 'NuvioTV/1.0');
+    assert.equal(prof.counts.catalog, 1);
+    assert.deepEqual(prof.failing.map((c: { id: string }) => c.id), ['a_movies']);
+    // Built from TMDB's previous answer: marked as stale, not as broken.
+    assert.equal(prof.failing[0].failure.stale, true);
+
+    // Back up: refresh asks the list again (not the cached response) and clears the failure.
+    down = false;
+    const before = lists;
+    const ok = (await app.inject({ method: 'POST', url: '/api/profiles/status/rows/movie/a_movies/refresh', headers: { cookie } })).json();
+    assert.equal(lists, before + 1);
+    assert.equal(ok.failure, null);
+    assert.equal((await app.inject({ method: 'POST', url: '/api/profiles/status/rows/movie/nope/refresh', headers: { cookie } })).statusCode, 404);
+  } finally {
+    f.restore();
+  }
+});
+
+test('profiles: deleted from the editor (file kept as a backup), never the last one', async () => {
+  const app = buildServer();
+  const cookie = String((await login(app)).headers['set-cookie']).split(';')[0]!;
+  const created = await app.inject({ method: 'POST', url: '/api/profiles', headers: { cookie }, payload: { name: 'Da togliere', language: 'it-IT', region: 'IT' } });
+  const slug = created.json().slug;
+  const file = path.join(config.dataDir, 'profiles', `${slug}.json`);
+  // The file is written with the token: it is enough to restore the profile and its address.
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).token, getProfileBySlug(slug)!.token);
+  assert.equal((await app.inject({ method: 'DELETE', url: `/api/profiles/${slug}`, headers: { cookie } })).statusCode, 200);
+  assert.equal(getProfileBySlug(slug), undefined);
+  assert.ok(!fs.existsSync(file));
+  assert.ok(fs.readdirSync(path.join(config.dataDir, 'profiles', 'deleted')).some((f) => f.startsWith(`${slug}-`)));
+  assert.equal((await app.inject({ method: 'DELETE', url: `/api/profiles/${slug}`, headers: { cookie } })).statusCode, 404);
+});
