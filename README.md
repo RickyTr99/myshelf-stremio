@@ -149,6 +149,7 @@ on that service in your region (films from the last year, series with an episode
 | `DATA_DIR` | `data` (`/data` in Docker) | SQLite database and profile files |
 | `PAGE_SIZE` | `50` | items per catalog page |
 | `CATALOG_TTL` | `10800` | seconds a catalog stays fresh (served stale up to 4× while refreshing) |
+| `WARMUP` | `1` | refresh home rows in the background; `0` = only when a client asks (e.g. a standby copy) |
 | `CHARTS_FLIXPATROL` | `false` | see above |
 
 ## Development

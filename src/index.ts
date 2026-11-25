@@ -41,8 +41,10 @@ async function warm(): Promise<void> {
   }
   log.info(`warm-up: ${n} home rows in ${((Date.now() - started) / 1000).toFixed(1)}s`);
 }
-setTimeout(() => void warm(), 2000).unref();
-setInterval(() => void warm(), (config.catalogTtl * 1000) / 2).unref();
+if (config.warmup) {
+  setTimeout(() => void warm(), 2000).unref();
+  setInterval(() => void warm(), (config.catalogTtl * 1000) / 2).unref();
+} else log.info('warm-up off (WARMUP=0): rows are refreshed only when a client asks');
 
 setInterval(() => {
   const n = cachePrune();
