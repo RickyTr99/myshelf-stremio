@@ -306,3 +306,21 @@ test('profiles: deleted from the editor (file kept as a backup), never the last 
   assert.ok(fs.readdirSync(path.join(config.dataDir, 'profiles', 'deleted')).some((f) => f.startsWith(`${slug}-`)));
   assert.equal((await app.inject({ method: 'DELETE', url: `/api/profiles/${slug}`, headers: { cookie } })).statusCode, 404);
 });
+
+test('discover options: genres in the profile language (English list when TMDB fails), services with provider IDs', async () => {
+  const app = buildServer();
+  const cookie = String((await login(app)).headers['set-cookie']).split(';')[0]!;
+  saveProfile('discover', { ...profile, language: 'it-IT' }, 'tok_discover_test_123456789');
+  const f = stubFetch((url) => {
+    if (url.pathname === '/3/genre/movie/list') return { genres: [{ id: 28, name: 'Azione' }] };
+    throw new TypeError('fetch failed');
+  });
+  try {
+    const r = (await app.inject({ url: '/api/profiles/discover/discover-options', headers: { cookie } })).json();
+    assert.deepEqual(r.genres.movie, [{ id: 28, name: 'Azione' }]);
+    assert.ok(r.genres.series.some((g: { id: number; name: string }) => g.id === 10765 && g.name === 'Sci-Fi & Fantasy'));
+    assert.deepEqual(r.services.find((s: { label: string }) => s.label === 'Netflix'), { label: 'Netflix', provider: '8' });
+  } finally {
+    f.restore();
+  }
+});

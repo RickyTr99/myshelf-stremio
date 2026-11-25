@@ -9,6 +9,7 @@ import { getCatalog, previewCatalog } from '../addon/catalog.ts';
 import { folderCoversQuick } from '../addon/covers.ts';
 import { listBuiltins, resolveBuiltin } from '../catalogs/registry.ts';
 import { SERVICES } from '../catalogs/services.ts';
+import { MOVIE_GENRES, TV_GENRES } from '../catalogs/genres.ts';
 import { publicBase } from '../addon/routes.ts';
 import { log } from '../log.ts';
 import { catalogKey, resolveProfile } from '../profile/resolve.ts';
@@ -19,7 +20,8 @@ import { VERSION } from '../version.ts';
 import { animeListStatus } from '../anime/mapping.ts';
 import { getMeta } from '../meta/index.ts';
 import { tmdbGet } from '../sources/tmdb.ts';
-import { catalogFailure, catalogLastGood, clientStatus, sourcesStatus, startedAt } from '../status.ts';
+import { catalogFailure, catalogLastGood, clientStatus, collectionsHash, collectionsServed, sourcesStatus, startedAt } from '../status.ts';
+import { buildCollections } from '../addon/manifest.ts';
 
 const PREVIEW_MAX = 20;
 
@@ -48,6 +50,14 @@ function writeProfileFile(slug: string, profile: Profile, token: string): void {
   const tmp = `${file}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify({ token, ...profile }, null, 2) + '\n', { mode: 0o600 });
   fs.renameSync(tmp, file);
+}
+
+/** When collections.json was last fetched, and whether the collections changed since. */
+function collectionsSync(slug: string, token: string): { at: number; current: boolean } | null {
+  const served = collectionsServed(slug);
+  const lp = loadProfile(token);
+  if (!served || !lp) return null;
+  return { at: served.at, current: served.hash === collectionsHash(buildCollections(lp)) };
 }
 
 /** Where each catalog is used in the collections: "Collection › Folder". */
@@ -125,6 +135,8 @@ export function apiRoutes(app: FastifyInstance): void {
       collectionsUrl: `${base}/${sp.token}/collections.json`,
       profile: sp.profile,
       rows: editorRows(sp.slug),
+      collectionsSync: collectionsSync(sp.slug, sp.token),
+      client: clientStatus(sp.slug),
     };
   });
 
@@ -147,7 +159,7 @@ export function apiRoutes(app: FastifyInstance): void {
       log.error(`profile file for "${sp.slug}" not written`, e);
     }
     log.info(`profile "${sp.slug}" saved from the editor`);
-    return { updatedAt: saved.updatedAt, rows: editorRows(sp.slug) };
+    return { updatedAt: saved.updatedAt, rows: editorRows(sp.slug), collectionsSync: collectionsSync(sp.slug, sp.token) };
   });
 
   // First items of a catalog, for the poster strip of each row.
@@ -352,5 +364,23 @@ export function apiRoutes(app: FastifyInstance): void {
     cacheDelete(`lg:${sp.slug}:`);
     log.info(`profile "${sp.slug}" deleted from the editor`);
     return { ok: true };
+  });
+
+  // Choices for the guided TMDB discover form: genres in the profile's language, streaming services' provider IDs.
+  app.get<{ Params: { slug: string } }>('/api/profiles/:slug/discover-options', async (req, reply) => {
+    const sp = getProfileBySlug(req.params.slug);
+    if (!sp) return reply.code(404).send({ error: 'not found' });
+    const genres = async (t: 'movie' | 'tv', fallback: Array<[number, string]>) => {
+      try {
+        const r = await tmdbGet<{ genres: Array<{ id: number; name: string }> }>(`/genre/${t}/list`, { language: sp.profile.language }, 7 * 86400);
+        return r.genres;
+      } catch {
+        return fallback.map(([id, name]) => ({ id, name }));
+      }
+    };
+    return {
+      genres: { movie: await genres('movie', MOVIE_GENRES), series: await genres('tv', TV_GENRES) },
+      services: Object.values(SERVICES).map((s) => ({ label: s.label, provider: String(s.provider) })),
+    };
   });
 }

@@ -1,6 +1,7 @@
 // First posters of a catalog, loaded when the row scrolls into view (a home has dozens of rows). With `draft` the
 // row is previewed as edited (not saved yet): the server resolves it from the editor's draft catalogs.
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ApiError, api, type CatalogDef, type Kind, type PreviewItem } from '../api';
 import { reasonText, useI18n } from '../i18n';
 
@@ -15,6 +16,7 @@ export function PosterStrip({
   draft,
   delay = 0,
   eager = false,
+  nonce = 0,
 }: {
   slug: string;
   type: Kind;
@@ -26,6 +28,8 @@ export function PosterStrip({
   delay?: number;
   /** Load at once (inside a popup, whose scroll area the viewport observer can't see into). */
   eager?: boolean;
+  /** Changes to reload (after a refresh). */
+  nonce?: number;
 }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
@@ -59,7 +63,7 @@ export function PosterStrip({
       live = false;
       clearTimeout(timer);
     };
-  }, [visible, slug, type, id, version, draftKey, delay, t]);
+  }, [visible, slug, type, id, version, draftKey, delay, t, nonce]);
 
   return (
     <div ref={ref} className="flex gap-1.5 overflow-x-auto scrollbar-none -mx-1 px-1 min-h-[90px] sm:min-h-[102px]">
@@ -67,15 +71,16 @@ export function PosterStrip({
         Array.from({ length: 8 }, (_, i) => <div key={i} className={`${POSTER} bg-gray-100 dark:bg-gray-800 animate-pulse`} />)}
       {error && <p className="text-xs text-gray-400 self-center">{error}</p>}
       {items?.length === 0 && <p className="text-xs text-gray-400 self-center">{t('home.empty')}</p>}
-      {items?.map((m) =>
-        m.poster ? (
-          <img key={m.id} src={m.poster} alt={m.name} title={m.year ? `${m.name} (${m.year})` : m.name} loading="lazy" className={`${POSTER} object-cover bg-gray-100 dark:bg-gray-800`} />
-        ) : (
-          <div key={m.id} title={m.name} className={`${POSTER} bg-gray-100 dark:bg-gray-800 p-1 text-[10px] leading-tight text-gray-500 overflow-hidden`}>
-            {m.name}
-          </div>
-        ),
-      )}
+      {items?.map((m) => (
+        // Opens the title's details page (not inside the editor popups: a draft has no saved details yet).
+        <Link key={m.id} to={`/details?type=${type}&id=${encodeURIComponent(m.id)}`} className="shrink-0 rounded-md hover:ring-2 ring-accent-600 transition-shadow" title={m.year ? `${m.name} (${m.year})` : m.name} tabIndex={draft ? -1 : undefined} onClick={draft ? (e) => e.preventDefault() : undefined}>
+          {m.poster ? (
+            <img src={m.poster} alt={m.name} loading="lazy" className={`${POSTER} object-cover bg-gray-100 dark:bg-gray-800`} />
+          ) : (
+            <div className={`${POSTER} bg-gray-100 dark:bg-gray-800 p-1 text-[10px] leading-tight text-gray-500 overflow-hidden`}>{m.name}</div>
+          )}
+        </Link>
+      ))}
     </div>
   );
 }

@@ -15,6 +15,7 @@ import { CollectionEditor, FolderEditor } from '../components/CollectionEditors'
 import { useProfileDraft } from '../draft';
 import { useI18n } from '../i18n';
 import { BTN_PRIMARY, CARD, CHIP } from '../ui';
+import { ago } from '../time';
 
 const ASPECT: Record<string, string> = { POSTER: 'aspect-[2/3]', SQUARE: 'aspect-square', LANDSCAPE: 'aspect-video' };
 const WIDTH: Record<string, string> = { POSTER: 'w-[88px] sm:w-[104px]', SQUARE: 'w-[120px] sm:w-[136px]', LANDSCAPE: 'w-[150px] sm:w-[184px]' };
@@ -156,7 +157,7 @@ type Editor =
   | { kind: 'folder'; editing: Folder | null; collectionId: string };
 
 export default function Collections() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { slug, detail, draft, setDraft, placeholder, saveBar } = useProfileDraft('collections');
   const [builtins, setBuiltins] = useState<Builtins | null>(null);
   const [covers, setCovers] = useState<Record<string, string>>({});
@@ -255,10 +256,21 @@ export default function Collections() {
         </button>
       </div>
 
-      <p className="flex items-start gap-2 text-xs text-gray-500 dark:text-gray-400">
-        <Info size={14} className="shrink-0 mt-px" />
-        <Link to="/install" className="hover:underline">{t('collections.reimport')}</Link>
-      </p>
+      {/* Nuvio keeps its own copy of the collections: say when it is out of date. */}
+      {detail.collectionsSync?.current ? (
+        <p className="flex items-start gap-2 text-xs text-gray-500 dark:text-gray-400">
+          <Info size={14} className="shrink-0 mt-px" />
+          {t('collections.synced', { x: ago(detail.collectionsSync.at, lang) })}
+        </p>
+      ) : (
+        <Link
+          to="/install"
+          className="flex items-start gap-2 rounded-xl px-3 py-2.5 text-sm bg-amber-50 dark:bg-amber-400/10 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-400/15"
+        >
+          <AlertTriangle size={16} className="shrink-0 mt-0.5" />
+          {detail.collectionsSync ? t('collections.outdated', { x: ago(detail.collectionsSync.at, lang) }) : t('collections.never_synced')}
+        </Link>
+      )}
 
       {draft.length === 0 && <p className="py-10 text-center text-gray-400">{t('collections.empty')}</p>}
 

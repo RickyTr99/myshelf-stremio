@@ -11,7 +11,7 @@ import { getCatalog, type CatalogExtra } from './catalog.ts';
 import { applyCovers, folderCoversQuick } from './covers.ts';
 import { getMeta } from '../meta/index.ts';
 import { log } from '../log.ts';
-import { recordClient } from '../status.ts';
+import { collectionsHash, recordClient, recordCollectionsServed } from '../status.ts';
 
 function parseExtra(s: string | undefined): CatalogExtra {
   if (!s) return {};
@@ -58,7 +58,9 @@ export function addonRoutes(app: FastifyInstance): void {
     if (!p) return notFound(reply);
     reply.header('Cache-Control', 'no-store');
     if (req.query.download !== undefined) reply.header('Content-Disposition', `attachment; filename="myshelf-collections-${p.slug}.json"`);
-    return applyCovers(buildCollections(p), await folderCoversQuick(p), publicBase(req));
+    const collections = buildCollections(p);
+    recordCollectionsServed(p.slug, collectionsHash(collections));
+    return applyCovers(collections, await folderCoversQuick(p), publicBase(req));
   });
 
   // Collection covers drawn by MyShelf (content-addressed: a file never changes).

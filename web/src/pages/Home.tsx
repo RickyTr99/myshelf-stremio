@@ -6,8 +6,10 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { AlertTriangle, ChevronRight, GripVertical, Pencil, Plus } from 'lucide-react';
-import { api, type Builtins, type CatalogDef, type Row } from '../api';
+import { AlertTriangle, ChevronRight, GripVertical, Pencil, Plus, RefreshCw } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { api, type Builtins, type CatalogDef, type Row, type RowStatus } from '../api';
+import { ago } from '../time';
 import { reasonText, useI18n } from '../i18n';
 import { useProfileDraft } from '../draft';
 import { PosterStrip } from '../components/PosterStrip';
@@ -33,6 +35,48 @@ interface RowProps {
   draft?: CatalogDef[];
   onToggle: (v: boolean) => void;
   onEdit: () => void;
+  status?: RowStatus;
+  refreshing?: boolean;
+  onRefresh?: () => void;
+  nonce?: number;
+}
+
+/** "50 titles · updated 2 h ago", and what went wrong in the last refresh. */
+function Health({ status }: { status?: RowStatus }) {
+  const { t, lang } = useI18n();
+  if (!status || (!status.lastGood && !status.failure)) return null;
+  const f = status.failure;
+  return (
+    <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+      {status.lastGood && <span>{t('home.health', { n: status.lastGood.count, x: ago(status.lastGood.at, lang) })}</span>}
+      {f && (
+        <Link
+          to="/status"
+          title={f.message}
+          className={`${CHIP} gap-1 ${f.stale ? 'bg-amber-100 dark:bg-amber-400/15 text-amber-800 dark:text-amber-300' : 'bg-red-100 dark:bg-red-400/15 text-red-700 dark:text-red-300'}`}
+        >
+          <AlertTriangle size={11} /> {t(f.stale ? 'status.stale' : 'status.failed')}
+        </Link>
+      )}
+    </p>
+  );
+}
+
+function RefreshButton({ busy, onClick }: { busy?: boolean; onClick?: () => void }) {
+  const { t } = useI18n();
+  if (!onClick) return null;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={busy}
+      aria-label={t('home.refresh')}
+      title={t('home.refresh')}
+      className="shrink-0 p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-60"
+    >
+      <RefreshCw size={16} className={busy ? 'animate-spin' : ''} />
+    </button>
+  );
 }
 
 function EditButton({ onClick }: { onClick: () => void }) {
@@ -50,7 +94,7 @@ function EditButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-function RowCard({ def, row, fallbackName, slug, version, draft, onToggle, onEdit }: RowProps) {
+function RowCard({ def, row, fallbackName, slug, version, draft, onToggle, onEdit, status, refreshing, onRefresh, nonce }: RowProps) {
   const { t } = useI18n();
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: keyOf(def) });
   // An edited row is previewed as it is now; its saved state (and reason for being off) no longer applies.
@@ -91,20 +135,24 @@ function RowCard({ def, row, fallbackName, slug, version, draft, onToggle, onEdi
                 </span>
               )}
             </div>
+            {!draft && available && <Health status={status} />}
           </div>
           <div className="flex items-center gap-1">
+            {!draft && available && <RefreshButton busy={refreshing} onClick={onRefresh} />}
             <EditButton onClick={onEdit} />
             <Toggle checked onChange={onToggle} label={t('home.visible')} />
           </div>
         </div>
-        {available ? <PosterStrip slug={slug} type={def.type} id={def.id} version={version} draft={draft} /> : null}
+        {available ? <PosterStrip slug={slug} type={def.type} id={def.id} version={version} draft={draft} nonce={nonce} /> : null}
       </div>
     </li>
   );
 }
 
-function HiddenRow({ def, row, fallbackName, onToggle, onEdit }: Pick<RowProps, 'def' | 'row' | 'fallbackName' | 'onToggle' | 'onEdit'>) {
-  const { t } = useI18n();
+function HiddenRow({ def, row, fallbackName, onToggle, onEdit, status }: Pick<RowProps, 'def' | 'row' | 'fallbackName' | 'onToggle' | 'onEdit' | 'status'>) {
+  const { t, lang } = useI18n();
+  const used = row?.usedIn ?? [];
+  const f = status?.failure;
   return (
     <li className="flex items-center gap-2 px-4 py-2.5">
       <div className="min-w-0 flex-1">
@@ -112,6 +160,11 @@ function HiddenRow({ def, row, fallbackName, onToggle, onEdit }: Pick<RowProps, 
         <p className="text-xs text-gray-400 dark:text-gray-500 truncate">
           {t(`type.${def.type}`)} · {t(`kind.${row?.kind ?? def.source.kind}`)}
           {row && !row.available && row.reason ? ` · ${reasonText(t, row.reason)}` : ''}
+          {status?.lastGood ? ` · ${t('home.health', { n: status.lastGood.count, x: ago(status.lastGood.at, lang) })}` : ''}
+        </p>
+        <p className={`text-xs truncate ${used.length ? 'text-gray-500 dark:text-gray-400' : 'text-gray-400 dark:text-gray-500 italic'}`} title={used.join('\n')}>
+          {f && <span className={f.stale ? 'text-amber-700 dark:text-amber-400' : 'text-red-600 dark:text-red-400'}>{t(f.stale ? 'status.stale' : 'status.failed')} · </span>}
+          {used.length ? t('home.used_in', { x: used.slice(0, 2).join(', ') + (used.length > 2 ? ` +${used.length - 2}` : '') }) : t('home.unused')}
         </p>
       </div>
       <EditButton onClick={onEdit} />
@@ -126,6 +179,40 @@ export default function Home() {
   const [builtins, setBuiltins] = useState<Builtins | null>(null);
   // Open row editor: the row as it was when opened, null for a new row (kept while the popup animates out).
   const [editor, setEditor] = useState<{ editing: CatalogDef | null } | null>(null);
+  // Health of each saved row (titles, last update, last failure) and rows being refreshed.
+  const [health, setHealth] = useState<Map<string, RowStatus>>(new Map());
+  const [refreshing, setRefreshing] = useState<Set<string>>(new Set());
+  const [nonces, setNonces] = useState<Map<string, number>>(new Map());
+  const updatedAt = detail?.updatedAt;
+
+  useEffect(() => {
+    if (!slug) return;
+    let live = true;
+    api<RowStatus[]>(`/profiles/${slug}/rows/status`)
+      .then((list) => live && setHealth(new Map(list.map((r) => [keyOf(r), r]))))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [slug, updatedAt]);
+
+  const refresh = async (c: CatalogDef) => {
+    const k = keyOf(c);
+    setRefreshing((s) => new Set(s).add(k));
+    try {
+      const r = await api<Omit<RowStatus, 'type' | 'id'>>(`/profiles/${slug}/rows/${c.type}/${encodeURIComponent(c.id)}/refresh`, { method: 'POST' });
+      setHealth((h) => new Map(h).set(k, { type: c.type, id: c.id, ...r }));
+      setNonces((n) => new Map(n).set(k, (n.get(k) ?? 0) + 1));
+    } catch {
+      /* the row keeps its state; the status page shows the source error */
+    } finally {
+      setRefreshing((s) => {
+        const next = new Set(s);
+        next.delete(k);
+        return next;
+      });
+    }
+  };
 
   // Names of predefined catalogs (rows without a name of their own) and the "new row" picker.
   useEffect(() => {
@@ -223,6 +310,10 @@ export default function Home() {
                 draft={editedDraft(c)}
                 onToggle={(v) => toggle(keyOf(c), v)}
                 onEdit={() => setEditor({ editing: c })}
+                status={health.get(keyOf(c))}
+                refreshing={refreshing.has(keyOf(c))}
+                onRefresh={() => void refresh(c)}
+                nonce={nonces.get(keyOf(c))}
               />
             ))}
           </ul>
@@ -245,6 +336,7 @@ export default function Home() {
                 fallbackName={builtinName.get(keyOf(c))}
                 onToggle={(v) => toggle(keyOf(c), v)}
                 onEdit={() => setEditor({ editing: c })}
+                status={health.get(keyOf(c))}
               />
             ))}
           </ul>

@@ -1,6 +1,7 @@
 // What the status page shows: how each external source is doing, catalogs whose last refresh failed, API quotas,
 // and when a client last used each profile. Sources and failures are kept in memory (since the server started);
 // the clients' last requests are also saved in the settings table, so they survive a restart.
+import { createHash } from 'node:crypto';
 import { getDb, getSetting, setSetting } from './db.ts';
 
 export type SourceName = 'tmdb' | 'trakt' | 'mdblist' | 'tvdb' | 'anilist' | 'arm' | 'kitsu' | 'animelists' | 'flixpatrol';
@@ -128,4 +129,23 @@ export function resetStatus(): void {
   seen.clear();
   counts.clear();
   savedAt.clear();
+}
+
+// collections.json: what was last handed out, to tell the editor when Nuvio's copy is out of date.
+// Compared on the structure (buildCollections), not on cover URLs, which change as covers get drawn.
+export function collectionsHash(collections: unknown): string {
+  return createHash('sha1').update(JSON.stringify(collections)).digest('hex').slice(0, 16);
+}
+
+export function recordCollectionsServed(slug: string, hash: string): void {
+  setSetting(`collections.${slug}`, JSON.stringify({ at: Date.now(), hash }));
+}
+
+export function collectionsServed(slug: string): { at: number; hash: string } | undefined {
+  try {
+    const v = getSetting(`collections.${slug}`);
+    return v ? (JSON.parse(v) as { at: number; hash: string }) : undefined;
+  } catch {
+    return undefined;
+  }
 }

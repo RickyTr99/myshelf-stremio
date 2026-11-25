@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy, Download, ExternalLink, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, Check, CheckCircle2, Copy, Download, ExternalLink, ShieldAlert, Smartphone } from 'lucide-react';
 import { api, type ProfileDetail } from '../api';
 import { useI18n } from '../i18n';
 import { useProfiles } from '../profiles';
 import { QrCode } from '../components/QrCode';
 import { BTN_SECONDARY, CARD, copyToClipboard } from '../ui';
+import { Segmented } from '../components/RowEditor';
+import { ago, clientName } from '../time';
 
 function CopyField({ value }: { value: string }) {
   const { t } = useI18n();
@@ -25,10 +27,26 @@ function CopyField({ value }: { value: string }) {
   );
 }
 
-export default function Install() {
+/** Numbered steps; `{x}` in a step is replaced by a highlighted label. */
+function Steps({ prefix, count }: { prefix: string; count: number }) {
   const { t } = useI18n();
+  return (
+    <ol className="flex flex-col gap-2.5">
+      {Array.from({ length: count }, (_, i) => (
+        <li key={i} className="flex gap-3 text-sm text-gray-700 dark:text-gray-200">
+          <span className="shrink-0 w-6 h-6 rounded-full bg-accent-100 dark:bg-accent-400/20 text-accent-700 dark:text-accent-300 text-xs font-bold flex items-center justify-center">{i + 1}</span>
+          <span className="pt-0.5">{t(`install.${prefix}_${i + 1}`)}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export default function Install() {
+  const { t, lang } = useI18n();
   const { current } = useProfiles();
   const [detail, setDetail] = useState<ProfileDetail | null>(null);
+  const [client, setClient] = useState<'nuvio' | 'stremio'>('nuvio');
 
   useEffect(() => {
     if (!current) return;
@@ -37,49 +55,81 @@ export default function Install() {
 
   if (!current) return null;
   const stremio = current.installUrl.replace(/^https?:\/\//, 'stremio://');
+  const seen = detail?.client.seen;
+  const last = seen && Object.values(seen).sort((a, b) => b!.at - a!.at)[0];
+  const sync = detail?.collectionsSync;
 
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-2xl font-bold tracking-tight text-gray-800 dark:text-white">{t('install.title')}</h1>
 
-      <section className={`${CARD} p-4 sm:p-5 flex gap-5`}>
-        <div className="min-w-0 flex-1 flex flex-col gap-3">
-          <div>
-            <h2 className="font-semibold text-gray-800 dark:text-gray-100">{t('install.manifest')}</h2>
-            <p className="text-sm text-gray-500 dark:text-gray-400">{t('install.manifest_hint')}</p>
-          </div>
-          <CopyField value={current.installUrl} />
-          <div>
-            <a href={stremio} className={BTN_SECONDARY}>
-              <ExternalLink size={16} /> {t('install.open_stremio')}
-            </a>
-          </div>
-        </div>
-        {/* To open the address on a phone or TV box from the computer's screen: useless on the phone itself. */}
-        <figure className="hidden sm:flex shrink-0 flex-col items-center gap-1.5">
-          <QrCode text={current.installUrl} label={t('install.qr')} />
-          <figcaption className="text-xs text-gray-400">{t('install.qr')}</figcaption>
-        </figure>
-      </section>
-
       {detail && (
-        <section className={`${CARD} p-4 sm:p-5 flex flex-col gap-3`}>
-          <div>
-            <h2 className="font-semibold text-gray-800 dark:text-gray-100">{t('install.collections')}</h2>
-            <p className="text-sm text-gray-500 dark:text-gray-400">{t('install.collections_hint')}</p>
-          </div>
-          <CopyField value={detail.collectionsUrl} />
-          <div>
-            <a href={`${detail.collectionsUrl}?download`} className={BTN_SECONDARY}>
-              <Download size={16} /> {t('install.download')}
-            </a>
-          </div>
-        </section>
+        <p className={`flex items-center gap-2 text-sm ${last ? 'text-green-700 dark:text-green-400' : 'text-gray-500 dark:text-gray-400'}`}>
+          {last ? <CheckCircle2 size={16} className="shrink-0" /> : <Smartphone size={16} className="shrink-0" />}
+          {last ? t('install.in_use', { client: clientName(last.ua) ?? t('status.a_client'), x: ago(last.at, lang) }) : t('install.not_yet')}
+        </p>
       )}
 
-      <p className="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-400">
-        <ShieldAlert size={16} className="shrink-0" /> {t('install.secret')}
-      </p>
+      <div className="grid lg:grid-cols-[1fr_minmax(0,22rem)] gap-4 items-start">
+        <div className="flex flex-col gap-4 min-w-0">
+          <section className={`${CARD} p-4 sm:p-5 flex gap-5`}>
+            <div className="min-w-0 flex-1 flex flex-col gap-3">
+              <div>
+                <h2 className="font-semibold text-gray-800 dark:text-gray-100">{t('install.manifest')}</h2>
+                <p className="text-sm text-gray-500 dark:text-gray-400">{t('install.manifest_hint')}</p>
+              </div>
+              <CopyField value={current.installUrl} />
+              <div>
+                <a href={stremio} className={BTN_SECONDARY}>
+                  <ExternalLink size={16} /> {t('install.open_stremio')}
+                </a>
+              </div>
+            </div>
+            {/* To open the address on a phone or TV box from the computer's screen: useless on the phone itself. */}
+            <figure className="hidden sm:flex shrink-0 flex-col items-center gap-1.5">
+              <QrCode text={current.installUrl} label={t('install.qr')} />
+              <figcaption className="text-xs text-gray-400">{t('install.qr')}</figcaption>
+            </figure>
+          </section>
+
+          {detail && (
+            <section className={`${CARD} p-4 sm:p-5 flex flex-col gap-3`}>
+              <div>
+                <h2 className="font-semibold text-gray-800 dark:text-gray-100">{t('install.collections')}</h2>
+                <p className="text-sm text-gray-500 dark:text-gray-400">{t('install.collections_hint')}</p>
+              </div>
+              <CopyField value={detail.collectionsUrl} />
+              <div className="flex flex-wrap items-center gap-3">
+                <a href={`${detail.collectionsUrl}?download`} className={BTN_SECONDARY}>
+                  <Download size={16} /> {t('install.download')}
+                </a>
+                {sync?.current ? (
+                  <span className="flex items-center gap-1.5 text-xs text-green-700 dark:text-green-400">
+                    <CheckCircle2 size={14} /> {t('collections.synced', { x: ago(sync.at, lang) })}
+                  </span>
+                ) : (detail.profile.collections?.length ?? 0) > 0 ? (
+                  <span className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+                    <AlertTriangle size={14} /> {sync ? t('collections.outdated', { x: ago(sync.at, lang) }) : t('collections.never_synced')}
+                  </span>
+                ) : null}
+              </div>
+            </section>
+          )}
+
+          <p className="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-400">
+            <ShieldAlert size={16} className="shrink-0" /> {t('install.secret')}
+          </p>
+        </div>
+
+        <section className={`${CARD} p-4 sm:p-5 flex flex-col gap-4`}>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-semibold text-gray-800 dark:text-gray-100">{t('install.how')}</h2>
+            <Segmented value={client} onChange={setClient} options={[{ value: 'nuvio', label: 'Nuvio' }, { value: 'stremio', label: 'Stremio' }]} />
+          </div>
+          {client === 'nuvio' ? <Steps prefix="nuvio" count={4} /> : <Steps prefix="stremio" count={3} />}
+          <p className="text-xs text-gray-500 dark:text-gray-400">{t(client === 'nuvio' ? 'install.nuvio_note' : 'install.stremio_note')}</p>
+        </section>
+      </div>
     </div>
   );
 }
