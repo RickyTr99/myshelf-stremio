@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { indexAnimeList, showMapping } from '../src/anime/mapping.ts';
 import { cacheDelete } from '../src/cache.ts';
 import { getMeta } from '../src/meta/index.ts';
+import { indexImdbEpisodes } from '../src/imdb/episodes.ts';
 import { buildServer } from '../src/server.ts';
 import { saveProfile } from '../src/profile/store.ts';
 import { setKey } from '../src/secrets.ts';
@@ -20,6 +21,10 @@ indexAnimeList([
   { type: 'TV', kitsu_id: 201, imdb_id: ['tt0000002'], themoviedb_id: { tv: 2 }, tvdb_id: 22, season: { tmdb: 2, tvdb: 2 } },
   { type: 'TV', kitsu_id: 202, imdb_id: ['tt0000002'], themoviedb_id: { tv: 2 }, tvdb_id: 22, season: { tmdb: 2, tvdb: 2 }, episode_offset: { tmdb: 2, tvdb: 1 } },
 ]);
+
+// IMDb numbering of show 3: TMDB season 1 is IMDb seasons 1 (2 episodes) and 2 (1), TMDB season 2 is IMDb season 3,
+// which has one more episode (so the totals differ and each episode is looked up by its IMDb ID).
+indexImdbEpisodes([[3, 1, 1, 9000011], [3, 1, 2, 9000012], [3, 2, 1, 9000021], [3, 3, 1, 9000031], [3, 3, 2, 9000032], [3, 3, 3, 9000033], [3, 3, 4, 9000034]]);
 
 let tvdbDown = false;
 
@@ -43,12 +48,6 @@ function fakeTmdb() {
       })));
       return { data: { episodes: eps }, links: { next: null } };
     }
-    if (url.host === 'v3-cinemeta.strem.io') {
-      // Show 3 on IMDb: TMDB season 1 is split in two (2 + 1 episodes), TMDB season 2 is IMDb season 3.
-      if (url.pathname !== '/meta/series/tt0000003.json') return new Response('{}', { status: 404 });
-      const imdb = [[1, 1], [1, 2], [2, 1], [3, 1], [3, 2], [3, 3]];
-      return { meta: { videos: imdb.map(([season, episode]) => ({ season, episode })) } };
-    }
     if (url.host === 'kitsu.io') {
       const ids = (url.searchParams.get('filter[id]') ?? '').split(',');
       return { data: ids.map((id) => ({ id, attributes: { episodeCount: id === '100' ? 5 : 3, status: 'finished' } })) };
@@ -56,6 +55,11 @@ function fakeTmdb() {
     if ((m = /^\/find\/(tt\d+)$/.exec(p))) {
       const id = Number(m[1].slice(2));
       return { movie_results: id === 500 ? [{ id: 500 }] : [], tv_results: id > 0 && id < 10 ? [{ id }] : [] };
+    }
+    if ((m = /^\/tv\/3\/season\/(\d+)\/episode\/(\d+)\/external_ids$/.exec(p))) {
+      // IMDb IDs of show 3's episodes (tt90000SE in IMDb's numbering, see indexImdbEpisodes below); 2.3 has none.
+      const imdb: Record<string, string> = { '1.1': 'tt9000011', '1.2': 'tt9000012', '1.3': 'tt9000021', '2.1': 'tt9000031', '2.2': 'tt9000032' };
+      return { imdb_id: imdb[`${m[1]}.${m[2]}`] ?? null };
     }
     if ((m = /^\/tv\/(\d+)\/season\/(\d+)$/.exec(p))) {
       const [show, s] = [Number(m[1]), Number(m[2])];
@@ -140,9 +144,10 @@ test('meta: series episodes, Kitsu IDs for anime, English fallback, requested ID
     // Not an anime: ordinary IDs.
     const three = (await getMeta('series', 'tmdb:3', ctx))!;
     assert.ok(three.videos!.every((v) => v.id.startsWith('tt0000003:')));
-    // Seasons shown as on TMDB, IDs in IMDb's numbering (what stream addons expect); specials unchanged.
+    // Seasons shown as on TMDB, IDs in IMDb's numbering (what stream addons expect, from each episode's IMDb ID);
+    // specials unchanged, 2.3 has no IMDb ID on TMDB and keeps its own.
     assert.deepEqual(three.videos!.map((v) => `${v.season}.${v.episode}=${v.id.slice(10)}`), [
-      '0.1=0:1', '0.2=0:2', '0.3=0:3', '1.1=1:1', '1.2=1:2', '1.3=2:1', '2.1=3:1', '2.2=3:2', '2.3=3:3',
+      '0.1=0:1', '0.2=0:2', '0.3=0:3', '1.1=1:1', '1.2=1:2', '1.3=2:1', '2.1=3:1', '2.2=3:2', '2.3=2:3',
     ]);
 
     // Unknown: undefined (the client asks its next addon).

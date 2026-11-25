@@ -18,6 +18,7 @@ import { ProfileError, validateProfile } from '../profile/validate.ts';
 import type { Kind, Profile } from '../types.ts';
 import { VERSION } from '../version.ts';
 import { animeListStatus } from '../anime/mapping.ts';
+import { imdbEpisodesStatus } from '../imdb/episodes.ts';
 import { getMeta } from '../meta/index.ts';
 import { tmdbGet } from '../sources/tmdb.ts';
 import { catalogFailure, catalogLastGood, clientStatus, collectionsHash, collectionsServed, sourcesStatus, startedAt } from '../status.ts';
@@ -104,6 +105,7 @@ export function apiRoutes(app: FastifyInstance): void {
     keys: { tmdb: keys.tmdb(), trakt: keys.trakt(), mdblist: keys.mdblist(), tvdb: keys.tvdb() },
     sources: sourcesStatus(),
     animeList: animeListStatus(),
+    imdbEpisodes: imdbEpisodesStatus(),
     profiles: listProfiles().map((sp) => {
       const lp = loadProfile(sp.token)!;
       const failing = lp.catalogs

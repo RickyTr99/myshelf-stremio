@@ -6,7 +6,7 @@ import { log } from '../log.ts';
 import { keys } from '../secrets.ts';
 import { tvdbEpisodes, tvdbImage, tvdbLanguage } from '../sources/tvdb.ts';
 import { pickLogo, releaseInfo, type Details } from '../enrich.ts';
-import { alignAll, imdbEpisodes } from './imdb.ts';
+import { imdbNumbering } from './imdb.ts';
 import { imdbRating } from './ratings.ts';
 import { IMG, tmdbFetch } from '../sources/tmdb.ts';
 import type { Kind } from '../types.ts';
@@ -201,22 +201,17 @@ export async function buildMovie(tmdbId: number, language: string, region: strin
 }
 
 /** An episode as both sources give it. */
-interface Ep { season: number; episode: number; name?: string; en?: string; overview?: string; date?: string; thumb?: string; runtime?: number }
+interface Ep { season: number; episode: number; name?: string; overview?: string; date?: string; thumb?: string; runtime?: number }
 
 const lacking = (name?: string | null, overview?: string | null) => !overview || !name || PLACEHOLDER.test(name.trim());
 
-/**
- * Episodes of one TMDB season, in the profile's language with English names and overviews where missing. Specials
- * always get their English title too (`en`), to pair them with IMDb's.
- */
+/** Episodes of one TMDB season, in the profile's language with English names and overviews where missing. */
 async function tmdbSeason(tmdbId: number, n: number, language: string): Promise<Ep[]> {
   const s = await tmdbFetch<{ episodes: Episode[] }>(`/tv/${tmdbId}/season/${n}`, { language });
   const eps = s.episodes ?? [];
-  const english = language.startsWith('en');
-  let byNum = new Map<number, Episode>();
-  if (!english && (n === 0 || eps.some((e) => lacking(e.name, e.overview)))) {
+  if (!language.startsWith('en') && eps.some((e) => lacking(e.name, e.overview))) {
     const en = await tmdbFetch<{ episodes: Episode[] }>(`/tv/${tmdbId}/season/${n}`, { language: 'en-US' }).catch(() => undefined);
-    byNum = new Map((en?.episodes ?? []).map((e) => [e.episode_number, e]));
+    const byNum = new Map((en?.episodes ?? []).map((e) => [e.episode_number, e]));
     for (const e of eps) {
       const x = byNum.get(e.episode_number);
       if (!x) continue;
@@ -226,7 +221,6 @@ async function tmdbSeason(tmdbId: number, n: number, language: string): Promise<
   }
   return eps.map((e) => ({
     season: e.season_number, episode: e.episode_number, name: e.name, overview: e.overview || undefined,
-    en: n === 0 ? (english ? e.name : byNum.get(e.episode_number)?.name) || undefined : undefined,
     date: e.air_date || undefined, thumb: img('w500', e.still_path), runtime: e.runtime ?? undefined,
   }));
 }
@@ -239,16 +233,13 @@ async function tmdbEpisodes(tmdbId: number, seasons: SeasonSummary[], language: 
 async function tvdbAll(tvdbId: number, language: string): Promise<Ep[]> {
   const lang3 = tvdbLanguage(language);
   const eps = await tvdbEpisodes(tvdbId, lang3);
-  // English for missing translations, and for the specials' titles (to pair them with IMDb's).
-  const needEn = eps.some((e) => lacking(e.name, e.overview) || e.seasonNumber === 0);
-  const en = lang3 !== 'eng' && needEn ? await tvdbEpisodes(tvdbId, 'eng').catch(() => []) : [];
+  const en = lang3 !== 'eng' && eps.some((e) => lacking(e.name, e.overview)) ? await tvdbEpisodes(tvdbId, 'eng').catch(() => []) : [];
   const byKey = new Map(en.map((e) => [`${e.seasonNumber}:${e.number}`, e]));
   return eps.map((e) => {
     const x = byKey.get(`${e.seasonNumber}:${e.number}`);
     const name = e.name && !PLACEHOLDER.test(e.name.trim()) ? e.name : x?.name || e.name || undefined;
     return {
       season: e.seasonNumber, episode: e.number, name: name ?? undefined, overview: e.overview || x?.overview || undefined,
-      en: e.seasonNumber === 0 ? (lang3 === 'eng' ? e.name : x?.name) || undefined : undefined,
       date: e.aired || undefined, thumb: tvdbImage(e.image), runtime: e.runtime ?? undefined,
     };
   });
@@ -261,8 +252,6 @@ export async function buildSeries(tmdbId: number, language: string, region: stri
   const [d, rating] = await Promise.all([details('series', tmdbId, language), imdbRating('series', tmdbId)]);
   const m = common('series', d, lang2, region);
   useImdbRating(m, rating);
-  // IMDb's season:episode for the tt… video IDs (stream addons number episodes as IMDb does), fetched meanwhile.
-  const imdbList = m.id.startsWith('tt') ? imdbEpisodes(m.id) : Promise.resolve([]);
   const seasons = (d.seasons ?? []).filter((s) => s.episode_count > 0).sort((a, b) => a.season_number - b.season_number);
 
   // TVDB when chosen and known for this show; TMDB otherwise, or if TVDB fails.
@@ -290,7 +279,8 @@ export async function buildSeries(tmdbId: number, language: string, region: stri
   const regular = all.filter((e) => e.season > 0);
   const absolute = new Map(regular.map((e, i) => [e, i + 1]));
   const manySeasons = new Set(regular.map((e) => e.season)).size > 1;
-  const imdbNum = alignAll(all, await imdbList);
+  // IMDb's season:episode for the tt… video IDs (stream addons number episodes as IMDb does).
+  const imdbNum = m.id.startsWith('tt') ? await imdbNumbering(all, m.id, order === 'tmdb' ? tmdbId : undefined) : new Map<Ep, { season: number; episode: number }>();
 
   m.videos = all.map((e) => {
     const n = imdbNum.get(e);

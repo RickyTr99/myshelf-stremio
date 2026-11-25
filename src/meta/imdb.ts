@@ -1,102 +1,67 @@
-// IMDb episode numbering. Stream addons look episodes up as tt…:season:episode in IMDb's numbering, which can differ
-// from TMDB's or TVDB's (Lupin: TMDB season 1 holds IMDb seasons 1 and 2). The shown seasons stay ours; only the
-// video IDs use IMDb's numbers. Cinemeta (Stremio's public metadata service, no key) serves that numbering.
-import { fetchJsonCached } from '../http.ts';
+// IMDb episode numbering for the video IDs. Stream addons look episodes up as tt…:season:episode in IMDb's numbering,
+// which can differ from TMDB's or TVDB's (Lupin: TMDB season 1 holds IMDb seasons 1 and 2; Friends: IMDb splits a
+// double episode in season 6). The shown seasons stay ours; only the IDs use IMDb's numbers, read from IMDb's
+// datasets (src/imdb/episodes.ts). Specials have no season number there and keep ours.
+import { imdbShowEpisodes, type ImdbEpisode } from '../imdb/episodes.ts';
 import { log } from '../log.ts';
+import { tmdbGet } from '../sources/tmdb.ts';
+import { mapLimit } from '../util/async.ts';
 
-/** An episode for pairing; `en` is the English title (Cinemeta's are English), used for specials. */
-export interface Numbered { season: number; episode: number; date?: string; en?: string }
+export interface Numbered { season: number; episode: number }
 
-interface CinemetaMeta { meta?: { videos?: { season?: number; episode?: number; released?: string; name?: string }[] } | null }
-
-/** Every episode (specials too) in IMDb's numbering; empty when unknown or unavailable. Cached for 12 hours. */
-export async function imdbEpisodes(imdbId: string): Promise<Numbered[]> {
-  try {
-    const r = await fetchJsonCached<CinemetaMeta>(`cinemeta:${imdbId}`, 12 * 3600,
-      `https://v3-cinemeta.strem.io/meta/series/${imdbId}.json`, { label: 'Cinemeta', timeoutMs: 8000 });
-    return (r.meta?.videos ?? [])
-      .filter((v) => Number.isInteger(v.season) && Number.isInteger(v.episode) && v.season! >= 0)
-      .map((v) => ({ season: v.season!, episode: v.episode!, date: v.released || undefined, en: v.name || undefined }));
-  } catch (e) {
-    log.warn(`IMDb numbering of ${imdbId} unavailable`, e);
-    return [];
-  }
-}
-
-/** Pairs regular episodes (alignEpisodes) and specials (alignSpecials). */
-export function alignAll<T extends Numbered>(ours: T[], imdb: Numbered[]): Map<T, Numbered> {
-  const out = alignEpisodes(ours, imdb);
-  for (const [a, b] of alignSpecials(ours, imdb)) out.set(a, b);
-  return out;
-}
+/** Most TMDB lookups per show (one per episode, cached a month) for seasons whose numbering differs. */
+const MAX_LOOKUPS = 300;
+/** Episodes the two totals may differ by and still be the same episodes split differently (one not yet listed…). */
+const SAME_TOTAL = 3;
 
 const order = (a: Numbered, b: Numbered) => a.season - b.season || a.episode - b.episode;
-const dayOf = (d?: string) => (d && !Number.isNaN(Date.parse(d)) ? Math.floor(Date.parse(d) / 86400_000) : undefined);
 
-/**
- * Pairs our regular episodes with IMDb's, in order, skipping on either side an episode whose air date has no
- * counterpart within a few days (undated episodes pair in order). Unpaired episodes are left out.
- */
-export function alignEpisodes<T extends Numbered>(ours: T[], imdb: Numbered[]): Map<T, Numbered> {
-  const a = ours.filter((e) => e.season > 0).sort(order);
-  const b = imdb.filter((e) => e.season > 0).sort(order);
-  const out = new Map<T, Numbered>();
-  let i = 0;
-  let j = 0;
-  while (i < a.length && j < b.length) {
-    const da = dayOf(a[i].date);
-    const db = dayOf(b[j].date);
-    if (da !== undefined && db !== undefined && Math.abs(da - db) > 3) {
-      if (da < db) i++;
-      else j++;
-      continue;
-    }
-    out.set(a[i++], b[j++]);
-  }
-  return out;
+function bySeason<T extends Numbered>(list: T[]): Map<number, T[]> {
+  const m = new Map<number, T[]>();
+  for (const e of list) m.set(e.season, [...(m.get(e.season) ?? []), e]);
+  for (const l of m.values()) l.sort(order);
+  return m;
 }
 
-/** Lowercase letters and digits only, no accents, no leading article: "The Attack of the Graske" → "attackofthegraske". */
-const norm = (s?: string) =>
-  (s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^(the|a|an)\s+/, '').replace(/[^a-z0-9]/g, '');
-
 /**
- * Pairs specials (season 0), whose lists and order differ a lot between sources (Game of Thrones: 300 on TMDB, 55 on
- * IMDb). Only safe pairs: the same English title (one side's title containing the other's counts, from 8
- * characters), then the same air date when that day has exactly one unpaired special on each side.
+ * IMDb's season:episode for our regular episodes, only when IMDb splits the same episodes into different seasons
+ * (Lupin: 25 episodes in 3 seasons on TMDB, in 4 on IMDb; La casa de papel: 3 and 5). Otherwise our numbers stay:
+ * - same seasons: IMDb often differs by a double episode or a special counted as an episode (Doctor Who 7×6,
+ *   Seinfeld 3×18), where release names and other addons follow TMDB/TVDB;
+ * - totals far apart: IMDb lists seasons not out yet (The Simpsons 39 and 40), not a different split.
+ * 1. A season with as many episodes as IMDb's season of the same number: paired in order.
+ * 2. Other seasons (TMDB order only): each episode's IMDb ID from TMDB, looked up in IMDb's list.
+ * 3. Still unpaired, but the whole show has as many episodes as on IMDb: everything paired in order.
+ * Episodes left out keep their own numbers.
  */
-export function alignSpecials<T extends Numbered>(ours: T[], imdb: Numbered[]): Map<T, Numbered> {
-  const a = ours.filter((e) => e.season === 0);
-  const b = imdb.filter((e) => e.season === 0);
+export async function imdbNumbering<T extends Numbered>(
+  ours: T[], showImdb: string, tmdbTv: number | undefined, imdb: ImdbEpisode[] = imdbShowEpisodes(showImdb),
+): Promise<Map<T, Numbered>> {
   const out = new Map<T, Numbered>();
-  const used = new Set<Numbered>();
-  const same = (x: string, y: string) => x === y || (Math.min(x.length, y.length) >= 8 && (x.includes(y) || y.includes(x)));
-  for (const e of a) {
-    const n = norm(e.en);
-    if (!n) continue;
-    const hits = b.filter((x) => !used.has(x) && norm(x.en) && same(n, norm(x.en)));
-    // Several matches: the exact title wins, otherwise the same day; still ambiguous → left out.
-    const pick = hits.length === 1 ? hits[0]
-      : hits.filter((x) => norm(x.en) === n).length === 1 ? hits.find((x) => norm(x.en) === n)
-      : hits.filter((x) => dayOf(x.date) !== undefined && dayOf(x.date) === dayOf(e.date)).length === 1
-        ? hits.find((x) => dayOf(x.date) === dayOf(e.date)) : undefined;
-    if (pick) {
-      out.set(e, pick);
-      used.add(pick);
-    }
+  const regular = ours.filter((e) => e.season > 0).sort(order);
+  if (!imdb.length || !regular.length) return out;
+  const theirs = bySeason(imdb);
+  const mine = bySeason(regular);
+  if (mine.size === theirs.size && [...mine.keys()].every((s) => theirs.has(s))) return out;
+  if (Math.abs(regular.length - imdb.length) > SAME_TOTAL) return out;
+  const pending: T[] = [];
+  for (const [s, eps] of mine) {
+    const same = theirs.get(s);
+    if (same?.length === eps.length) eps.forEach((e, i) => out.set(e, same[i]));
+    else pending.push(...eps);
   }
-  const byDay = <X extends Numbered>(list: X[]) => {
-    const m = new Map<number, X[]>();
-    for (const x of list) {
-      const d = dayOf(x.date);
-      if (d !== undefined) m.set(d, [...(m.get(d) ?? []), x]);
-    }
-    return m;
-  };
-  const theirs = byDay(b.filter((x) => !used.has(x)));
-  for (const [d, list] of byDay(a.filter((e) => !out.has(e)))) {
-    const other = theirs.get(d);
-    if (list.length === 1 && other?.length === 1) out.set(list[0], other[0]);
+  if (pending.length && tmdbTv !== undefined && pending.length <= MAX_LOOKUPS) {
+    const byTconst = new Map(imdb.map((e) => [e.tconst, e]));
+    await mapLimit(pending, 6, async (e) => {
+      const x = await tmdbGet<{ imdb_id?: string | null }>(`/tv/${tmdbTv}/season/${e.season}/episode/${e.episode}/external_ids`, {}, 30 * 86400)
+        .catch(() => undefined);
+      const hit = x?.imdb_id?.startsWith('tt') ? byTconst.get(Number(x.imdb_id.slice(2))) : undefined;
+      if (hit) out.set(e, hit);
+    });
+  }
+  if (out.size < regular.length && regular.length === imdb.length) {
+    if (out.size) log.debug(`IMDb numbering of ${showImdb}: partial match, pairing in order`);
+    regular.forEach((e, i) => out.set(e, imdb[i]));
   }
   return out;
 }
