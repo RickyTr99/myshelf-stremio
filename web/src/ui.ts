@@ -8,7 +8,7 @@ export const INPUT =
 export const CARD = 'bg-white dark:bg-gray-900 border border-gray-200/70 dark:border-white/[0.06] rounded-3xl';
 
 export const BTN_PRIMARY =
-  'inline-flex items-center justify-center gap-2 h-11 px-5 rounded-full text-sm font-semibold bg-accent-400 hover:bg-accent-300 text-gray-950 disabled:opacity-50 transition-[background-color,transform] duration-300 active:scale-95';
+  'inline-flex items-center justify-center gap-2 h-11 px-5 rounded-full text-sm font-semibold bg-accent-400 hover:bg-accent-300 text-gray-950 disabled:bg-gray-200 dark:disabled:bg-gray-800 disabled:text-gray-400 dark:disabled:text-gray-500 disabled:active:scale-100 transition-[background-color,color,transform] duration-300 active:scale-95';
 
 export const BTN_SECONDARY =
   'inline-flex items-center justify-center gap-2 h-11 px-5 rounded-full text-sm font-semibold border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-200 hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-50 transition-[background-color,transform] duration-300 active:scale-95';

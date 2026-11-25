@@ -3,7 +3,8 @@ import { Loader2 } from 'lucide-react';
 import { ApiError } from '../api';
 import { useI18n } from '../i18n';
 import { useSession } from '../session';
-import { BTN_PRIMARY, CARD, INPUT, LABEL, pointerFine } from '../ui';
+import { BTN_PRIMARY, INPUT, LABEL, pointerFine } from '../ui';
+import { Logo } from '../components/Logo';
 
 export default function Login() {
   const { t } = useI18n();
@@ -27,11 +28,10 @@ export default function Login() {
 
   return (
     <div className="min-h-screen bg-page flex items-center justify-center px-4 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
-      <div className={`${CARD} w-full max-w-sm p-6 sm:p-8 shadow-[0_4px_24px_rgba(60,45,30,.08)] animate-fadeIn`}>
-        <p className="tracking-tight leading-none text-gray-800 dark:text-white text-2xl mb-6">
-          <span className="font-extrabold">My</span>
-          <span className="font-light">Shelf</span>
-        </p>
+      <div className="w-full max-w-sm animate-fadeIn">
+        <div className="flex justify-center mb-10">
+          <Logo />
+        </div>
         {enabled ? (
           <form onSubmit={submit} className="flex flex-col gap-4">
             <label>

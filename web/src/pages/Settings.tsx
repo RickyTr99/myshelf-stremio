@@ -9,7 +9,7 @@ import { Segmented } from '../components/RowEditor';
 import { useI18n } from '../i18n';
 import { useProfiles } from '../profiles';
 import { hasUnsaved } from '../update';
-import { BTN_PRIMARY, BTN_SECONDARY, CARD, CHIP, INPUT, LABEL, H1 } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, CHIP, INPUT, LABEL, H1 } from '../ui';
 
 const LANGUAGES = ['it-IT', 'en-US', 'en-GB', 'es-ES', 'fr-FR', 'de-DE', 'pt-BR', 'pt-PT', 'nl-NL', 'pl-PL', 'ja-JP'];
 const REGIONS = ['IT', 'US', 'GB', 'ES', 'FR', 'DE', 'BR', 'PT', 'NL', 'PL', 'JP', 'CH', 'AT', 'BE', 'CA', 'AU', 'IE'];
@@ -25,8 +25,8 @@ const KEY_LINKS: Record<KeyName, string> = {
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className={`${CARD} p-4 sm:p-5 flex flex-col gap-4`}>
-      <h2 className="font-semibold text-gray-800 dark:text-gray-100">{title}</h2>
+    <section className="flex flex-col gap-5">
+      <h2 className="pb-3 border-b border-gray-200 dark:border-white/[0.07] font-display text-lg font-semibold tracking-tight text-gray-900 dark:text-white">{title}</h2>
       {children}
     </section>
   );
@@ -403,7 +403,7 @@ function DeleteProfileSection() {
 export default function Settings() {
   const { t } = useI18n();
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-12 stagger">
       <h1 className={H1}>{t('settings.title')}</h1>
       <ProfileSection />
       <KeysSection />

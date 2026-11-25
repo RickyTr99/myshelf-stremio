@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react';
 import type { Builtins, CatalogDef, CatalogSource, Collection, Folder, Kind, TileShape, ViewMode } from '../api';
 import { useI18n } from '../i18n';
-import { BTN_PRIMARY, BTN_SECONDARY, INPUT, LABEL, pointerFine } from '../ui';
+import { BTN_GHOST, BTN_PRIMARY, BTN_SECONDARY, INPUT, LABEL, pointerFine } from '../ui';
 import { ConfirmPopover } from './ConfirmPopover';
 import { Modal } from './Modal';
 import { PosterStrip } from './PosterStrip';
@@ -23,9 +23,9 @@ export function newUuid(): string {
 function Header({ title, close }: { title: string; close: () => void }) {
   const { t } = useI18n();
   return (
-    <header className="flex items-center gap-3 px-4 sm:px-5 py-3.5 border-b border-gray-100 dark:border-gray-800">
-      <h2 className="flex-1 min-w-0 font-semibold text-lg text-gray-800 dark:text-white truncate">{title}</h2>
-      <button type="button" onClick={close} aria-label={t('common.close')} className="p-1.5 -mr-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-black/5 dark:hover:bg-white/5">
+    <header className="flex items-center gap-3 px-5 sm:px-6 pt-5 pb-3">
+      <h2 className="flex-1 min-w-0 font-display text-xl font-semibold tracking-tight text-gray-900 dark:text-white truncate">{title}</h2>
+      <button type="button" onClick={close} aria-label={t('common.close')} className={`${BTN_GHOST} -mr-2`}>
         <X size={20} />
       </button>
     </header>
@@ -50,7 +50,7 @@ function Footer({
   const { t } = useI18n();
   const [confirm, setConfirm] = useState(false);
   return (
-    <footer className="flex items-center gap-2 px-4 sm:px-5 py-3 border-t border-gray-100 dark:border-gray-800">
+    <footer className="flex items-center gap-2 px-5 sm:px-6 py-4 border-t border-gray-200 dark:border-white/[0.07]">
       {onDelete && (
         <div className="relative">
           <button
@@ -112,7 +112,7 @@ export function CollectionEditor({
       {({ close }) => (
         <>
           <Header title={editing ? t('collections.edit_collection') : t('collections.new_collection_title')} close={close} />
-          <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 flex flex-col gap-5">
+          <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-4 flex flex-col gap-6">
             <label>
               <span className={LABEL}>{t('collections.name')}</span>
               <input className={INPUT} value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} autoFocus={pointerFine()} />
@@ -237,7 +237,7 @@ export function FolderEditor({
       {({ close }) => (
         <>
           <Header title={editing ? t('collections.edit_folder') : t('collections.new_folder_title')} close={close} />
-          <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 flex flex-col gap-5">
+          <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-4 flex flex-col gap-6">
             <div className="grid sm:grid-cols-2 gap-4">
               <label>
                 <span className={LABEL}>{t('collections.name')}</span>
