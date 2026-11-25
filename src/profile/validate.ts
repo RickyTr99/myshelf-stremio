@@ -97,5 +97,6 @@ export function validateProfile(input: unknown): Profile {
     catalogs,
     ...(p.collections != null ? { collections: validateCollections(p.collections) } : {}),
     ...(p.search ? { search: p.search } : {}),
+    ...(p.meta === false ? { meta: false } : {}),
   };
 }

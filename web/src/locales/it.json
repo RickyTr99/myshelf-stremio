@@ -193,7 +193,10 @@
     "replace": "Sostituisci",
     "exists": "Esiste già un profilo con questo nome",
     "bad_file": "File di profilo non valido",
-    "created": "Profilo \"{x}\" pronto"
+    "created": "Profilo \"{x}\" pronto",
+    "meta": "Schede dei titoli",
+    "meta_on": "Film e serie nella lingua del profilo, anime con numerazione assoluta",
+    "meta_off": "Spente: le schede arrivano dagli altri addon"
   },
   "keys": {
     "tmdb": "TMDB",

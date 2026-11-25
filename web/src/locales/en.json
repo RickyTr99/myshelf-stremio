@@ -193,7 +193,10 @@
     "replace": "Replace",
     "exists": "A profile with this name exists",
     "bad_file": "Not a valid profile file",
-    "created": "Profile \"{x}\" ready"
+    "created": "Profile \"{x}\" ready",
+    "meta": "Title details",
+    "meta_on": "Movies and series in the profile language, anime with absolute numbering",
+    "meta_off": "Off: details come from your other addons"
   },
   "keys": {
     "tmdb": "TMDB",

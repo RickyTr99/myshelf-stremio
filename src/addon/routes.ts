@@ -1,5 +1,5 @@
 // Stremio addon protocol routes: /<token>/manifest.json, /<token>/catalog/<type>/<id>[/<extra>].json,
-// plus /<token>/collections.json for Nuvio.
+// /<token>/meta/<type>/<id>.json, plus /<token>/collections.json for Nuvio.
 import fs from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -9,6 +9,8 @@ import { loadProfile } from '../profile/store.ts';
 import { buildCollections, buildManifest } from './manifest.ts';
 import { getCatalog, type CatalogExtra } from './catalog.ts';
 import { applyCovers, folderCoversQuick } from './covers.ts';
+import { getMeta } from '../meta/index.ts';
+import { log } from '../log.ts';
 
 function parseExtra(s: string | undefined): CatalogExtra {
   if (!s) return {};
@@ -75,5 +77,25 @@ export function addonRoutes(app: FastifyInstance): void {
     const searching = !!parsed.extra.search;
     reply.header('Cache-Control', searching ? 'max-age=600' : 'max-age=3600, stale-while-revalidate=14400, stale-if-error=604800');
     return { metas };
+  });
+
+  // Details page. Not found (or the source failing with nothing cached): 404, and the client asks its next addon.
+  app.get<{ Params: { token: string; type: string; '*': string } }>('/:token/meta/:type/*', async (req, reply) => {
+    const p = loadProfile(req.params.token);
+    const rest = req.params['*'];
+    if (!p || p.profile.meta === false || !rest.endsWith('.json')) return notFound(reply);
+    let id: string;
+    try {
+      id = decodeURIComponent(rest.slice(0, -5));
+    } catch {
+      return notFound(reply);
+    }
+    const meta = await getMeta(req.params.type, id, { language: p.profile.language, region: p.profile.region }).catch((e) => {
+      log.warn(`meta ${req.params.type}/${id} failed`, e);
+      return undefined;
+    });
+    if (!meta) return notFound(reply);
+    reply.header('Cache-Control', 'max-age=21600, stale-while-revalidate=86400, stale-if-error=604800');
+    return { meta };
   });
 }

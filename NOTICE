@@ -8,7 +8,8 @@ any later version. See LICENSE.
 Data sources
 - This product uses the TMDB API but is not endorsed or certified by TMDB. (https://www.themoviedb.org)
 - Trakt, MDBList and AniList data are fetched with the user's own keys, under their respective terms.
-- Anime ID mappings: ARM (https://arm.haglund.dev).
+- Anime ID mappings: ARM (https://arm.haglund.dev) and Fribb's anime-lists (https://github.com/Fribb/anime-lists),
+  downloaded at runtime, not distributed with MyShelf. Episode counts: Kitsu API (https://kitsu.io).
 
 Bundled assets and libraries
 - Archivo Black font (assets/fonts/), Copyright 2017 The Archivo Black Project Authors, SIL Open Font License 1.1

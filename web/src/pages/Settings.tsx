@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, ExternalLink, FileUp, KeyRound, Loader2, Plus, Trash2 } from 'lucide-react';
 import { ApiError, api, type ProfileDetail } from '../api';
 import { ConfirmPopover } from '../components/ConfirmPopover';
+import { Toggle } from '../components/Toggle';
 import { useI18n } from '../i18n';
 import { useProfiles } from '../profiles';
 import { hasUnsaved } from '../update';
@@ -43,6 +44,7 @@ function ProfileSection() {
   const [name, setName] = useState('');
   const [language, setLanguage] = useState('');
   const [region, setRegion] = useState('');
+  const [meta, setMeta] = useState(true);
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error' | 'conflict'>('idle');
 
   const load = useCallback(() => {
@@ -52,18 +54,21 @@ function ProfileSection() {
       setName(d.profile.name);
       setLanguage(d.profile.language);
       setRegion(d.profile.region);
+      setMeta(d.profile.meta !== false);
       setState('idle');
     });
   }, [current]);
   useEffect(load, [load]);
 
   if (!detail || !current) return null;
-  const dirty = name.trim() !== detail.profile.name || language !== detail.profile.language || region !== detail.profile.region;
+  const dirty = name.trim() !== detail.profile.name || language !== detail.profile.language || region !== detail.profile.region
+    || meta !== (detail.profile.meta !== false);
 
   const save = async () => {
     setState('saving');
     try {
-      const profile = { ...detail.profile, name: name.trim(), language, region };
+      const { meta: _m, ...rest } = detail.profile;
+      const profile = { ...rest, name: name.trim(), language, region, ...(meta ? {} : { meta: false }) };
       const r = await api<{ updatedAt: number }>(`/profiles/${current.slug}`, { method: 'PUT', body: { profile, updatedAt: detail.updatedAt } });
       setDetail({ ...detail, profile, updatedAt: r.updatedAt });
       setState('saved');
@@ -94,6 +99,13 @@ function ProfileSection() {
             {regions.map((r) => <option key={r} value={r}>{displayName(r, lang, 'region')}</option>)}
           </select>
         </label>
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <span className="text-sm font-medium text-gray-700 dark:text-gray-200">{t('settings.meta')}</span>
+          <p className="text-xs text-gray-500 dark:text-gray-400">{t(meta ? 'settings.meta_on' : 'settings.meta_off')}</p>
+        </div>
+        <Toggle checked={meta} onChange={setMeta} label={t('settings.meta')} />
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <button className={BTN_PRIMARY} disabled={!dirty || !name.trim() || state === 'saving'} onClick={save}>
