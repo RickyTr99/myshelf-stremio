@@ -39,8 +39,8 @@ One container, SQLite, no other services. Free software (AGPL-3.0-or-later), **b
   IMDb rating (with an MDBList key; TMDB's otherwise).
   **Anime** episodes get the Kitsu IDs stream addons expect (`kitsu:<entry>:<episode>`): one-entry shows like
   Dragon Ball Z or One Piece are numbered across seasons (titles show the absolute number), split shows like
-  Attack on Titan point each part to its own entry. Episodes can come from TVDB instead (per profile, with a TVDB key; TMDB when TVDB fails). Types `movie`, `series`
-  and `anime`; IDs `tt…`, `tmdb:…`, `kitsu:…`, `mal:…`, `anilist:…` and `anidb:…` (also those left in a client's
+  Attack on Titan point each part to its own entry. Episodes can come from TVDB instead (per profile, with a TVDB
+  key; TMDB when TVDB fails). Types `movie`, `series` and `anime`; IDs `tt…`, `tmdb:…`, `kitsu:…`, `mal:…`, `anilist:…` and `anidb:…` (also those left in a client's
   history by other addons). Can be switched off per profile (Settings): the client then uses its other addons.
 - Localized titles, posters and logos (TMDB), catalog names in English and Italian.
 
@@ -48,23 +48,28 @@ One container, SQLite, no other services. Free software (AGPL-3.0-or-later), **b
 
 ```sh
 git clone https://github.com/RickyTr99/myshelf-stremio.git myshelf && cd myshelf
-cp .env.example .env          # editor password; API keys here or later from the editor
-docker compose up -d --build
+cp .env.example .env          # set UI_PASSWORD (the editor's password)
+docker compose up -d --build  # or `docker compose pull && docker compose up -d` for the published image
 ```
 
-Install the printed `…/manifest.json` URL in Stremio or Nuvio. Behind a reverse proxy, set `BASE_URL` so the
+The image is also published as `ghcr.io/rickytr99/myshelf-stremio` (`latest`, or a version such as `0.1`), for
+amd64 and arm64.
+
+Open the editor at `http://<server>:7000/ui`: the **Status** page lists the first steps (TMDB key, rows, install).
+Install the `…/manifest.json` URL shown in **Install** in Stremio or Nuvio. Behind a reverse proxy, set `BASE_URL` so the
 printed links use your domain (clients need HTTPS, except on localhost).
 
-Open the editor at `http://<server>:7000/ui` (set `UI_PASSWORD` to enable it). In **Settings** add your TMDB key
-(required; Trakt and MDBList are optional) and create a profile, or import one from a file. Keys are stored in the
+In **Settings** add your TMDB key (required; Trakt, MDBList and TVDB are optional) and create a profile, or import
+one from a file. Keys are stored in the
 database and managed from the editor; keys written in `.env` are copied there at startup (again only when their
 `.env` value changes), so they can be replaced or deleted from the editor too.
 
-The editor saves to the database and, for profiles loaded from `data/profiles/`, rewrites the file too, so a restart
-keeps the changes. Profiles can also be dropped there as JSON files (see `examples/profile.json`).
+The editor saves to the database and writes the profile's file in `data/profiles/` too (with its secret token), so a
+restart keeps the changes and the files alone are a backup of every profile and its install address. Profiles can also be dropped there as JSON files (see `examples/profile.json`).
 
-For Nuvio collections: download `…/<token>/collections.json` (same URL as the manifest, different file) and import it in Nuvio.
-Nuvio keeps its own copy: import it again after changing the collections.
+For Nuvio collections: download `…/<token>/collections.json` (same URL as the manifest, different file) and import it
+in Nuvio. Nuvio keeps its own copy: import it again after changing the collections (the editor says when it is out of
+date).
 
 ## Profiles
 
