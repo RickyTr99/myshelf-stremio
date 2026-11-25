@@ -54,6 +54,11 @@ export function saveProfile(slug: string, profile: Profile, token?: string): Sto
   return { slug, token: tok, profile, updatedAt: now };
 }
 
+/** Resolve every profile again on next use (the available catalogs depend on the API keys). */
+export function forgetLoaded(): void {
+  loaded.clear();
+}
+
 export function listProfiles(): StoredProfile[] {
   return (getDb().prepare('SELECT * FROM profiles ORDER BY slug').all() as Row[]).map(fromRow);
 }

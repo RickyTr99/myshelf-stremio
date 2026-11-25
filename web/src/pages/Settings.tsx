@@ -1,0 +1,334 @@
+// Settings: the profile (name, language, country), the API keys, new profiles (empty or from a JSON file).
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AlertTriangle, Check, ExternalLink, FileUp, KeyRound, Loader2, Plus, X } from 'lucide-react';
+import { ApiError, api, type ProfileDetail } from '../api';
+import { ConfirmPopover } from '../components/ConfirmPopover';
+import { useI18n } from '../i18n';
+import { useProfiles } from '../profiles';
+import { hasUnsaved } from '../update';
+import { BTN_PRIMARY, BTN_SECONDARY, CARD, CHIP, INPUT, LABEL } from '../ui';
+
+const LANGUAGES = ['it-IT', 'en-US', 'en-GB', 'es-ES', 'fr-FR', 'de-DE', 'pt-BR', 'pt-PT', 'nl-NL', 'pl-PL', 'ja-JP'];
+const REGIONS = ['IT', 'US', 'GB', 'ES', 'FR', 'DE', 'BR', 'PT', 'NL', 'PL', 'JP', 'CH', 'AT', 'BE', 'CA', 'AU', 'IE'];
+
+type KeyName = 'tmdb' | 'trakt' | 'mdblist';
+interface KeyStatus { source: 'editor' | 'env' | null; hint: string; check?: 'ok' | 'unreachable' }
+const KEY_LINKS: Record<KeyName, string> = {
+  tmdb: 'https://www.themoviedb.org/settings/api',
+  trakt: 'https://trakt.tv/oauth/applications',
+  mdblist: 'https://mdblist.com/preferences/',
+};
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className={`${CARD} p-4 sm:p-5 flex flex-col gap-4`}>
+      <h2 className="font-semibold text-gray-800 dark:text-gray-100">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+const displayName = (code: string, lang: string, type: 'language' | 'region') => {
+  try {
+    return new Intl.DisplayNames([lang], { type }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+};
+
+function ProfileSection() {
+  const { t, lang } = useI18n();
+  const { current, reload } = useProfiles();
+  const [detail, setDetail] = useState<ProfileDetail | null>(null);
+  const [name, setName] = useState('');
+  const [language, setLanguage] = useState('');
+  const [region, setRegion] = useState('');
+  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error' | 'conflict'>('idle');
+
+  const load = useCallback(() => {
+    if (!current) return;
+    api<ProfileDetail>(`/profiles/${current.slug}`).then((d) => {
+      setDetail(d);
+      setName(d.profile.name);
+      setLanguage(d.profile.language);
+      setRegion(d.profile.region);
+      setState('idle');
+    });
+  }, [current]);
+  useEffect(load, [load]);
+
+  if (!detail || !current) return null;
+  const dirty = name.trim() !== detail.profile.name || language !== detail.profile.language || region !== detail.profile.region;
+
+  const save = async () => {
+    setState('saving');
+    try {
+      const profile = { ...detail.profile, name: name.trim(), language, region };
+      const r = await api<{ updatedAt: number }>(`/profiles/${current.slug}`, { method: 'PUT', body: { profile, updatedAt: detail.updatedAt } });
+      setDetail({ ...detail, profile, updatedAt: r.updatedAt });
+      setState('saved');
+      reload();
+    } catch (e) {
+      setState(e instanceof ApiError && e.status === 409 ? 'conflict' : 'error');
+    }
+  };
+
+  const languages = LANGUAGES.includes(language) ? LANGUAGES : [language, ...LANGUAGES];
+  const regions = REGIONS.includes(region) ? REGIONS : [region, ...REGIONS];
+  return (
+    <Section title={t('settings.profile')}>
+      <div className="grid sm:grid-cols-3 gap-4">
+        <label>
+          <span className={LABEL}>{t('settings.name')}</span>
+          <input className={INPUT} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label>
+          <span className={LABEL}>{t('settings.language')}</span>
+          <select className={INPUT} value={language} onChange={(e) => setLanguage(e.target.value)}>
+            {languages.map((l) => <option key={l} value={l}>{displayName(l, lang, 'language')}</option>)}
+          </select>
+        </label>
+        <label>
+          <span className={LABEL}>{t('settings.region')}</span>
+          <select className={INPUT} value={region} onChange={(e) => setRegion(e.target.value)}>
+            {regions.map((r) => <option key={r} value={r}>{displayName(r, lang, 'region')}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <button className={BTN_PRIMARY} disabled={!dirty || !name.trim() || state === 'saving'} onClick={save}>
+          {state === 'saving' && <Loader2 size={16} className="animate-spin" />} {t('common.save')}
+        </button>
+        {state === 'saved' && !dirty && <span className="flex items-center gap-1.5 text-sm text-green-700 dark:text-green-400"><Check size={16} /> {t('common.saved')}</span>}
+        {state === 'error' && <span className="text-sm text-red-600 dark:text-red-400">{t('common.error')}</span>}
+        {state === 'conflict' && (
+          <button className="flex items-center gap-1.5 text-sm text-amber-700 dark:text-amber-400 hover:underline" onClick={load}>
+            <AlertTriangle size={16} /> {t('home.conflict')} · {t('common.reload')}
+          </button>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+function KeyRow({ name, status, onChange }: { name: KeyName; status: KeyStatus; onChange: (s: KeyStatus) => void }) {
+  const { t } = useI18n();
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState<'save' | 'check' | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
+
+  const put = async (v: string) => {
+    setBusy('save');
+    setMessage(null);
+    try {
+      const r = await api<KeyStatus>(`/keys/${name}`, { method: 'PUT', body: { value: v } });
+      onChange(r);
+      setValue('');
+      if (r.check === 'unreachable') setMessage({ ok: false, text: t('keys.saved_unverified') });
+      else if (v) setMessage({ ok: true, text: t('keys.valid') });
+    } catch (e) {
+      setMessage({ ok: false, text: e instanceof ApiError && e.status === 422 ? t('keys.invalid') : t('common.error') });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const check = async () => {
+    setBusy('check');
+    setMessage(null);
+    try {
+      const r = await api<{ check: string }>(`/keys/${name}/check`, { method: 'POST' });
+      setMessage(
+        r.check === 'ok' ? { ok: true, text: t('keys.valid') } : { ok: false, text: t(r.check === 'invalid' ? 'keys.invalid' : 'keys.unreachable') },
+      );
+    } catch {
+      setMessage({ ok: false, text: t('common.error') });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-2.5 py-4 first:pt-0 last:pb-0">
+      <div className="flex flex-wrap items-center gap-2">
+        <KeyRound size={16} className="text-gray-400" />
+        <span className="font-medium text-gray-800 dark:text-gray-100">{t(`keys.${name}`)}</span>
+        {status.source ? (
+          <span className={`${CHIP} bg-green-100 dark:bg-green-400/15 text-green-800 dark:text-green-300`}>
+            {t(status.source === 'editor' ? 'keys.from_editor' : 'keys.from_env')} {status.hint}
+          </span>
+        ) : (
+          <span className={`${CHIP} bg-amber-100 dark:bg-amber-400/15 text-amber-800 dark:text-amber-300`}>
+            {t(name === 'tmdb' ? 'keys.required' : 'keys.missing')}
+          </span>
+        )}
+        <a href={KEY_LINKS[name]} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-xs text-gray-500 hover:text-accent-700 dark:hover:text-accent-300">
+          {t('keys.get')} <ExternalLink size={12} />
+        </a>
+      </div>
+      <p className="text-xs text-gray-500 dark:text-gray-400">{t(`keys.${name}_hint`)}</p>
+      <form
+        className="flex flex-wrap gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (value.trim()) void put(value.trim());
+        }}
+      >
+        <input
+          className={`${INPUT} min-w-0 flex-1 basis-48 font-mono`}
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          value={value}
+          placeholder={status.source ? t('keys.replace') : t('keys.paste')}
+          onChange={(e) => setValue(e.target.value)}
+        />
+        <button type="submit" className={BTN_PRIMARY} disabled={!value.trim() || busy !== null}>
+          {busy === 'save' && <Loader2 size={16} className="animate-spin" />} {t('common.save')}
+        </button>
+        {status.source && (
+          <button type="button" className={BTN_SECONDARY} disabled={busy !== null} onClick={check}>
+            {busy === 'check' && <Loader2 size={16} className="animate-spin" />} {t('keys.check')}
+          </button>
+        )}
+        {status.source === 'editor' && (
+          <div className="relative">
+            <button type="button" className={BTN_SECONDARY} disabled={busy !== null} onClick={() => setConfirmClear((v) => !v)} aria-label={t('common.remove')} title={t('common.remove')}>
+              <X size={16} />
+            </button>
+            <ConfirmPopover
+              open={confirmClear}
+              align="right"
+              message={t('keys.clear_confirm')}
+              confirmLabel={t('common.remove')}
+              onCancel={() => setConfirmClear(false)}
+              onConfirm={() => {
+                setConfirmClear(false);
+                void put('');
+              }}
+            />
+          </div>
+        )}
+      </form>
+      {message && (
+        <p className={`text-sm flex items-center gap-1.5 ${message.ok ? 'text-green-700 dark:text-green-400' : 'text-amber-700 dark:text-amber-400'}`}>
+          {message.ok ? <Check size={15} /> : <AlertTriangle size={15} />} {message.text}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function KeysSection() {
+  const { t } = useI18n();
+  const [keys, setKeys] = useState<Record<KeyName, KeyStatus> | null>(null);
+  useEffect(() => {
+    api<Record<KeyName, KeyStatus>>('/keys').then(setKeys).catch(() => setKeys(null));
+  }, []);
+  if (!keys) return null;
+  return (
+    <Section title={t('settings.keys')}>
+      <div className="flex flex-col divide-y divide-gray-100 dark:divide-gray-800">
+        {(['tmdb', 'trakt', 'mdblist'] as const).map((n) => (
+          <KeyRow key={n} name={n} status={keys[n]} onChange={(s) => setKeys({ ...keys, [n]: s })} />
+        ))}
+      </div>
+    </Section>
+  );
+}
+
+function NewProfileSection() {
+  const { t, lang } = useI18n();
+  const { reload, select } = useProfiles();
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  // A file whose profile already exists: replace it after confirming.
+  const [pending, setPending] = useState<{ data: unknown } | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const open = (slug: string) => {
+    reload();
+    if (!hasUnsaved()) select(slug);
+    setDone(slug);
+  };
+
+  const create = async (body: Record<string, unknown>) => {
+    setBusy(true);
+    setError(null);
+    setDone(null);
+    try {
+      const r = await api<{ slug: string }>('/profiles', { method: 'POST', body });
+      setPending(null);
+      setName('');
+      open(r.slug);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409 && body.data !== undefined) setPending({ data: body.data });
+      else if (e instanceof ApiError && e.status === 409) setError(t('settings.exists'));
+      else setError(e instanceof ApiError && e.status === 400 ? e.message : t('common.error'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onFile = async (file: File) => {
+    setError(null);
+    try {
+      const data: unknown = JSON.parse(await file.text());
+      await create({ data });
+    } catch {
+      setError(t('settings.bad_file'));
+    } finally {
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+
+  return (
+    <Section title={t('settings.new_profile')}>
+      <form
+        className="flex flex-wrap gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (name.trim()) void create({ name: name.trim(), language: lang === 'it' ? 'it-IT' : 'en-US', region: lang === 'it' ? 'IT' : 'US' });
+        }}
+      >
+        <input className={`${INPUT} min-w-0 flex-1 basis-48`} value={name} maxLength={60} placeholder={t('settings.name')} onChange={(e) => setName(e.target.value)} />
+        <button type="submit" className={BTN_PRIMARY} disabled={!name.trim() || busy}>
+          <Plus size={16} /> {t('settings.create')}
+        </button>
+      </form>
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative">
+          <button type="button" className={BTN_SECONDARY} disabled={busy} onClick={() => fileRef.current?.click()}>
+            {busy ? <Loader2 size={16} className="animate-spin" /> : <FileUp size={16} />} {t('settings.import')}
+          </button>
+          <ConfirmPopover
+            open={pending !== null}
+            message={t('settings.replace_confirm')}
+            confirmLabel={t('settings.replace')}
+            onCancel={() => setPending(null)}
+            onConfirm={() => pending && void create({ data: pending.data, replace: true })}
+          />
+        </div>
+        <span className="text-xs text-gray-500 dark:text-gray-400">{t('settings.import_hint')}</span>
+        <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => e.target.files?.[0] && void onFile(e.target.files[0])} />
+      </div>
+      {error && <p className="text-sm text-red-600 dark:text-red-400 break-words">{error}</p>}
+      {done && <p className="flex items-center gap-1.5 text-sm text-green-700 dark:text-green-400"><Check size={15} /> {t('settings.created', { x: done })}</p>}
+    </Section>
+  );
+}
+
+export default function Settings() {
+  const { t } = useI18n();
+  return (
+    <div className="flex flex-col gap-4">
+      <h1 className="text-2xl font-bold tracking-tight text-gray-800 dark:text-white">{t('settings.title')}</h1>
+      <ProfileSection />
+      <KeysSection />
+      <NewProfileSection />
+    </div>
+  );
+}

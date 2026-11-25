@@ -2,7 +2,8 @@
   "nav": {
     "home": "Home",
     "install": "Installa",
-    "collections": "Collection"
+    "collections": "Collection",
+    "settings": "Impostazioni"
   },
   "menu": {
     "theme_dark": "Tema scuro",
@@ -49,7 +50,7 @@
     "hidden": "Nascosta",
     "drag": "Trascina",
     "no_profiles": "Nessun profilo",
-    "no_profiles_hint": "Metti un file in data/profiles/ o usa il comando import",
+    "no_profiles_hint": "Creane uno in Impostazioni",
     "leave": "Ci sono modifiche non salvate. Uscire?",
     "hidden_rows": "Nascoste",
     "new_row": "Nuova riga",
@@ -83,7 +84,8 @@
     "collections": "Collection per Nuvio",
     "collections_hint": "Da importare in Nuvio dopo ogni modifica alle collection",
     "download": "Scarica",
-    "secret": "L'indirizzo contiene la chiave del profilo: non condividerlo"
+    "secret": "L'indirizzo contiene la chiave del profilo: non condividerlo",
+    "qr": "Inquadra col telefono"
   },
   "footer": {
     "tmdb": "Dati e immagini da TMDB. Questo prodotto usa l'API di TMDB ma non è approvato né certificato da TMDB."
@@ -175,5 +177,43 @@
     "reimport": "Dopo il salvataggio reimporta collections.json in Nuvio",
     "covers_pending": "Copertine in preparazione",
     "move_to": "Collection"
+  },
+  "settings": {
+    "title": "Impostazioni",
+    "profile": "Profilo",
+    "name": "Nome",
+    "language": "Lingua",
+    "region": "Paese",
+    "keys": "Chiavi API",
+    "new_profile": "Nuovo profilo",
+    "create": "Crea",
+    "import": "Importa file",
+    "import_hint": "Profilo MyShelf o export di Xperience (JSON)",
+    "replace_confirm": "Esiste già un profilo con questo nome. Sostituirlo? L'indirizzo resta lo stesso.",
+    "replace": "Sostituisci",
+    "exists": "Esiste già un profilo con questo nome",
+    "bad_file": "File di profilo non valido",
+    "created": "Profilo \"{x}\" pronto"
+  },
+  "keys": {
+    "tmdb": "TMDB",
+    "trakt": "Trakt",
+    "mdblist": "MDBList",
+    "tmdb_hint": "API Read Access Token (o chiave API v3). Serve per tutti i cataloghi.",
+    "trakt_hint": "Client ID di un'app creata su Trakt. Attiva le righe Trakt.",
+    "mdblist_hint": "Chiave API. Attiva le righe MDBList.",
+    "from_editor": "Impostata",
+    "from_env": "Dal .env",
+    "required": "Obbligatoria",
+    "missing": "Assente",
+    "get": "Ottieni la chiave",
+    "paste": "Incolla la chiave",
+    "replace": "Nuova chiave",
+    "check": "Prova",
+    "valid": "La chiave funziona",
+    "invalid": "Chiave rifiutata dal servizio",
+    "unreachable": "Servizio non raggiungibile, chiave non verificata",
+    "saved_unverified": "Salvata, ma il servizio non era raggiungibile per verificarla",
+    "clear_confirm": "Togliere la chiave impostata qui?"
   }
 }

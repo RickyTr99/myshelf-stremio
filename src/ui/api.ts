@@ -2,7 +2,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { config, keys } from '../config.ts';
+import { config } from '../config.ts';
+import { KEY_NAMES, checkKey, getKey, keyHint, keySource, keys, setKey, type KeyName } from '../secrets.ts';
+import { cacheDelete } from '../cache.ts';
 import { getCatalog, previewCatalog } from '../addon/catalog.ts';
 import { folderCoversQuick } from '../addon/covers.ts';
 import { listBuiltins, resolveBuiltin } from '../catalogs/registry.ts';
@@ -10,7 +12,7 @@ import { SERVICES } from '../catalogs/services.ts';
 import { publicBase } from '../addon/routes.ts';
 import { log } from '../log.ts';
 import { catalogKey, resolveProfile } from '../profile/resolve.ts';
-import { getProfileBySlug, installUrl, listProfiles, loadProfile, parseProfile, saveProfile, slugify } from '../profile/store.ts';
+import { forgetLoaded, getProfileBySlug, installUrl, listProfiles, loadProfile, parseProfile, saveProfile, slugify } from '../profile/store.ts';
 import { ProfileError, validateProfile } from '../profile/validate.ts';
 import type { Profile } from '../types.ts';
 import { VERSION } from '../version.ts';
@@ -185,4 +187,66 @@ export function apiRoutes(app: FastifyInstance): void {
     );
     return { covers: out, pending };
   });
+
+  // API keys: which are set and where from, never the key itself.
+  const keyStatus = (name: KeyName) => ({ source: keySource(name), hint: keyHint(getKey(name)) });
+  app.get('/api/keys', async () => Object.fromEntries(KEY_NAMES.map((n) => [n, keyStatus(n)])));
+
+  // Set (after checking it with the service) or clear a key. A key the service refuses is not saved; when the service
+  // can't be reached the key is saved anyway and the answer says it was not verified.
+  app.put<{ Params: { name: string }; Body: { value?: unknown } }>('/api/keys/:name', async (req, reply) => {
+    const name = req.params.name as KeyName;
+    if (!KEY_NAMES.includes(name)) return reply.code(404).send({ error: 'not found' });
+    const value = typeof req.body?.value === 'string' ? req.body.value.trim() : '';
+    if (/\s/.test(value) || value.length > 1000) return reply.code(400).send({ error: 'invalid' });
+    let check: 'ok' | 'unreachable' | undefined;
+    if (value) {
+      const r = await checkKey(name, value);
+      if (r === 'invalid') return reply.code(422).send({ error: 'invalid' });
+      check = r;
+    }
+    setKey(name, value);
+    forgetLoaded();
+    log.info(`API key "${name}" ${value ? 'set' : 'cleared'} from the editor`);
+    return { ...keyStatus(name), ...(check ? { check } : {}) };
+  });
+
+  // Check the key in use (editor's or .env).
+  app.post<{ Params: { name: string } }>('/api/keys/:name/check', async (req, reply) => {
+    const name = req.params.name as KeyName;
+    if (!KEY_NAMES.includes(name)) return reply.code(404).send({ error: 'not found' });
+    const value = getKey(name);
+    return { check: value ? await checkKey(name, value) : 'missing' };
+  });
+
+  // New profile: empty, or from a JSON file (our format or an Xperience export). An existing slug is replaced only
+  // when asked (its token, and so its install URL, stays the same).
+  app.post<{ Body: { name?: unknown; language?: unknown; region?: unknown; data?: unknown; replace?: unknown } }>(
+    '/api/profiles',
+    async (req, reply) => {
+      const b = req.body ?? {};
+      const name = typeof b.name === 'string' ? b.name.trim() : '';
+      let profile: Profile;
+      try {
+        profile = b.data !== undefined
+          ? parseProfile(b.data, { ...(name ? { name } : {}), ...(typeof b.region === 'string' ? { region: b.region } : {}) })
+          : parseProfile({ name, language: b.language, region: b.region, catalogs: [] });
+      } catch (e) {
+        if (e instanceof ProfileError) return reply.code(400).send({ error: e.message });
+        throw e;
+      }
+      const slug = slugify(profile.name);
+      const existing = getProfileBySlug(slug);
+      if (existing && b.replace !== true) return reply.code(409).send({ error: 'exists', slug });
+      const saved = saveProfile(slug, profile);
+      cacheDelete(`cat:${slug}:`);
+      try {
+        writeProfileFile(slug, profile);
+      } catch (e) {
+        log.error(`profile file for "${slug}" not written`, e);
+      }
+      log.info(`profile "${slug}" ${existing ? 'replaced' : 'created'} from the editor`);
+      return { slug, updatedAt: saved.updatedAt };
+    },
+  );
 }

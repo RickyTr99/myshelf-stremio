@@ -26,9 +26,3 @@ export const config = {
   /** Password of the web editor (/ui). Empty: the editor is disabled. */
   uiPassword: process.env.UI_PASSWORD || '',
 };
-
-export const keys = {
-  tmdb: () => Boolean(config.tmdbToken || config.tmdbApiKey),
-  trakt: () => Boolean(config.traktClientId),
-  mdblist: () => Boolean(config.mdblistApiKey),
-};

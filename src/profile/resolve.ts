@@ -1,6 +1,6 @@
 // From a profile to the full list of catalogs it serves: its own catalogs, the predefined ones referenced by
 // collections or merged rows, and the search catalogs. Catalogs whose API key is missing are left out.
-import { keys } from '../config.ts';
+import { keys } from '../secrets.ts';
 import { resolveBuiltin } from '../catalogs/registry.ts';
 import { t } from '../i18n/index.ts';
 import { log } from '../log.ts';

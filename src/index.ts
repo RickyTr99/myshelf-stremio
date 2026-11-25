@@ -1,6 +1,7 @@
 // Entry point: open the database, load profile files, start the server, prune the cache daily.
 import { cachePrune } from './cache.ts';
-import { config, keys } from './config.ts';
+import { config } from './config.ts';
+import { keys } from './secrets.ts';
 import { openDb } from './db.ts';
 import { log } from './log.ts';
 import { getCatalog } from './addon/catalog.ts';

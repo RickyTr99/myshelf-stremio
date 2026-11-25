@@ -5,7 +5,8 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { config } from '../src/config.ts';
 import { getDb } from '../src/db.ts';
-import { getProfileBySlug, saveProfile } from '../src/profile/store.ts';
+import { getProfileBySlug, loadProfile, saveProfile } from '../src/profile/store.ts';
+import { getKey, setKey } from '../src/secrets.ts';
 import { buildServer } from '../src/server.ts';
 import type { Profile } from '../src/types.ts';
 
@@ -157,4 +158,72 @@ test('editor pages fall back to index.html, unknown assets are 404', async () =>
   assert.doesNotMatch((await app.inject('/ui/..%2f..%2fpackage.json')).body, /"dependencies"/);
   const root = await app.inject('/ui');
   assert.ok([200, 301, 302].includes(root.statusCode));
+});
+
+test('API keys: checked before saving, editor value wins over .env, never returned whole', async () => {
+  const app = buildServer();
+  const cookie = String((await login(app)).headers['set-cookie']).split(';')[0]!;
+  const put = (name: string, value: string) => app.inject({ method: 'PUT', url: `/api/keys/${name}`, headers: { cookie }, payload: { value } });
+  let traktStatus = 200;
+  const f = stubFetch((url) => {
+    if (url.host === 'api.trakt.tv') return new Response('[]', { status: traktStatus });
+    if (url.host === 'api.mdblist.com') throw new Error('offline');
+    return {};
+  });
+  try {
+    const before = (await app.inject({ url: '/api/keys', headers: { cookie } })).json();
+    assert.equal(before.tmdb.source, 'env');
+    assert.equal(before.trakt.source, null);
+
+    traktStatus = 403;
+    const bad = await put('trakt', 'wrong-client-id');
+    assert.equal(bad.statusCode, 422);
+    assert.equal(getKey('trakt'), '');
+
+    traktStatus = 200;
+    const ok = await put('trakt', 'good-client-id-1234');
+    assert.equal(ok.statusCode, 200);
+    assert.deepEqual(ok.json(), { source: 'editor', hint: '…1234', check: 'ok' });
+    assert.equal(getKey('trakt'), 'good-client-id-1234');
+    assert.doesNotMatch((await app.inject({ url: '/api/keys', headers: { cookie } })).body, /good-client-id/);
+    // A Trakt row becomes available without a restart.
+    saveProfile('keys', profile, 'tok_keys_test_1234567890');
+    assert.ok(loadProfile('tok_keys_test_1234567890')!.byKey.has('movie:trakt_most_watched_movies'));
+
+    // Service unreachable: saved, marked as not verified.
+    const offline = await put('mdblist', 'some-key');
+    assert.equal(offline.json().check, 'unreachable');
+
+    // Cleared: back to .env (none for Trakt), and the Trakt row is off again.
+    assert.equal((await put('trakt', '')).json().source, null);
+    assert.ok(!loadProfile('tok_keys_test_1234567890')!.byKey.has('movie:trakt_most_watched_movies'));
+    assert.equal((await put('nope', 'x')).statusCode, 404);
+  } finally {
+    setKey('mdblist', '');
+    setKey('trakt', '');
+    f.restore();
+  }
+});
+
+test('profiles created empty or imported from a file; an existing one is replaced only when asked', async () => {
+  const app = buildServer();
+  const cookie = String((await login(app)).headers['set-cookie']).split(';')[0]!;
+  const post = (payload: unknown) => app.inject({ method: 'POST', url: '/api/profiles', headers: { cookie }, payload });
+
+  const empty = await post({ name: 'Nuovo Profilo', language: 'it-IT', region: 'IT' });
+  assert.equal(empty.statusCode, 200);
+  assert.equal(empty.json().slug, 'nuovo-profilo');
+  assert.deepEqual(getProfileBySlug('nuovo-profilo')!.profile.catalogs, []);
+  assert.equal(getProfileBySlug('nuovo-profilo')!.profile.language, 'it-IT');
+  assert.equal((await post({ name: '' })).statusCode, 400);
+
+  const token = getProfileBySlug('nuovo-profilo')!.token;
+  const again = await post({ data: { ...profile, name: 'Nuovo profilo' } });
+  assert.equal(again.statusCode, 409);
+  assert.equal(again.json().error, 'exists');
+  const replaced = await post({ data: { ...profile, name: 'Nuovo profilo' }, replace: true });
+  assert.equal(replaced.statusCode, 200);
+  assert.equal(getProfileBySlug('nuovo-profilo')!.token, token);
+  assert.equal(getProfileBySlug('nuovo-profilo')!.profile.catalogs.length, 3);
+  assert.equal((await post({ data: { name: 'X', catalogs: 'no' } })).statusCode, 400);
 });

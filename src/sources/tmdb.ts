@@ -1,10 +1,10 @@
 // TMDB client and list source. Data from TMDB: attribution required in any user interface.
-import { config } from '../config.ts';
 import { fetchJson, fetchJsonCached } from '../http.ts';
 import type { Ctx, Kind, Ref, TmdbParams } from '../types.ts';
 import { expandDate } from '../util/dates.ts';
 import { genreIdByName } from '../catalogs/genres.ts';
 import { Limiter } from '../util/async.ts';
+import { tmdbAuth } from '../secrets.ts';
 
 // TMDB allows about 50 requests per second per IP: stay well below.
 const limiter = new Limiter(12, 30);
@@ -27,8 +27,9 @@ function buildUrl(path: string, params: TmdbParams): string {
 }
 
 function request(path: string, params: TmdbParams): { url: string; headers: Record<string, string> } {
-  if (config.tmdbToken) return { url: buildUrl(path, params), headers: { Authorization: `Bearer ${config.tmdbToken}` } };
-  return { url: buildUrl(path, { ...params, api_key: config.tmdbApiKey }), headers: {} };
+  const auth = tmdbAuth();
+  if (auth.bearer) return { url: buildUrl(path, params), headers: { Authorization: `Bearer ${auth.bearer}` } };
+  return { url: buildUrl(path, { ...params, api_key: auth.apiKey ?? '' }), headers: {} };
 }
 
 /** GET a TMDB endpoint through the cache (stale response on failure). */
