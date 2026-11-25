@@ -81,3 +81,18 @@ test('imdbNumbering: same-size seasons in order; the whole show in order when on
   const future = [1, 2, 3, 4, 5].map((e) => imdb(3, e));
   assert.equal((await imdbNumbering([ep(1, 1), ep(2, 1)], 'tt1', undefined, [imdb(1, 1), imdb(2, 1), ...future])).size, 0);
 });
+
+test('cachePrune: last good answers kept up to 6 months, other entries 30 days', async () => {
+  const { cacheSet, cachePrune, cacheGet } = await import('../src/cache.ts');
+  const { getDb } = await import('../src/db.ts');
+  const age = (key: string, days: number) =>
+    getDb().prepare('UPDATE cache SET updated_at = ? WHERE key = ?').run(Date.now() - days * 86400_000, key);
+  for (const k of ['lg:p:old', 'lg:p:recent', 'x:old']) cacheSet(k, 1);
+  age('lg:p:old', 200);
+  age('lg:p:recent', 100);
+  age('x:old', 40);
+  cachePrune();
+  assert.equal(cacheGet('lg:p:old'), undefined);
+  assert.ok(cacheGet('lg:p:recent'));
+  assert.equal(cacheGet('x:old'), undefined);
+});

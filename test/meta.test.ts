@@ -43,7 +43,8 @@ function fakeTmdb() {
       const mm = /^\/v4\/series\/(\d+)\/episodes\/default\/(\w+)$/.exec(url.pathname)!;
       const ita = mm[2] === 'ita';
       const eps = [1, 2].flatMap((s) => [1, 2, 3].map((e) => ({
-        seasonNumber: s, number: e, aired: `2021-0${s}-0${e}`, image: `/banners/e${s}${e}.jpg`, runtime: 23,
+        // Same days as TMDB's episodes, except 1.1 (aired a day later): thumbnails come from TMDB by air date.
+        seasonNumber: s, number: e, aired: s === 1 && e === 1 ? '2020-01-02' : `2020-0${s}-0${e}`, image: `/banners/e${s}${e}.jpg`, runtime: 23,
         name: ita && e === 3 ? null : `${ita ? 'Tvdb' : 'TvdbEn'} ${s}.${e}`, overview: ita && e === 3 ? null : `T ${s}.${e}`,
       })));
       return { data: { episodes: eps }, links: { next: null } };
@@ -170,7 +171,9 @@ test('meta: episodes from TVDB when chosen (Kitsu offsets in TVDB numbering), TM
     assert.deepEqual(two.videos!.map((v) => v.id), ['kitsu:200:1', 'kitsu:200:2', 'kitsu:200:3', 'kitsu:201:1', 'kitsu:202:1', 'kitsu:202:2']);
     const e = two.videos!.find((v) => v.season === 2 && v.episode === 3)!;
     assert.equal(e.title, 'TvdbEn 2.3');
-    assert.equal(e.thumbnail, 'https://artworks.thetvdb.com/banners/e23.jpg');
+    // No TVDB images (not covered by its terms): TMDB's still of the episode aired that day; 1.1 matches none.
+    assert.equal(e.thumbnail, 'https://image.tmdb.org/t/p/w500/s23.jpg');
+    assert.equal(two.videos![0].thumbnail, undefined);
     assert.equal(two.videos![0].title, 'Tvdb 1.1');
 
     // TVDB down: TMDB episodes (and TMDB numbering).

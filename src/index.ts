@@ -1,5 +1,6 @@
 // Entry point: open the database, load profile files, start the server, prune the cache daily.
-import { cachePrune } from './cache.ts';
+import { cachePrune, MAX_KEEP_DAYS } from './cache.ts';
+import { pruneCovers } from './addon/billboard.ts';
 import { config } from './config.ts';
 import { keys } from './secrets.ts';
 import { openDb } from './db.ts';
@@ -48,10 +49,13 @@ if (config.warmup) {
   setInterval(() => void warm(), (config.catalogTtl * 1000) / 2).unref();
 } else log.info('warm-up off (WARMUP=0): rows are refreshed only when a client asks');
 
-setInterval(() => {
+function prune(): void {
   const n = cachePrune();
-  if (n) log.info(`cache: pruned ${n} old entries`);
-}, 24 * 3600_000).unref();
+  const c = pruneCovers(MAX_KEEP_DAYS);
+  if (n || c) log.info(`cache: pruned ${n} old entries, ${c} old covers`);
+}
+setTimeout(prune, 60_000).unref();
+setInterval(prune, 24 * 3600_000).unref();
 
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {
   process.on(sig, () => {
