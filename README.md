@@ -4,8 +4,7 @@ Self-hosted **catalog addon** for [Stremio](https://www.stremio.com) and Nuvio:
 compose your home with rows from TMDB, Trakt, MDBList and AniList, merged rows, daily rotation and collections.
 One container, SQLite, no other services. Free software (AGPL-3.0-or-later), **bring your own API keys**.
 
-> Status: early. Catalogs, profiles and collections work and can be edited from the web editor; the metadata
-> (`meta`) resource is next. Until then, clients open titles with Cinemeta (all IDs are IMDb `tt…`).
+> Status: early. Catalogs, profiles, collections and details pages work and can be edited from the web editor.
 
 ## Features
 
@@ -40,7 +39,8 @@ One container, SQLite, no other services. Free software (AGPL-3.0-or-later), **b
   **Anime** episodes get the Kitsu IDs stream addons expect (`kitsu:<entry>:<episode>`): one-entry shows like
   Dragon Ball Z or One Piece are numbered across seasons (titles show the absolute number), split shows like
   Attack on Titan point each part to its own entry. Episodes can come from TVDB instead (per profile, with a TVDB
-  key; TMDB when TVDB fails). Types `movie`, `series` and `anime`; IDs `tt…`, `tmdb:…`, `kitsu:…`, `mal:…`, `anilist:…` and `anidb:…` (also those left in a client's
+  key; TMDB when TVDB fails). Other series keep the seasons as TMDB (or TVDB) shows them, but episode IDs follow
+  IMDb's numbering, the one stream addons use (e.g. a show whose TMDB season 1 is two seasons on IMDb). Types `movie`, `series` and `anime`; IDs `tt…`, `tmdb:…`, `kitsu:…`, `mal:…`, `anilist:…` and `anidb:…` (also those left in a client's
   history by other addons). Can be switched off per profile (Settings): the client then uses its other addons.
 - Localized titles, posters and logos (TMDB), catalog names in English and Italian.
 
@@ -173,4 +173,5 @@ The editor (`web/`) is React + Vite + Tailwind, with its own `package.json`; tex
 AGPL-3.0-or-later, see `LICENSE` and `NOTICE`.
 This product uses the TMDB API but is not endorsed or certified by TMDB. TMDB and IMDb data are for non-commercial use.
 Anime ID mappings from [ARM](https://arm.haglund.dev) and [Fribb's anime-lists](https://github.com/Fribb/anime-lists)
-(downloaded daily by each installation), episode counts from [Kitsu](https://kitsu.io). Not affiliated with Stremio, Nuvio or Xperience.
+(downloaded daily by each installation), episode counts from [Kitsu](https://kitsu.io),
+IMDb episode numbering from Stremio's public Cinemeta service. Not affiliated with Stremio, Nuvio or Xperience.

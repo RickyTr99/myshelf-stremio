@@ -6,6 +6,7 @@ import { log } from '../log.ts';
 import { keys } from '../secrets.ts';
 import { tvdbEpisodes, tvdbImage, tvdbLanguage } from '../sources/tvdb.ts';
 import { pickLogo, releaseInfo, type Details } from '../enrich.ts';
+import { alignEpisodes, imdbEpisodes } from './imdb.ts';
 import { imdbRating } from './ratings.ts';
 import { IMG, tmdbFetch } from '../sources/tmdb.ts';
 import type { Kind } from '../types.ts';
@@ -251,6 +252,8 @@ export async function buildSeries(tmdbId: number, language: string, region: stri
   const [d, rating] = await Promise.all([details('series', tmdbId, language), imdbRating('series', tmdbId)]);
   const m = common('series', d, lang2, region);
   useImdbRating(m, rating);
+  // IMDb's season:episode for the tt… video IDs (stream addons number episodes as IMDb does), fetched meanwhile.
+  const imdbList = m.id.startsWith('tt') ? imdbEpisodes(m.id) : Promise.resolve([]);
   const seasons = (d.seasons ?? []).filter((s) => s.episode_count > 0).sort((a, b) => a.season_number - b.season_number);
 
   // TVDB when chosen and known for this show; TMDB otherwise, or if TVDB fails.
@@ -278,9 +281,11 @@ export async function buildSeries(tmdbId: number, language: string, region: stri
   const regular = all.filter((e) => e.season > 0);
   const absolute = new Map(regular.map((e, i) => [e, i + 1]));
   const manySeasons = new Set(regular.map((e) => e.season)).size > 1;
+  const imdbNum = alignEpisodes(regular, await imdbList);
 
   m.videos = all.map((e) => {
-    let id = `${m.id}:${e.season}:${e.episode}`;
+    const n = imdbNum.get(e);
+    let id = n ? `${m.id}:${n.season}:${n.episode}` : `${m.id}:${e.season}:${e.episode}`;
     let title = e.name?.trim() || `${e.episode}`;
     if (e.season > 0 && mapping.kind === 'absolute') {
       const abs = absolute.get(e)!;

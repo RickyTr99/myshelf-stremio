@@ -9,7 +9,7 @@ import type { Kind } from '../types.ts';
 import { buildMovie, buildSeries, type EpisodeSource, type FullMeta } from './build.ts';
 
 /** Bump when the shape of the built meta changes, so cached copies are rebuilt. */
-const VERSION = 3;
+const VERSION = 4;
 
 interface Target { kind: Kind; tmdb: number }
 

@@ -6,6 +6,7 @@ import { fnv1a, seededShuffle } from '../src/util/random.ts';
 import { Limiter, mapLimit } from '../src/util/async.ts';
 import { interleave } from '../src/addon/catalog.ts';
 import { parseCatalogPath } from '../src/addon/routes.ts';
+import { alignEpisodes } from '../src/meta/imdb.ts';
 
 test('expandDate handles relative dates', () => {
   const now = new Date('2026-11-25T10:00:00Z');
@@ -60,4 +61,16 @@ test('mapLimit keeps order; Limiter caps concurrency', async () => {
   );
   assert.deepEqual(out, [2, 4, 6, 8, 10]);
   assert.equal(peak, 2);
+});
+
+test('alignEpisodes: in order, skipping episodes without a counterpart by air date', () => {
+  const ep = (season: number, episode: number, date?: string) => ({ season, episode, date });
+  const pairs = (m: Map<{ season: number; episode: number }, { season: number; episode: number }>) =>
+    [...m].map(([a, b]) => `${a.season}.${a.episode}>${b.season}.${b.episode}`);
+  // TMDB has one episode IMDb lacks (1.2) and IMDb one more at the end, not yet on TMDB.
+  const ours = [ep(1, 1, '2024-01-01'), ep(1, 2, '2024-01-08'), ep(1, 3, '2024-01-15'), ep(2, 1, '2025-03-01')];
+  const imdb = [ep(1, 1, '2024-01-01T00:00:00Z'), ep(2, 1, '2024-01-16'), ep(3, 1, '2025-03-01'), ep(3, 2, '2025-03-08')];
+  assert.deepEqual(pairs(alignEpisodes(ours, imdb)), ['1.1>1.1', '1.3>2.1', '2.1>3.1']);
+  assert.deepEqual(pairs(alignEpisodes(ours.slice(0, 2), [ep(1, 1), ep(2, 1)])), ['1.1>1.1', '1.2>2.1']);
+  assert.equal(alignEpisodes(ours, []).size, 0);
 });
