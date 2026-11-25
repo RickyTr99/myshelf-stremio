@@ -1,6 +1,7 @@
 import { Loader2 } from 'lucide-react';
 import { Navigate, RouterProvider, createBrowserRouter } from 'react-router-dom';
 import Layout from './components/Layout';
+import Collections from './pages/Collections';
 import Home from './pages/Home';
 import Install from './pages/Install';
 import Login from './pages/Login';
@@ -13,6 +14,7 @@ const router = createBrowserRouter(
       element: <Layout />,
       children: [
         { path: '/home', element: <Home /> },
+        { path: '/collections', element: <Collections /> },
         { path: '/install', element: <Install /> },
         { path: '*', element: <Navigate to="/home" replace /> },
       ],

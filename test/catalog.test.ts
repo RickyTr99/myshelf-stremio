@@ -157,7 +157,7 @@ test('collections: folders without an image get distinct covers drawn by MyShelf
     const src = (catalogId: string, type = 'movie') => [{ addonId: '', type, catalogId, genre: null }];
     const lp = loadProfile(saveProfile('c6', profile({
       collections: [{ id: 'c', title: 'C', folders: [
-        { id: 'a', title: 'Azione', catalogSources: src('pop') },
+        { id: 'a', title: 'Azione', catalogSources: src('pop'), tileShape: 'LANDSCAPE' },
         { id: 'b', title: 'B', catalogSources: src('pop'), tileShape: 'POSTER' },
         { id: 'c', title: 'Netflix', catalogSources: [...src('pop'), ...src('service_netflix_movies')] },
         { id: 'd', title: 'D', catalogSources: src('pop'), coverEmoji: '🎬' },
@@ -174,6 +174,9 @@ test('collections: folders without an image get distinct covers drawn by MyShelf
     assert.equal(d.coverImageUrl, undefined);
     const meta = await sharp(fs.readFileSync(path.join(coversDir(), String(a.coverImageUrl).split('/').pop()!))).metadata();
     assert.deepEqual([meta.width, meta.height, meta.format], [1280, 720, 'jpeg']);
+    // No tileShape = Nuvio's square tile: a square cover.
+    const sq = await sharp(fs.readFileSync(path.join(coversDir(), String(c.coverImageUrl).split('/').pop()!))).metadata();
+    assert.deepEqual([sq.width, sq.height], [960, 960]);
   } finally {
     globalThis.fetch = apiFetch;
     api.restore();

@@ -11,8 +11,10 @@ import { config } from '../config.ts';
 import type { Brand } from '../catalogs/registry.ts';
 import { IMG, tmdbGet } from '../sources/tmdb.ts';
 
-const W = 1280;
-const H = 720;
+/** Canvas per tile shape: same area, so logos sized by area look alike on both. */
+interface Canvas { w: number; h: number }
+const LANDSCAPE: Canvas = { w: 1280, h: 720 };
+const SQUARE: Canvas = { w: 960, h: 960 };
 const MARGIN = 68;
 /** Bump when the drawing changes, so covers are drawn again. */
 export const STYLE = 4;
@@ -43,14 +45,14 @@ export async function brandLogo(b: Brand): Promise<string | undefined> {
  * heavy (about 5% of the image, at most 38% wide and 22% high). Undefined when it has no transparency (a boxed
  * logo) or is clearly taller than wide (unreadable at tile size): the title is drawn instead.
  */
-async function whiteLogo(buf: Buffer): Promise<{ data: Buffer; width: number; height: number } | undefined> {
+async function whiteLogo(buf: Buffer, c: Canvas): Promise<{ data: Buffer; width: number; height: number } | undefined> {
   const trimmed = await sharp(buf).ensureAlpha().trim().png().toBuffer({ resolveWithObject: true });
   const aspect = trimmed.info.width / trimmed.info.height;
   if (aspect < 0.75) return undefined;
-  const area = 0.05 * W * H;
+  const area = 0.05 * c.w * c.h;
   let w = Math.sqrt(area * aspect);
   let h = w / aspect;
-  const k = Math.min(1, (0.38 * W) / w, (0.22 * H) / h);
+  const k = Math.min(1, (0.38 * c.w) / w, (0.22 * c.h) / h);
   w = Math.round(w * k);
   h = Math.round(h * k);
   const { data, info } = await sharp(trimmed.data).resize(w, h, { fit: 'fill' }).raw().toBuffer({ resolveWithObject: true });
@@ -100,10 +102,10 @@ function wrap(f: opentype.Font, text: string, size: number, max: number): string
 }
 
 /** The title in the bundled font, drawn as vector paths (no system fonts needed). */
-async function titleText(title: string): Promise<{ data: Buffer; width: number; height: number }> {
+async function titleText(title: string, c: Canvas): Promise<{ data: Buffer; width: number; height: number }> {
   font ??= opentype.parse(fs.readFileSync(FONT).buffer as ArrayBuffer);
   const text = title.toLocaleUpperCase('it');
-  const max = W * 0.5;
+  const max = c.w === c.h ? c.w * 0.75 : c.w * 0.5;
   // Capitals about 7.5% of the image high, as long as it fits in two lines; smaller otherwise.
   let size = 80;
   let lines = wrap(font, text, size, max);
@@ -121,8 +123,8 @@ async function titleText(title: string): Promise<{ data: Buffer; width: number; 
   return { data: await sharp(Buffer.from(svg)).png().toBuffer(), width, height };
 }
 
-const SHADE = Buffer.from(
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+const shade = (c: Canvas) => Buffer.from(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${c.w}" height="${c.h}">
     <defs>
       <linearGradient id="v" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0.35" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.85"/>
@@ -143,26 +145,29 @@ export interface BillboardInput {
   title: string;
   /** TMDB logo path (e.g. "/abc.png"), drawn white instead of the title. */
   logoPath?: string;
+  /** Square tile instead of 16:9. */
+  square?: boolean;
 }
 
 /** Draw (or reuse) the cover and return its file name. */
 export async function billboard(input: BillboardInput): Promise<string> {
-  const hash = crypto.createHash('sha1').update(JSON.stringify([STYLE, input.backdrop, input.title, input.logoPath ?? ''])).digest('hex').slice(0, 20);
+  const hash = crypto.createHash('sha1').update(JSON.stringify([STYLE, input.backdrop, input.title, input.logoPath ?? '', ...(input.square ? ['square'] : [])])).digest('hex').slice(0, 20);
   const name = `${hash}.jpg`;
   const file = path.join(coversDir(), name);
   if (fs.existsSync(file)) return name;
 
+  const c = input.square ? SQUARE : LANDSCAPE;
   const backdrop = await download(input.backdrop.replace(/\/w\d+\//, '/w1280/'));
   let mark = input.logoPath
-    ? await whiteLogo(await download(`${IMG}/w500${input.logoPath}`)).catch(() => undefined)
+    ? await whiteLogo(await download(`${IMG}/w500${input.logoPath}`), c).catch(() => undefined)
     : undefined;
-  mark ??= await titleText(input.title);
+  mark ??= await titleText(input.title, c);
 
   const jpg = await sharp(backdrop)
-    .resize(W, H, { fit: 'cover', position: 'attention' })
+    .resize(c.w, c.h, { fit: 'cover', position: 'attention' })
     .composite([
-      { input: SHADE, top: 0, left: 0 },
-      { input: mark.data, left: MARGIN, top: Math.max(MARGIN, H - MARGIN - mark.height) },
+      { input: shade(c), top: 0, left: 0 },
+      { input: mark.data, left: MARGIN, top: Math.max(MARGIN, c.h - MARGIN - mark.height) },
     ])
     .jpeg({ quality: 82, mozjpeg: true })
     .toBuffer();

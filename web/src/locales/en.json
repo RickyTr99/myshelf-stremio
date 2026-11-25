@@ -1,7 +1,8 @@
 {
   "nav": {
     "home": "Home",
-    "install": "Install"
+    "install": "Install",
+    "collections": "Collections"
   },
   "menu": {
     "theme_dark": "Dark theme",
@@ -140,6 +141,39 @@
     "franchise": "Franchises",
     "network": "Networks",
     "service": "Streaming",
-    "chart": "Charts"
+    "chart": "Charts",
+    "profile": "Profile rows"
+  },
+  "collections": {
+    "title": "Collections",
+    "summary": "{c} collections · {f} folders",
+    "new": "New collection",
+    "new_folder": "Folder",
+    "empty": "No collections",
+    "folder_empty": "No catalogs",
+    "edit_collection": "Edit collection",
+    "new_collection_title": "New collection",
+    "edit_folder": "Edit folder",
+    "new_folder_title": "New folder",
+    "name": "Title",
+    "pin": "Pin to top",
+    "all_tab": "\"All\" tab",
+    "glow": "Focus glow",
+    "view": "View",
+    "view_follow": "Like home",
+    "view_rows": "Rows",
+    "view_grid": "Grid with tabs",
+    "shape": "Tile",
+    "cover": "Cover image",
+    "cover_hint": "Empty: MyShelf draws it",
+    "hide_title": "Hide title",
+    "catalogs": "Catalogs",
+    "add_catalog": "Catalog",
+    "in_folder": "In folder",
+    "delete_collection": "Delete the collection and its folders?",
+    "delete_folder": "Delete this folder?",
+    "reimport": "After saving, import collections.json in Nuvio again",
+    "covers_pending": "Covers being drawn",
+    "move_to": "Collection"
   }
 }

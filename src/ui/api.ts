@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { config, keys } from '../config.ts';
 import { getCatalog, previewCatalog } from '../addon/catalog.ts';
+import { folderCoversQuick } from '../addon/covers.ts';
 import { listBuiltins, resolveBuiltin } from '../catalogs/registry.ts';
 import { SERVICES } from '../catalogs/services.ts';
 import { publicBase } from '../addon/routes.ts';
@@ -18,6 +19,9 @@ const PREVIEW_MAX = 20;
 
 /** The editor shows posters ~70px wide: ask TMDB for its smallest useful size. */
 const smallPoster = (url?: string) => url?.replace(/(image\.tmdb\.org\/t\/p\/)w\d+\//, '$1w185/');
+
+/** TMDB backdrops (w780/w1280) in the size the editor tiles need. */
+const smallBackdrop = (url: string) => url.replace(/(image\.tmdb\.org\/t\/p\/)w\d+\//, '$1w300/');
 
 /** The file a profile was loaded from (<data>/profiles/<name>.json), if any. */
 function profileFile(slug: string): string | undefined {
@@ -166,4 +170,19 @@ export function apiRoutes(app: FastifyInstance): void {
       return { metas: metas.map((m) => ({ id: m.id, name: m.name, poster: smallPoster(m.poster), year: m.releaseInfo })) };
     },
   );
+
+  // Covers of the saved folders without an image of their own (drawn by MyShelf), by folder ID. Covers are computed
+  // in the background: until they are ready the answer is partial and says so.
+  app.get<{ Params: { slug: string } }>('/api/profiles/:slug/covers', async (req, reply) => {
+    const sp = getProfileBySlug(req.params.slug);
+    const lp = sp && loadProfile(sp.token);
+    if (!lp) return reply.code(404).send({ error: 'not found' });
+    const covers = await folderCoversQuick(lp, 8000);
+    const out: Record<string, string> = {};
+    for (const [id, c] of Object.entries(covers)) out[id] = /^https?:/.test(c.cover) ? smallBackdrop(c.cover) : `/covers/${c.cover}`;
+    const pending = (lp.profile.collections ?? []).some((col) =>
+      col.folders.some((f) => !(f.coverImageUrl || f.customCoverImageUrl || f.coverEmoji) && f.catalogSources.length > 0 && !out[f.id]),
+    );
+    return { covers: out, pending };
+  });
 }

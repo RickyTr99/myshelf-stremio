@@ -14,6 +14,7 @@ export function PosterStrip({
   version,
   draft,
   delay = 0,
+  eager = false,
 }: {
   slug: string;
   type: Kind;
@@ -23,21 +24,23 @@ export function PosterStrip({
   draft?: CatalogDef[];
   /** Wait before loading (ms): the editor previews while typing. */
   delay?: number;
+  /** Load at once (inside a popup, whose scroll area the viewport observer can't see into). */
+  eager?: boolean;
 }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(eager);
   const [items, setItems] = useState<PreviewItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const draftKey = draft ? JSON.stringify(draft) : '';
 
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || eager) return;
     const io = new IntersectionObserver(([e]) => e?.isIntersecting && setVisible(true), { rootMargin: '300px' });
     io.observe(el);
     return () => io.disconnect();
-  }, []);
+  }, [eager]);
 
   useEffect(() => {
     if (!visible) return;

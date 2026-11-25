@@ -1,5 +1,5 @@
 // Structural validation of a profile, with messages that point to the faulty field.
-import type { CatalogDef, Profile } from '../types.ts';
+import type { CatalogDef, NuvioCollection, Profile } from '../types.ts';
 
 const SOURCE_KINDS = new Set(['tmdb', 'tmdb_collections', 'trakt', 'mdblist', 'anime_airing', 'chart', 'merged', 'search', 'builtin']);
 
@@ -7,6 +7,46 @@ export class ProfileError extends Error {}
 
 function fail(msg: string): never {
   throw new ProfileError(msg);
+}
+
+const TILE_SHAPES = new Set(['POSTER', 'LANDSCAPE', 'SQUARE']);
+const VIEW_MODES = new Set(['TABBED_GRID', 'ROWS', 'FOLLOW_LAYOUT']);
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const nonEmpty = (v: unknown) => typeof v === 'string' && v.trim() !== '';
+
+/**
+ * Nuvio collections are stored as Nuvio reads them (unknown fields kept for the client); only what MyShelf and Nuvio
+ * rely on is checked: IDs, titles, catalog sources, and the enum fields (values from Nuvio's own models).
+ */
+function validateCollections(input: unknown): NuvioCollection[] {
+  if (!Array.isArray(input)) fail('profile.collections: must be an array');
+  const ids = new Set<string>();
+  return input.map((col, i) => {
+    const at = `profile.collections[${i}]`;
+    if (!isObj(col)) fail(`${at}: not an object`);
+    if (!nonEmpty(col.id) || ids.has(col.id as string)) fail(`${at}.id: required and unique`);
+    ids.add(col.id as string);
+    if (typeof col.title !== 'string') fail(`${at}.title: required`);
+    if (col.viewMode != null && !VIEW_MODES.has(col.viewMode as string)) fail(`${at}.viewMode: one of ${[...VIEW_MODES].join(', ')}`);
+    if (!Array.isArray(col.folders)) fail(`${at}.folders: must be an array`);
+    const folders = col.folders.map((f: unknown, j: number) => {
+      const fat = `${at}.folders[${j}]`;
+      if (!isObj(f)) fail(`${fat}: not an object`);
+      if (!nonEmpty(f.id) || ids.has(f.id as string)) fail(`${fat}.id: required and unique`);
+      ids.add(f.id as string);
+      if (typeof f.title !== 'string') fail(`${fat}.title: required`);
+      if (f.tileShape != null && !TILE_SHAPES.has(f.tileShape as string)) fail(`${fat}.tileShape: one of ${[...TILE_SHAPES].join(', ')}`);
+      if (!Array.isArray(f.catalogSources)) fail(`${fat}.catalogSources: must be an array`);
+      const catalogSources = f.catalogSources.map((s: unknown, k: number) => {
+        if (!isObj(s) || (s.type !== 'movie' && s.type !== 'series') || !nonEmpty(s.catalogId)) {
+          fail(`${fat}.catalogSources[${k}]: { type: movie|series, catalogId }`);
+        }
+        return { addonId: typeof s.addonId === 'string' ? s.addonId : '', type: s.type, catalogId: s.catalogId as string, genre: typeof s.genre === 'string' ? s.genre : null };
+      });
+      return { ...f, id: f.id as string, title: f.title as string, catalogSources };
+    });
+    return { ...col, id: col.id as string, title: col.title as string, folders };
+  });
 }
 
 export function validateProfile(input: unknown): Profile {
@@ -55,7 +95,7 @@ export function validateProfile(input: unknown): Profile {
     language,
     region,
     catalogs,
-    ...(Array.isArray(p.collections) ? { collections: p.collections } : {}),
+    ...(p.collections != null ? { collections: validateCollections(p.collections) } : {}),
     ...(p.search ? { search: p.search } : {}),
   };
 }

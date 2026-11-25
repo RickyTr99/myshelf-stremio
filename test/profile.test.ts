@@ -136,3 +136,17 @@ test('validation errors name the field', () => {
   assert.throws(() => validateProfile({ name: 'x', catalogs: [{ id: 'a', type: 'film', source: { kind: 'tmdb', path: '/x' } }] }), ProfileError);
   assert.throws(() => validateProfile({ name: 'x', catalogs: [{ id: 'a', type: 'movie', source: { kind: 'merged', members: [] } }] }), /members/);
 });
+
+test('collections: IDs, sources and Nuvio enum values are checked, other fields kept', () => {
+  const base = { name: 'C', catalogs: [] };
+  const folder = { id: 'f1', title: 'F', tileShape: 'LANDSCAPE', focusGifEnabled: false, catalogSources: [{ type: 'movie', catalogId: 'genre_action_movies' }] };
+  const ok = validateProfile({ ...base, collections: [{ id: 'c1', title: 'C', viewMode: 'ROWS', pinToTop: true, folders: [folder] }] });
+  assert.equal(ok.collections![0].pinToTop, true);
+  assert.equal(ok.collections![0].folders[0].focusGifEnabled, false);
+  assert.deepEqual(ok.collections![0].folders[0].catalogSources[0], { addonId: '', type: 'movie', catalogId: 'genre_action_movies', genre: null });
+  const bad = (cols: unknown, re: RegExp) => assert.throws(() => validateProfile({ ...base, collections: cols }), re);
+  bad([{ id: 'c1', title: 'C', folders: [{ ...folder, tileShape: 'PORTRAIT' }] }], /tileShape/);
+  bad([{ id: 'c1', title: 'C', viewMode: 'GRID', folders: [] }], /viewMode/);
+  bad([{ id: 'c1', title: 'C', folders: [folder, folder] }], /unique/);
+  bad([{ id: 'c1', title: 'C', folders: [{ ...folder, catalogSources: [{ type: 'anime', catalogId: 'x' }] }] }], /catalogSources\[0\]/);
+});
