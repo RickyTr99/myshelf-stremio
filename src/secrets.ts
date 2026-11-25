@@ -2,6 +2,7 @@
 // value wins, clearing it falls back to .env. Keys never leave the server whole: the editor sees the last digits.
 import { config } from './config.ts';
 import { getDb } from './db.ts';
+import { USER_AGENT } from './http.ts';
 
 export const KEY_NAMES = ['tmdb', 'trakt', 'mdblist'] as const;
 export type KeyName = (typeof KEY_NAMES)[number];
@@ -63,12 +64,12 @@ export async function checkKey(name: KeyName, value: string): Promise<KeyCheck> 
     if (auth.bearer) headers = { Authorization: `Bearer ${auth.bearer}` };
   } else if (name === 'trakt') {
     url = 'https://api.trakt.tv/movies/trending?limit=1';
-    headers = { 'trakt-api-version': '2', 'trakt-api-key': value };
+    headers = { 'Content-Type': 'application/json', 'trakt-api-version': '2', 'trakt-api-key': value };
   } else {
     url = `https://api.mdblist.com/user?apikey=${encodeURIComponent(value)}`;
   }
   try {
-    const res = await fetch(url, { headers, signal: AbortSignal.timeout(10_000) });
+    const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT, ...headers }, signal: AbortSignal.timeout(10_000) });
     await res.body?.cancel();
     if (res.ok) return 'ok';
     return res.status === 401 || res.status === 403 ? 'invalid' : 'unreachable';
