@@ -1,0 +1,22 @@
+// MyShelf mark: pause and play standing on a shelf, the play leaning like a book.
+export function LogoMark({ size = 32 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <g className="fill-accent-400 stroke-accent-400">
+        <rect x="2" y="4" width="3.6" height="14.5" rx="1.1" strokeWidth="0" />
+        <rect x="7.4" y="4" width="3.6" height="14.5" rx="1.1" strokeWidth="0" />
+        <path d="M12.3 4.6 16.4 17.9 21.99 8.89z" strokeWidth="1.2" strokeLinejoin="round" />
+      </g>
+      <path d="M1.5 20.8h21" className="stroke-gray-900 dark:stroke-gray-100" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function Logo() {
+  return (
+    <span className="flex items-center gap-2.5">
+      <LogoMark size={36} />
+      <span className="font-display font-bold text-xl tracking-tight text-gray-900 dark:text-white">MyShelf</span>
+    </span>
+  );
+}

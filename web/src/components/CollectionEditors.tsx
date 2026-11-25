@@ -315,7 +315,7 @@ export function FolderEditor({
             {current && draft && (
               <div>
                 <span className={LABEL}>{t('editor.preview')} · {nameOf(current)}</span>
-                <PosterStrip slug={slug} type={current.type} id={current.catalogId} version={0} draft={draft} eager />
+                <PosterStrip slug={slug} type={current.type} id={current.catalogId} version={0} draft={draft} eager size="small" />
               </div>
             )}
 

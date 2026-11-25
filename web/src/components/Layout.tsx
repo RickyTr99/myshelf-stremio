@@ -1,23 +1,17 @@
-// Page frame: header with the navigation on desktop (md and up), bottom navigation below, TMDB attribution at the end.
-import { useEffect, useRef, useState, type ComponentType } from 'react';
+// Page frame: floating navigation (top from md up, bottom below) whose highlight springs to the active section,
+// profile and menu on the right, TMDB attribution at the end.
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Activity, Check, ChevronDown, Clapperboard, FolderOpen, Languages, LayoutList, LogOut, Moon, MoreHorizontal, PlugZap, Settings, Sun } from 'lucide-react';
+import { Activity, Check, ChevronDown, Clapperboard, Download, Home as HomeIcon, Languages, Layers, LogOut, Moon, MoreHorizontal, Settings2, Sun } from 'lucide-react';
 import { useI18n } from '../i18n';
+import { InfoTip } from './InfoTip';
+import { Logo } from './Logo';
 import { useProfiles } from '../profiles';
 import { useSession } from '../session';
 import { useTheme } from '../theme';
 import { hasUnsaved } from '../update';
 
-interface NavItem { to: string; label: string; short?: string; Icon: ComponentType<{ size?: number; strokeWidth?: number }> }
-
-function Wordmark() {
-  return (
-    <span className="tracking-tight leading-none text-gray-800 dark:text-white text-xl sm:text-[22px]">
-      <span className="font-extrabold">My</span>
-      <span className="font-light">Shelf</span>
-    </span>
-  );
-}
+interface NavItem { to: string; label: string; Icon: ComponentType<{ size?: number; strokeWidth?: number }>; alert?: boolean }
 
 /** Closes when clicking outside `ref`. */
 function useOutside(ref: React.RefObject<HTMLElement | null>, open: boolean, close: () => void) {
@@ -38,10 +32,64 @@ function useOutside(ref: React.RefObject<HTMLElement | null>, open: boolean, clo
   }, [ref, open, close]);
 }
 
-const MENU = 'absolute right-0 mt-2 w-56 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-lg overflow-hidden animate-fadeInDown z-50';
+const MENU = 'absolute right-0 mt-2 w-56 bg-white dark:bg-gray-800 border border-gray-200 dark:border-white/[0.08] rounded-2xl shadow-[0_16px_40px_rgba(0,0,0,0.35)] overflow-hidden animate-fadeInDown z-50';
 const MENU_ITEM = 'w-full text-left px-4 py-2.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50 flex items-center gap-2.5 transition-colors';
 const ROUND_BTN =
-  'h-9 sm:h-[42px] rounded-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 flex items-center justify-center text-gray-500 dark:text-gray-400 hover:border-accent-600/60 dark:hover:border-accent-400/60 transition-colors';
+  'h-10 sm:h-11 rounded-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-white/[0.07] flex items-center justify-center text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors';
+
+/**
+ * Pill of icon + label links; an accent blob sits behind the active one and springs to the next (measured, so the
+ * same code serves the fixed-width desktop items and the stretching mobile ones).
+ */
+function FloatingNav({ items, active, className, itemClass }: { items: NavItem[]; active: number; className: string; itemClass: string }) {
+  const refs = useRef<(HTMLAnchorElement | null)[]>([]);
+  const box = useRef<HTMLDivElement>(null);
+  const [blob, setBlob] = useState<{ x: number; w: number; h: number; y: number } | null>(null);
+  // No animation for the first placement (it would fly in from the left edge).
+  const [ready, setReady] = useState(false);
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = refs.current[active];
+      setBlob(el ? { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight } : null);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (box.current) ro.observe(box.current);
+    return () => ro.disconnect();
+  }, [active, items.length]);
+  useEffect(() => {
+    if (blob && !ready) requestAnimationFrame(() => setReady(true));
+  }, [blob, ready]);
+
+  return (
+    <div ref={box} className={`relative items-center p-1.5 gap-1 rounded-[28px] bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl border border-gray-200 dark:border-white/[0.07] shadow-[0_16px_44px_rgba(0,0,0,0.28)] ${className}`}>
+      {blob && (
+        <span
+          aria-hidden="true"
+          className={`absolute left-0 top-0 rounded-[22px] bg-accent-400 ${ready ? 'spring' : ''}`}
+          style={{ transform: `translate(${blob.x}px, ${blob.y}px)`, width: blob.w, height: blob.h }}
+        />
+      )}
+      {items.map(({ to, label, Icon, alert }, i) => (
+        <NavLink
+          key={to}
+          to={to}
+          ref={(el) => {
+            refs.current[i] = el;
+          }}
+          className={`relative flex flex-col items-center justify-center gap-1 rounded-[22px] text-[10px] sm:text-xs font-semibold leading-none transition-colors duration-300 ${
+            i === active ? 'text-gray-950' : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+          } ${itemClass}`}
+        >
+          <Icon size={21} strokeWidth={1.9} />
+          <span className="truncate max-w-full px-0.5">{label}</span>
+          {alert && i !== active && <span aria-hidden="true" className="absolute top-2 right-[calc(50%-17px)] w-[7px] h-[7px] rounded-full bg-orange-400" />}
+        </NavLink>
+      ))}
+    </div>
+  );
+}
 
 function ProfileSwitcher() {
   const { list, current, select } = useProfiles();
@@ -107,53 +155,37 @@ function UserMenu() {
 export default function Layout() {
   const { t } = useI18n();
   const location = useLocation();
-  const [wordmarkOpacity, setWordmarkOpacity] = useState(1);
+  const [logoOpacity, setLogoOpacity] = useState(1);
 
   useEffect(() => {
-    const onScroll = () => setWordmarkOpacity(Math.max(0, 1 - window.scrollY / 120));
+    const onScroll = () => setLogoOpacity(Math.max(0, 1 - window.scrollY / 120));
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
   const items: NavItem[] = [
-    { to: '/home', label: t('nav.home'), Icon: LayoutList },
-    { to: '/collections', label: t('nav.collections'), Icon: FolderOpen },
+    { to: '/home', label: t('nav.home'), Icon: HomeIcon },
+    { to: '/collections', label: t('nav.collections'), Icon: Layers },
     { to: '/details', label: t('nav.details'), Icon: Clapperboard },
     { to: '/status', label: t('nav.status'), Icon: Activity },
-    { to: '/install', label: t('nav.install'), Icon: PlugZap },
-    { to: '/settings', label: t('nav.settings'), short: t('nav.settings_short'), Icon: Settings },
+    { to: '/install', label: t('nav.install'), Icon: Download },
+    { to: '/settings', label: t('nav.settings_short'), Icon: Settings2 },
   ];
-
-  const desktop = ({ isActive }: { isActive: boolean }) =>
-    `flex flex-col items-center gap-1.5 w-[86px] lg:w-28 py-3.5 rounded-full transition-colors text-xs font-semibold ${
-      isActive
-        ? 'bg-accent-100 text-accent-600 dark:bg-accent-400/25 dark:text-accent-300'
-        : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-black/5 dark:hover:bg-white/5'
-    }`;
-  const mobile = ({ isActive }: { isActive: boolean }) =>
-    `flex flex-col items-center justify-center gap-0.5 min-w-0 flex-1 py-3 px-0.5 rounded-full transition-colors ${
-      isActive ? 'bg-accent-100 text-accent-700 dark:bg-accent-400/30 dark:text-accent-300 font-bold' : 'text-gray-500 dark:text-gray-400 font-medium'
-    }`;
+  const active = items.findIndex((i) => location.pathname.startsWith(i.to));
 
   return (
     <div className="min-h-screen bg-page flex flex-col">
-      <header className="px-5 sm:px-10 pt-[calc(1rem+env(safe-area-inset-top))] pb-4 sm:pt-[calc(1.25rem+env(safe-area-inset-top))] sm:pb-5 flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] sticky top-0 z-40 pointer-events-none fade-top-nav">
+      <header className="px-5 sm:px-10 pt-[calc(1rem+env(safe-area-inset-top))] pb-4 sm:pt-[calc(1.25rem+env(safe-area-inset-top))] sm:pb-6 flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] sticky top-0 z-40 pointer-events-none fade-top-nav">
         <NavLink
           to="/home"
           className="pointer-events-auto md:justify-self-start transition-opacity duration-150"
-          style={{ opacity: wordmarkOpacity, pointerEvents: wordmarkOpacity === 0 ? 'none' : undefined }}
+          style={{ opacity: logoOpacity, pointerEvents: logoOpacity === 0 ? 'none' : undefined }}
+          aria-label="MyShelf"
         >
-          <Wordmark />
+          <Logo />
         </NavLink>
 
-        <nav className="hidden md:flex pointer-events-auto items-center bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-full p-1.5 shadow-[0_4px_16px_rgba(60,45,30,.08)]">
-          {items.map(({ to, label, Icon }) => (
-            <NavLink key={to} to={to} className={desktop}>
-              <Icon size={18} strokeWidth={1.8} />
-              <span className="leading-none">{label}</span>
-            </NavLink>
-          ))}
-        </nav>
+        <FloatingNav items={items} active={active} className="hidden md:flex pointer-events-auto" itemClass="w-[76px] lg:w-[84px] h-[60px]" />
 
         <div className="flex pointer-events-auto items-center justify-end md:justify-self-end gap-2 sm:gap-2.5">
           <ProfileSwitcher />
@@ -161,24 +193,18 @@ export default function Layout() {
         </div>
       </header>
 
-      <main key={location.pathname} className="flex-1 px-4 sm:px-8 pt-2 pb-8 max-w-6xl mx-auto w-full animate-fadeIn">
+      <main key={location.pathname} className="flex-1 px-4 sm:px-8 pt-4 pb-8 max-w-6xl mx-auto w-full animate-fadeIn">
         <Outlet />
       </main>
 
-      <footer className="px-4 sm:px-8 pb-32 md:pb-8 max-w-6xl mx-auto w-full text-[11px] leading-snug text-gray-400 dark:text-gray-500 text-center">
-        {t('footer.tmdb')}
+      <footer className="px-4 sm:px-8 pb-36 md:pb-10 max-w-6xl mx-auto w-full flex items-center justify-center gap-1.5 text-xs text-gray-400 dark:text-gray-500">
+        {t('footer.tmdb_short')}
+        <InfoTip label={t('footer.tmdb_short')}>{t('footer.tmdb')}</InfoTip>
       </footer>
 
-      <div className="md:hidden fixed bottom-0 inset-x-0 h-28 pointer-events-none z-30 fade-bottom-nav" />
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 px-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2">
-        <div className="flex items-center bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-full p-1.5 gap-0.5">
-          {items.map(({ to, label, short, Icon }) => (
-            <NavLink key={to} to={to} className={mobile}>
-              <Icon size={18} strokeWidth={1.8} />
-              <span className="text-[10px] font-semibold leading-none truncate max-w-full">{short ?? label}</span>
-            </NavLink>
-          ))}
-        </div>
+      <div className="md:hidden fixed bottom-0 inset-x-0 h-32 pointer-events-none z-30 fade-bottom-nav" />
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 px-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-2">
+        <FloatingNav items={items} active={active} className="flex w-full" itemClass="flex-1 min-w-0 h-[58px]" />
       </nav>
     </div>
   );

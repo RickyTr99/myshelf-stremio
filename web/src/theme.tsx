@@ -1,8 +1,8 @@
-// Light/dark theme: follows the system until the user picks one, then remembers it.
+// Light/dark theme: dark until the user picks light, then remembered.
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 const KEY = 'myshelf.theme';
-const BG = { light: '#f2f0ed', dark: '#0c0a09' };
+const BG = { light: '#f3f3f6', dark: '#0c0c10' };
 
 function initial(): boolean {
   try {
@@ -11,7 +11,7 @@ function initial(): boolean {
   } catch {
     /* storage blocked */
   }
-  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  return true; // dark unless the user picked light
 }
 
 interface Theme { isDark: boolean; toggle: () => void }

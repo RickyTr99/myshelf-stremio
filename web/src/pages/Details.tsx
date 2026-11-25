@@ -6,8 +6,9 @@ import { Check, Copy, Loader2, Play, Search, Star, X } from 'lucide-react';
 import { ApiError, api, type FindResult, type FullMeta, type Kind, type MetaVideo } from '../api';
 import { useI18n } from '../i18n';
 import { useProfiles } from '../profiles';
-import { CARD, CHIP, INPUT, copyToClipboard, pointerFine } from '../ui';
+import { BTN_PRIMARY, CARD, CHIP, H1, INPUT, copyToClipboard, pointerFine } from '../ui';
 import { Segmented } from '../components/RowEditor';
+import { InfoTip } from '../components/InfoTip';
 
 const ID_RE = /^(tt\d+|(tmdb|kitsu|mal|anilist|anidb):\d+)$/i;
 
@@ -160,7 +161,7 @@ function Episodes({ meta }: { meta: FullMeta }) {
             type="button"
             onClick={() => setSeason(s)}
             className={`shrink-0 h-8 px-3 rounded-full text-sm font-medium transition-colors ${
-              s === season ? 'bg-accent-600 text-white' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
+              s === season ? 'bg-accent-400 text-gray-950' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
             }`}
           >
             {s === 0 ? t('details.specials') : t('details.season', { n: s })}
@@ -263,10 +264,10 @@ export default function Details() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-100">{t('details.title')}</h1>
-        <p className="text-sm text-gray-500 dark:text-gray-400">{t('details.subtitle')}</p>
-      </div>
+      <h1 className={`${H1} flex items-center gap-3`}>
+        {t('details.title')}
+        <InfoTip label={t('details.title')}>{t('details.subtitle')}</InfoTip>
+      </h1>
 
       <form
         className="flex flex-wrap gap-2"
@@ -296,7 +297,7 @@ export default function Details() {
         {isId && (
           <>
             <Segmented value={idType} onChange={setIdType} options={[{ value: 'movie', label: t('type.movie') }, { value: 'series', label: t('type.series') }]} />
-            <button type="submit" className="inline-flex items-center gap-2 h-10 px-4 rounded-xl text-sm font-semibold bg-accent-600 hover:bg-accent-700 text-white">{t('details.open')}</button>
+            <button type="submit" className={BTN_PRIMARY}>{t('details.open')}</button>
           </>
         )}
       </form>
