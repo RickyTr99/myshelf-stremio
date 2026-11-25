@@ -30,7 +30,8 @@ One container, SQLite, no other services. Free software (AGPL-3.0-or-later), **b
   IMDb rating (with an MDBList key; TMDB's otherwise).
   **Anime** episodes get the Kitsu IDs stream addons expect (`kitsu:<entry>:<episode>`): one-entry shows like
   Dragon Ball Z or One Piece are numbered across seasons (titles show the absolute number), split shows like
-  Attack on Titan point each part to its own entry. IDs `tt…`, `tmdb:…`, `kitsu:…`, `mal:…` and `anilist:…` (also those left in a client's
+  Attack on Titan point each part to its own entry. Episodes can come from TVDB instead (per profile, with a TVDB key; TMDB when TVDB fails). Types `movie`, `series`
+  and `anime`; IDs `tt…`, `tmdb:…`, `kitsu:…`, `mal:…`, `anilist:…` and `anidb:…` (also those left in a client's
   history by other addons). Can be switched off per profile (Settings): the client then uses its other addons.
 - Localized titles, posters and logos (TMDB), catalog names in English and Italian.
 
@@ -127,6 +128,7 @@ on that service in your region (films from the last year, series with an episode
 | `TMDB_TOKEN` / `TMDB_API_KEY` | — | **required** (or set in the editor) |
 | `TRAKT_CLIENT_ID` | — | enables Trakt rows (or set in the editor) |
 | `MDBLIST_API_KEY` | — | enables MDBList rows and IMDb ratings on details pages (or set in the editor) |
+| `TVDB_API_KEY` | — | lets profiles take series episodes from TVDB (or set in the editor) |
 | `UI_PASSWORD` | — | password of the web editor; empty: editor disabled |
 | `BASE_URL` | — | public URL, used in printed links |
 | `PORT` / `LISTEN_HOST` | `7000` / `0.0.0.0` | |

@@ -27,7 +27,7 @@ export interface Details {
   vote_average?: number;
   vote_count?: number;
   genres?: Array<{ id: number; name: string }>;
-  external_ids?: { imdb_id?: string | null };
+  external_ids?: { imdb_id?: string | null; tvdb_id?: number | null };
   images?: { logos?: Array<{ file_path: string; iso_639_1: string | null; vote_average: number }> };
 }
 

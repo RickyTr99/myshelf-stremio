@@ -14,12 +14,14 @@ const ctx = { language: 'it-IT', region: 'IT' };
 // Show 2: one entry per season, season 2 split in two parts (the second starts after episode 2).
 // Show 3: not an anime.
 indexAnimeList([
-  { type: 'TV', kitsu_id: 100, imdb_id: ['tt0000001'], themoviedb_id: { tv: 1 }, tvdb_id: 11 },
+  { type: 'TV', kitsu_id: 100, anidb_id: 4000, imdb_id: ['tt0000001'], themoviedb_id: { tv: 1 }, tvdb_id: 11 },
   { type: 'MOVIE', kitsu_id: 101, imdb_id: ['tt0000101'], themoviedb_id: { tv: 1 }, tvdb_id: 11, season: { tmdb: 0, tvdb: 0 } },
   { type: 'TV', kitsu_id: 200, mal_id: 2000, anilist_id: 3000, imdb_id: ['tt0000002'], themoviedb_id: { tv: 2 }, tvdb_id: 22, season: { tmdb: 1, tvdb: 1 } },
   { type: 'TV', kitsu_id: 201, imdb_id: ['tt0000002'], themoviedb_id: { tv: 2 }, tvdb_id: 22, season: { tmdb: 2, tvdb: 2 } },
-  { type: 'TV', kitsu_id: 202, imdb_id: ['tt0000002'], themoviedb_id: { tv: 2 }, tvdb_id: 22, season: { tmdb: 2, tvdb: 2 }, episode_offset: { tmdb: 2, tvdb: 2 } },
+  { type: 'TV', kitsu_id: 202, imdb_id: ['tt0000002'], themoviedb_id: { tv: 2 }, tvdb_id: 22, season: { tmdb: 2, tvdb: 2 }, episode_offset: { tmdb: 2, tvdb: 1 } },
 ]);
+
+let tvdbDown = false;
 
 function fakeTmdb() {
   return stubFetch((url) => {
@@ -29,6 +31,17 @@ function fakeTmdb() {
     if (url.host === 'api.mdblist.com') {
       if (url.pathname === '/tmdb/show/1') return { ratings: [{ source: 'imdb', value: 8.8, votes: 1000 }, { source: 'tmdb', value: 81, votes: 10 }] };
       return new Response('{}', { status: 429 });
+    }
+    if (url.host === 'api4.thetvdb.com') {
+      if (url.pathname === '/v4/login') return { data: { token: 'tok' } };
+      if (tvdbDown) throw new TypeError('fetch failed');
+      const mm = /^\/v4\/series\/(\d+)\/episodes\/default\/(\w+)$/.exec(url.pathname)!;
+      const ita = mm[2] === 'ita';
+      const eps = [1, 2].flatMap((s) => [1, 2, 3].map((e) => ({
+        seasonNumber: s, number: e, aired: `2021-0${s}-0${e}`, image: `/banners/e${s}${e}.jpg`, runtime: 23,
+        name: ita && e === 3 ? null : `${ita ? 'Tvdb' : 'TvdbEn'} ${s}.${e}`, overview: ita && e === 3 ? null : `T ${s}.${e}`,
+      })));
+      return { data: { episodes: eps }, links: { next: null } };
     }
     if (url.host === 'kitsu.io') {
       const ids = (url.searchParams.get('filter[id]') ?? '').split(',');
@@ -59,7 +72,7 @@ function fakeTmdb() {
         id, name: `Serie ${id}`, original_name: `Serie ${id}`, original_language: 'ja', overview: 'Trama',
         poster_path: '/p.jpg', backdrop_path: '/b.jpg', first_air_date: '2020-01-01', last_air_date: '2020-02-03', status: 'Ended',
         episode_run_time: [], vote_average: 8.1, vote_count: 10, genres: [{ id: 16, name: 'Animazione' }],
-        external_ids: { imdb_id: `tt000000${id}` },
+        external_ids: { imdb_id: `tt000000${id}`, tvdb_id: id * 11 },
         aggregate_credits: { cast: [{ id: 9, name: 'Voce', profile_path: '/v.jpg', roles: [{ character: 'Eroe' }] }], crew: [] },
         content_ratings: { results: [{ iso_3166_1: 'IT', rating: 'T' }] },
         seasons: [0, 1, 2].map((s) => ({ season_number: s, episode_count: 3, poster_path: `/sp${s}.jpg` })),
@@ -131,6 +144,39 @@ test('meta: series episodes, Kitsu IDs for anime, English fallback, requested ID
   }
 });
 
+test('meta: episodes from TVDB when chosen (Kitsu offsets in TVDB numbering), TMDB when TVDB fails; anime type, anidb', async () => {
+  cacheDelete('fullmeta:');
+  cacheDelete('tvdb:');
+  const f = fakeTmdb();
+  setKey('tvdb', 'tvdb-key');
+  try {
+    const tv = { ...ctx, episodes: 'tvdb' as const };
+    const two = (await getMeta('series', 'tt0000002', tv))!;
+    assert.deepEqual(two.videos!.map((v) => v.id), ['kitsu:200:1', 'kitsu:200:2', 'kitsu:200:3', 'kitsu:201:1', 'kitsu:202:1', 'kitsu:202:2']);
+    const e = two.videos!.find((v) => v.season === 2 && v.episode === 3)!;
+    assert.equal(e.title, 'TvdbEn 2.3');
+    assert.equal(e.thumbnail, 'https://artworks.thetvdb.com/banners/e23.jpg');
+    assert.equal(two.videos![0].title, 'Tvdb 1.1');
+
+    // TVDB down: TMDB episodes (and TMDB numbering).
+    cacheDelete('fullmeta:');
+    cacheDelete('tvdb:');
+    tvdbDown = true;
+    const fallback = (await getMeta('series', 'tt0000002', tv))!;
+    assert.equal(fallback.videos!.find((v) => v.id === 'kitsu:202:1')!.episode, 3);
+
+    // "anime" type and anidb: IDs.
+    const anime = (await getMeta('anime', 'anidb:4000', ctx))!;
+    assert.equal(anime.type, 'anime');
+    assert.equal(anime.name, 'Serie 1');
+    assert.equal((await getMeta('anime', 'tt0000500', ctx))!.name, 'Film');
+  } finally {
+    tvdbDown = false;
+    setKey('tvdb', '');
+    f.restore();
+  }
+});
+
 test('meta: IMDb rating from MDBList when there is a key, TMDB rating otherwise or when MDBList fails', async () => {
   cacheDelete('fullmeta:');
   cacheDelete('rating:');
@@ -159,7 +205,7 @@ test('meta: movie details, served over HTTP and declared in the manifest', async
     saveProfile('metatest', { name: 'M', language: 'it-IT', region: 'IT', catalogs: [] }, 'tok_meta_test_1234567890');
     const app = buildServer();
     const manifest = (await app.inject({ url: '/tok_meta_test_1234567890/manifest.json' })).json();
-    assert.deepEqual(manifest.resources[1], { name: 'meta', types: ['movie', 'series'], idPrefixes: ['tt', 'tmdb:', 'kitsu:', 'mal:', 'anilist:'] });
+    assert.deepEqual(manifest.resources[1], { name: 'meta', types: ['movie', 'series', 'anime'], idPrefixes: ['tt', 'tmdb:', 'kitsu:', 'mal:', 'anilist:', 'anidb:'] });
 
     const res = await app.inject({ url: '/tok_meta_test_1234567890/meta/movie/tt0000500.json' });
     assert.equal(res.statusCode, 200);

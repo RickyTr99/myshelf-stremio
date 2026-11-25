@@ -73,6 +73,8 @@ export interface Profile {
   search?: { enabled?: boolean; anime?: boolean };
   /** Details pages (meta resource). Default on; false leaves them to the client's other addons. */
   meta?: boolean;
+  /** Where series episodes come from (default TMDB; TVDB needs a key, and falls back to TMDB). */
+  episodes?: 'tmdb' | 'tvdb';
 }
 
 export interface NuvioCatalogSource { addonId: string; type: string; catalogId: string; genre: string | null }

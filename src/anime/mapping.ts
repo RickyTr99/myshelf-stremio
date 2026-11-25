@@ -22,17 +22,23 @@ export interface AnimeEntry {
   tvdb?: number;
   /** TMDB season this entry covers (undefined: unknown, or the whole show). */
   tmdbSeason?: number;
-  /** TVDB season, used only to tell whether a show is split across entries. */
+  /** TVDB season (also tells whether a show is split across entries). */
   tvdbSeason?: number;
-  /** Episodes of that season before this entry starts. */
+  /** Episodes of that season before this entry starts, in TMDB's and TVDB's numbering. */
   offset: number;
+  tvdbOffset: number;
 }
+
+/** Whose season numbering the episodes follow. */
+export type Order = 'tmdb' | 'tvdb';
+export type AnimeIdKind = 'kitsu' | 'mal' | 'anilist' | 'anidb';
 
 interface RawEntry {
   type?: string;
   kitsu_id?: number | null;
   mal_id?: number | null;
   anilist_id?: number | null;
+  anidb_id?: number | null;
   imdb_id?: string[] | string | null;
   themoviedb_id?: { tv?: number; movie?: number } | null;
   tvdb_id?: number | null;
@@ -45,6 +51,7 @@ let byTmdbTv = new Map<number, AnimeEntry[]>();
 let byTvdb = new Map<number, AnimeEntry[]>();
 let byMal = new Map<number, AnimeEntry>();
 let byAnilist = new Map<number, AnimeEntry>();
+let byAnidb = new Map<number, AnimeEntry>();
 let loadedAt = 0;
 
 const file = () => path.join(config.dataDir, 'anime', 'anime-list-full.json');
@@ -55,6 +62,7 @@ export function indexAnimeList(raw: RawEntry[]): void {
   const tvdb = new Map<number, AnimeEntry[]>();
   const mal = new Map<number, AnimeEntry>();
   const anilist = new Map<number, AnimeEntry>();
+  const anidb = new Map<number, AnimeEntry>();
   for (const r of raw) {
     if (!r.kitsu_id) continue;
     const imdb = Array.isArray(r.imdb_id) ? r.imdb_id[0] : r.imdb_id;
@@ -68,18 +76,21 @@ export function indexAnimeList(raw: RawEntry[]): void {
       tmdbSeason: r.season?.tmdb,
       tvdbSeason: r.season?.tvdb,
       offset: r.episode_offset?.tmdb ?? 0,
+      tvdbOffset: r.episode_offset?.tvdb ?? 0,
     };
     k.set(e.kitsu, e);
     if (e.tmdbTv) tv.set(e.tmdbTv, [...(tv.get(e.tmdbTv) ?? []), e]);
     if (e.tvdb) tvdb.set(e.tvdb, [...(tvdb.get(e.tvdb) ?? []), e]);
     if (r.mal_id) mal.set(r.mal_id, e);
     if (r.anilist_id) anilist.set(r.anilist_id, e);
+    if (r.anidb_id) anidb.set(r.anidb_id, e);
   }
   byKitsu = k;
   byTmdbTv = tv;
   byTvdb = tvdb;
   byMal = mal;
   byAnilist = anilist;
+  byAnidb = anidb;
   loadedAt = Date.now();
 }
 
@@ -120,45 +131,54 @@ export function startAnimeList(): void {
   setInterval(() => void refreshAnimeList(), DAY / 4).unref();
 }
 
-export const animeByKitsu = (id: number) => byKitsu.get(id);
-/** Entry for an anime ID of any supported kind (kitsu, mal, anilist). */
-export function animeById(kind: 'kitsu' | 'mal' | 'anilist', id: number): AnimeEntry | undefined {
-  return (kind === 'kitsu' ? byKitsu : kind === 'mal' ? byMal : byAnilist).get(id);
+/** State of the list, for the status page. */
+export function animeListStatus(): { entries: number; loadedAt: number; fileAt: number | null } {
+  const f = file();
+  return { entries: byKitsu.size, loadedAt, fileAt: fs.existsSync(f) ? fs.statSync(f).mtimeMs : null };
 }
 
-/** Regular entries (not specials) of a TMDB show. */
-function seriesEntries(tmdbTv: number): AnimeEntry[] {
-  return (byTmdbTv.get(tmdbTv) ?? []).filter((e) => e.tmdbSeason !== 0 && e.tvdbSeason !== 0 && ['TV', 'ONA', 'OVA', 'SPECIAL'].includes(e.type));
+/** Entry for an anime ID of any supported kind. */
+export function animeById(kind: AnimeIdKind, id: number): AnimeEntry | undefined {
+  return { kitsu: byKitsu, mal: byMal, anilist: byAnilist, anidb: byAnidb }[kind].get(id);
+}
+
+const seasonOf = (e: AnimeEntry, order: Order) => (order === 'tmdb' ? e.tmdbSeason : e.tvdbSeason);
+const offsetOf = (e: AnimeEntry, order: Order) => (order === 'tmdb' ? e.offset : e.tvdbOffset);
+
+/** Regular entries (not specials) of a show. */
+function seriesEntries(tmdbTv: number | undefined, tvdbId: number | undefined, order: Order): AnimeEntry[] {
+  const all = order === 'tvdb' && tvdbId ? byTvdb.get(tvdbId) : tmdbTv ? byTmdbTv.get(tmdbTv) : undefined;
+  return (all ?? []).filter((e) => e.tmdbSeason !== 0 && e.tvdbSeason !== 0 && ['TV', 'ONA', 'OVA', 'SPECIAL'].includes(e.type));
 }
 
 export const isAnimeShow = (tmdbTv: number) => (byTmdbTv.get(tmdbTv)?.length ?? 0) > 0;
 
-/** How a TMDB show maps to Kitsu entries. */
+/** How a show maps to Kitsu entries. */
 export type ShowMapping =
   | { kind: 'absolute'; entry: AnimeEntry }
-  | { kind: 'seasons'; entries: AnimeEntry[] }
+  | { kind: 'seasons'; entries: AnimeEntry[]; order: Order }
   | { kind: 'none' };
 
-export function showMapping(tmdbTv: number): ShowMapping {
-  const entries = seriesEntries(tmdbTv);
+export function showMapping(tmdbTv: number | undefined, tvdbId?: number, order: Order = 'tmdb'): ShowMapping {
+  const entries = seriesEntries(tmdbTv, tvdbId, order);
   if (entries.length === 0) return { kind: 'none' };
-  const located = entries.filter((e) => e.tmdbSeason !== undefined);
+  const located = entries.filter((e) => seasonOf(e, order) !== undefined);
   // One entry for the whole show (Dragon Ball Z, One Piece…): episodes are numbered across seasons. Not when other
   // entries of the same TVDB show have their own season (the list knows them only by TVDB): the show is split.
-  if (entries.length === 1 && (entries[0].tmdbSeason === undefined || entries[0].tmdbSeason === 1) && !entries[0].offset) {
-    const e = entries[0];
-    const siblings = e.tvdb ? (byTvdb.get(e.tvdb) ?? []).filter((x) => x !== e && (x.tvdbSeason ?? 0) > 0) : [];
-    if (siblings.length === 0) return { kind: 'absolute', entry: e };
+  const one = entries[0];
+  if (entries.length === 1 && (seasonOf(one, order) === undefined || seasonOf(one, order) === 1) && !offsetOf(one, order)) {
+    const siblings = one.tvdb ? (byTvdb.get(one.tvdb) ?? []).filter((x) => x !== one && (x.tvdbSeason ?? 0) > 0) : [];
+    if (siblings.length === 0) return { kind: 'absolute', entry: one };
   }
-  return located.length ? { kind: 'seasons', entries: located } : { kind: 'none' };
+  return located.length ? { kind: 'seasons', entries: located, order } : { kind: 'none' };
 }
 
-/** Kitsu entry and episode number for a TMDB season/episode of a show mapped by seasons. */
-export function kitsuEpisode(entries: AnimeEntry[], season: number, episode: number): { kitsu: number; episode: number } | undefined {
+/** Kitsu entry and episode number for a season/episode of a show mapped by seasons. */
+export function kitsuEpisode(m: { entries: AnimeEntry[]; order: Order }, season: number, episode: number): { kitsu: number; episode: number } | undefined {
   let best: AnimeEntry | undefined;
-  for (const e of entries) {
-    if (e.tmdbSeason !== season || e.offset >= episode) continue;
-    if (!best || e.offset > best.offset) best = e;
+  for (const e of m.entries) {
+    if (seasonOf(e, m.order) !== season || offsetOf(e, m.order) >= episode) continue;
+    if (!best || offsetOf(e, m.order) > offsetOf(best, m.order)) best = e;
   }
-  return best ? { kitsu: best.kitsu, episode: episode - best.offset } : undefined;
+  return best ? { kitsu: best.kitsu, episode: episode - offsetOf(best, m.order) } : undefined;
 }

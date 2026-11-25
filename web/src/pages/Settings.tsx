@@ -4,6 +4,7 @@ import { AlertTriangle, Check, ExternalLink, FileUp, KeyRound, Loader2, Plus, Tr
 import { ApiError, api, type ProfileDetail } from '../api';
 import { ConfirmPopover } from '../components/ConfirmPopover';
 import { Toggle } from '../components/Toggle';
+import { Segmented } from '../components/RowEditor';
 import { useI18n } from '../i18n';
 import { useProfiles } from '../profiles';
 import { hasUnsaved } from '../update';
@@ -12,12 +13,13 @@ import { BTN_PRIMARY, BTN_SECONDARY, CARD, CHIP, INPUT, LABEL } from '../ui';
 const LANGUAGES = ['it-IT', 'en-US', 'en-GB', 'es-ES', 'fr-FR', 'de-DE', 'pt-BR', 'pt-PT', 'nl-NL', 'pl-PL', 'ja-JP'];
 const REGIONS = ['IT', 'US', 'GB', 'ES', 'FR', 'DE', 'BR', 'PT', 'NL', 'PL', 'JP', 'CH', 'AT', 'BE', 'CA', 'AU', 'IE'];
 
-type KeyName = 'tmdb' | 'trakt' | 'mdblist';
+type KeyName = 'tmdb' | 'trakt' | 'mdblist' | 'tvdb';
 interface KeyStatus { set: boolean; hint: string; check?: 'ok' | 'unreachable' }
 const KEY_LINKS: Record<KeyName, string> = {
   tmdb: 'https://www.themoviedb.org/settings/api',
   trakt: 'https://trakt.tv/oauth/applications',
   mdblist: 'https://mdblist.com/preferences/',
+  tvdb: 'https://thetvdb.com/api-information',
 };
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -45,6 +47,7 @@ function ProfileSection() {
   const [language, setLanguage] = useState('');
   const [region, setRegion] = useState('');
   const [meta, setMeta] = useState(true);
+  const [episodes, setEpisodes] = useState<'tmdb' | 'tvdb'>('tmdb');
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error' | 'conflict'>('idle');
 
   const load = useCallback(() => {
@@ -55,6 +58,7 @@ function ProfileSection() {
       setLanguage(d.profile.language);
       setRegion(d.profile.region);
       setMeta(d.profile.meta !== false);
+      setEpisodes(d.profile.episodes === 'tvdb' ? 'tvdb' : 'tmdb');
       setState('idle');
     });
   }, [current]);
@@ -62,13 +66,14 @@ function ProfileSection() {
 
   if (!detail || !current) return null;
   const dirty = name.trim() !== detail.profile.name || language !== detail.profile.language || region !== detail.profile.region
-    || meta !== (detail.profile.meta !== false);
+    || meta !== (detail.profile.meta !== false)
+    || episodes !== (detail.profile.episodes === 'tvdb' ? 'tvdb' : 'tmdb');
 
   const save = async () => {
     setState('saving');
     try {
-      const { meta: _m, ...rest } = detail.profile;
-      const profile = { ...rest, name: name.trim(), language, region, ...(meta ? {} : { meta: false }) };
+      const { meta: _m, episodes: _e, ...rest } = detail.profile;
+      const profile = { ...rest, name: name.trim(), language, region, ...(meta ? {} : { meta: false }), ...(episodes === 'tvdb' ? { episodes } : {}) };
       const r = await api<{ updatedAt: number }>(`/profiles/${current.slug}`, { method: 'PUT', body: { profile, updatedAt: detail.updatedAt } });
       setDetail({ ...detail, profile, updatedAt: r.updatedAt });
       setState('saved');
@@ -107,6 +112,15 @@ function ProfileSection() {
         </div>
         <Toggle checked={meta} onChange={setMeta} label={t('settings.meta')} />
       </div>
+      {meta && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span className="text-sm font-medium text-gray-700 dark:text-gray-200">{t('settings.episodes')}</span>
+            <p className="text-xs text-gray-500 dark:text-gray-400">{t(`settings.episodes_${episodes}`)}</p>
+          </div>
+          <Segmented value={episodes} onChange={setEpisodes} options={[{ value: 'tmdb', label: 'TMDB' }, { value: 'tvdb', label: 'TVDB' }]} />
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <button className={BTN_PRIMARY} disabled={!dirty || !name.trim() || state === 'saving'} onClick={save}>
           {state === 'saving' && <Loader2 size={16} className="animate-spin" />} {t('common.save')}
@@ -242,7 +256,7 @@ function KeysSection() {
   return (
     <Section title={t('settings.keys')}>
       <div className="flex flex-col divide-y divide-gray-100 dark:divide-gray-800">
-        {(['tmdb', 'trakt', 'mdblist'] as const).map((n) => (
+        {(['tmdb', 'trakt', 'mdblist', 'tvdb'] as const).map((n) => (
           <KeyRow key={n} name={n} status={keys[n]} onChange={(s) => setKeys({ ...keys, [n]: s })} />
         ))}
       </div>

@@ -98,5 +98,6 @@ export function validateProfile(input: unknown): Profile {
     ...(p.collections != null ? { collections: validateCollections(p.collections) } : {}),
     ...(p.search ? { search: p.search } : {}),
     ...(p.meta === false ? { meta: false } : {}),
+    ...(p.episodes === 'tvdb' ? { episodes: 'tvdb' as const } : {}),
   };
 }

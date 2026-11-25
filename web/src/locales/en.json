@@ -196,7 +196,10 @@
     "created": "Profile \"{x}\" ready",
     "meta": "Title details",
     "meta_on": "Movies and series in the profile language, anime with absolute numbering",
-    "meta_off": "Off: details come from your other addons"
+    "meta_off": "Off: details come from your other addons",
+    "episodes": "Series episodes",
+    "episodes_tmdb": "From TMDB",
+    "episodes_tvdb": "From TVDB (needs the key; TMDB when missing or down)"
   },
   "keys": {
     "tmdb": "TMDB",
@@ -204,7 +207,7 @@
     "mdblist": "MDBList",
     "tmdb_hint": "API Read Access Token (or v3 API key). Needed for every catalog.",
     "trakt_hint": "Client ID of an app created on Trakt. Enables the Trakt rows.",
-    "mdblist_hint": "API key. Enables the MDBList rows.",
+    "mdblist_hint": "API key. Enables MDBList rows and IMDb ratings on details pages.",
     "required": "Required",
     "missing": "Not set",
     "get": "Get a key",
@@ -216,6 +219,8 @@
     "unreachable": "Service not reachable, key not verified",
     "saved_unverified": "Saved, but the service was not reachable to verify it",
     "clear_confirm": "Delete this key? The rows that use it turn off.",
-    "set": "Set"
+    "set": "Set",
+    "tvdb": "TVDB",
+    "tvdb_hint": "API key (project). Episodes from TVDB, chosen in Profile."
   }
 }
