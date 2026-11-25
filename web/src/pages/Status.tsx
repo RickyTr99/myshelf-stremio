@@ -6,8 +6,9 @@ import { AlertTriangle, CheckCircle2, Circle, Loader2, RefreshCw, Server, Smartp
 import { api, type ProfileStatus, type ServerStatus, type SourceName, type SourceState } from '../api';
 import { useI18n, type T } from '../i18n';
 import { useProfiles } from '../profiles';
+import { InfoTip } from '../components/InfoTip';
 import { ago, clientName } from '../time';
-import { CARD, CHIP } from '../ui';
+import { CARD, CHIP, H1 } from '../ui';
 
 type Health = 'ok' | 'warn' | 'error' | 'idle' | 'off';
 
@@ -40,12 +41,13 @@ function health(s: SourceState | undefined, hasKey: boolean): Health {
   return 'ok';
 }
 
-export function Section({ title, icon, children, className = '' }: { title: string; icon?: React.ReactNode; children: React.ReactNode; className?: string }) {
+export function Section({ title, icon, tip, children, className = '' }: { title: string; icon?: React.ReactNode; tip?: string; children: React.ReactNode; className?: string }) {
   return (
-    <section className={`${CARD} p-4 sm:p-5 flex flex-col gap-3 ${className}`}>
-      <h2 className="flex items-center gap-2 font-semibold text-gray-800 dark:text-gray-100">
+    <section className={`${CARD} p-5 sm:p-6 flex flex-col gap-3 ${className}`}>
+      <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-gray-900 dark:text-white">
         {icon}
         {title}
+        {tip && <InfoTip label={title}>{tip}</InfoTip>}
       </h2>
       {children}
     </section>
@@ -64,7 +66,7 @@ export function SetupSteps({ status, profile }: { status: ServerStatus; profile?
   if (steps.every((s) => s.done)) return null;
   return (
     <section className={`${CARD} p-4 sm:p-5 border-accent-600/40 dark:border-accent-400/40`}>
-      <h2 className="font-semibold text-gray-800 dark:text-gray-100 mb-3">{t('status.setup')}</h2>
+      <h2 className="font-display text-lg font-semibold text-gray-900 dark:text-white mb-3">{t('status.setup')}</h2>
       <ol className="grid sm:grid-cols-3 gap-2">
         {steps.map((s, i) => (
           <li key={s.to}>
@@ -108,7 +110,7 @@ function SourceRow({ name, state, hasKey, t, lang }: { name: SourceName; state?:
         {q && (
           <div className="mt-1.5 flex items-center gap-2">
             <div className="h-1.5 flex-1 max-w-48 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
-              <div className={`h-full rounded-full ${q.remaining / q.limit < 0.1 ? 'bg-red-500' : 'bg-accent-600'}`} style={{ width: `${Math.max(2, (100 * (q.limit - q.remaining)) / q.limit)}%` }} />
+              <div className={`h-full rounded-full ${q.remaining / q.limit < 0.1 ? 'bg-red-500' : 'bg-accent-400'}`} style={{ width: `${Math.max(2, (100 * (q.limit - q.remaining)) / q.limit)}%` }} />
             </div>
             <span className="text-[11px] text-gray-500 dark:text-gray-400">{t('status.quota', { used: q.limit - q.remaining, limit: q.limit })}</span>
           </div>
@@ -155,7 +157,7 @@ export default function Status() {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-100">{t('status.title')}</h1>
+        <h1 className={H1}>{t('status.title')}</h1>
         <p className="text-sm text-gray-500 dark:text-gray-400">{t('status.since', { x: ago(status.startedAt, lang) })}</p>
       </div>
 
@@ -163,7 +165,7 @@ export default function Status() {
 
       <div className="grid lg:grid-cols-2 gap-4 items-start">
         <div className="flex flex-col gap-4">
-          <Section title={t('status.client')} icon={<Smartphone size={18} className="text-gray-400" />}>
+          <Section title={t('status.client')} tip={t('status.counts_hint')} icon={<Smartphone size={18} className="text-gray-400" />}>
             {lastClient ? (
               <>
                 <p className="text-sm text-gray-700 dark:text-gray-200">
@@ -178,7 +180,6 @@ export default function Status() {
                     </div>
                   ))}
                 </dl>
-                <p className="text-[11px] text-gray-400">{t('status.counts_hint')}</p>
                 {profile && !profile.meta && <p className="text-xs text-gray-500 dark:text-gray-400">{t('status.meta_off')}</p>}
               </>
             ) : (

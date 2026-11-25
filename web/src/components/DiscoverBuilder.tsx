@@ -7,6 +7,7 @@ import { api, type Kind } from '../api';
 import { useI18n } from '../i18n';
 import { INPUT, LABEL } from '../ui';
 import { Segmented } from './RowEditor';
+import { InfoTip } from './InfoTip';
 
 type Pairs = [string, string][];
 interface Options { genres: Record<Kind, Array<{ id: number; name: string }>>; services: Array<{ label: string; provider: string }> }
@@ -146,7 +147,7 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
 
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-          <span className={`${LABEL} !mb-0`}>{t('discover.genres')}</span>
+          <span className={`${LABEL} !mb-0 flex items-center gap-2`}>{t('discover.genres')} <InfoTip label={t('discover.genres')}>{t('discover.genres_hint')}</InfoTip></span>
           {included.length > 1 && (
             <Segmented
               value={any ? 'any' : 'all'}
@@ -167,7 +168,7 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
                 aria-pressed={state !== 'off'}
                 className={`${chip} ${
                   state === 'in'
-                    ? 'bg-accent-600 text-white'
+                    ? 'bg-accent-400 text-gray-950'
                     : state === 'out'
                       ? 'bg-red-100 dark:bg-red-400/15 text-red-700 dark:text-red-300 line-through'
                       : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
@@ -180,7 +181,6 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
             );
           })}
         </div>
-        <p className="mt-1.5 text-xs text-gray-400">{t('discover.genres_hint')}</p>
       </div>
 
       <div className="grid sm:grid-cols-[1fr_auto] gap-3 items-end">
@@ -225,7 +225,7 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
       </div>
 
       <div>
-        <span className={LABEL}>{t('discover.services')}</span>
+        <span className={`${LABEL} flex items-center gap-2`}>{t('discover.services')} <InfoTip label={t('discover.services')}>{t('discover.services_hint')}</InfoTip></span>
         <div className="flex flex-wrap gap-1.5">
           {(options?.services ?? []).map((s) => {
             const on = s.provider.split('|').every((id) => providers.includes(id));
@@ -235,14 +235,13 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
                 type="button"
                 aria-pressed={on}
                 onClick={() => toggleService(s.provider)}
-                className={`${chip} ${on ? 'bg-accent-600 text-white' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'}`}
+                className={`${chip} ${on ? 'bg-accent-400 text-gray-950' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'}`}
               >
                 {s.label}
               </button>
             );
           })}
         </div>
-        <p className="mt-1.5 text-xs text-gray-400">{t('discover.services_hint')}</p>
       </div>
     </div>
   );

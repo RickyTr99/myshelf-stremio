@@ -4,7 +4,8 @@ import { api, type ProfileDetail } from '../api';
 import { useI18n } from '../i18n';
 import { useProfiles } from '../profiles';
 import { QrCode } from '../components/QrCode';
-import { BTN_SECONDARY, CARD, copyToClipboard } from '../ui';
+import { InfoTip } from '../components/InfoTip';
+import { BTN_SECONDARY, CARD, copyToClipboard, H1 } from '../ui';
 import { Segmented } from '../components/RowEditor';
 import { ago, clientName } from '../time';
 
@@ -61,7 +62,7 @@ export default function Install() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-bold tracking-tight text-gray-800 dark:text-white">{t('install.title')}</h1>
+      <h1 className={H1}>{t('install.title')}</h1>
 
       {detail && (
         <p className={`flex items-center gap-2 text-sm ${last ? 'text-green-700 dark:text-green-400' : 'text-gray-500 dark:text-gray-400'}`}>
@@ -74,10 +75,10 @@ export default function Install() {
         <div className="flex flex-col gap-4 min-w-0">
           <section className={`${CARD} p-4 sm:p-5 flex gap-5`}>
             <div className="min-w-0 flex-1 flex flex-col gap-3">
-              <div>
-                <h2 className="font-semibold text-gray-800 dark:text-gray-100">{t('install.manifest')}</h2>
-                <p className="text-sm text-gray-500 dark:text-gray-400">{t('install.manifest_hint')}</p>
-              </div>
+              <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-gray-900 dark:text-white">
+                {t('install.manifest')}
+                <InfoTip label={t('install.manifest')}>{t('install.manifest_hint')}</InfoTip>
+              </h2>
               <CopyField value={current.installUrl} />
               <div>
                 <a href={stremio} className={BTN_SECONDARY}>
@@ -94,10 +95,10 @@ export default function Install() {
 
           {detail && (
             <section className={`${CARD} p-4 sm:p-5 flex flex-col gap-3`}>
-              <div>
-                <h2 className="font-semibold text-gray-800 dark:text-gray-100">{t('install.collections')}</h2>
-                <p className="text-sm text-gray-500 dark:text-gray-400">{t('install.collections_hint')}</p>
-              </div>
+              <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-gray-900 dark:text-white">
+                {t('install.collections')}
+                <InfoTip label={t('install.collections')}>{t('install.collections_hint')}</InfoTip>
+              </h2>
               <CopyField value={detail.collectionsUrl} />
               <div className="flex flex-wrap items-center gap-3">
                 <a href={`${detail.collectionsUrl}?download`} className={BTN_SECONDARY}>
@@ -123,11 +124,13 @@ export default function Install() {
 
         <section className={`${CARD} p-4 sm:p-5 flex flex-col gap-4`}>
           <div className="flex items-center justify-between gap-3">
-            <h2 className="font-semibold text-gray-800 dark:text-gray-100">{t('install.how')}</h2>
+            <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-gray-900 dark:text-white">
+              {t('install.how')}
+              <InfoTip label={t('install.how')}>{t(client === 'nuvio' ? 'install.nuvio_note' : 'install.stremio_note')}</InfoTip>
+            </h2>
             <Segmented value={client} onChange={setClient} options={[{ value: 'nuvio', label: 'Nuvio' }, { value: 'stremio', label: 'Stremio' }]} />
           </div>
           {client === 'nuvio' ? <Steps prefix="nuvio" count={4} /> : <Steps prefix="stremio" count={3} />}
-          <p className="text-xs text-gray-500 dark:text-gray-400">{t(client === 'nuvio' ? 'install.nuvio_note' : 'install.stremio_note')}</p>
         </section>
       </div>
     </div>

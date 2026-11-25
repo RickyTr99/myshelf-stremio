@@ -1,6 +1,6 @@
 // Popup to create a row or edit one: source, name, options, and a live preview of the row as edited.
 // Nothing is saved here: "Apply" puts the row in the page's draft, saved with the rest of the home.
-import { useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronRight, Plus, Search, Trash2, X } from 'lucide-react';
 import type { Builtins, CatalogDef, Family, Kind } from '../api';
 import { useI18n } from '../i18n';
@@ -55,19 +55,39 @@ function newId(name: string, kind: string, type: Kind, taken: Set<string>): stri
 }
 
 /** Labelled choice between a few values. */
+/** Choice between a few values; the highlight slides to the picked one with a spring. */
 export function Segmented<V extends string>({ value, options, onChange }: { value: V; options: { value: V; label: string }[]; onChange: (v: V) => void }) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [thumb, setThumb] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [ready, setReady] = useState(false);
+  const index = options.findIndex((o) => o.value === value);
+  useLayoutEffect(() => {
+    const el = refs.current[index];
+    setThumb(el ? { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight } : null);
+  }, [index, options.length]);
+  useEffect(() => {
+    if (thumb && !ready) requestAnimationFrame(() => setReady(true));
+  }, [thumb, ready]);
   return (
-    <div className="inline-flex flex-wrap p-0.5 rounded-xl bg-gray-100 dark:bg-gray-800">
-      {options.map((o) => (
+    <div className="relative inline-flex flex-wrap p-1 rounded-full bg-gray-100 dark:bg-gray-900 border border-transparent dark:border-white/[0.07]">
+      {thumb && (
+        <span
+          aria-hidden="true"
+          className={`absolute left-0 top-0 rounded-full bg-white dark:bg-gray-700 shadow-sm ${ready ? 'spring' : ''}`}
+          style={{ transform: `translate(${thumb.x}px, ${thumb.y}px)`, width: thumb.w, height: thumb.h }}
+        />
+      )}
+      {options.map((o, i) => (
         <button
           key={o.value}
+          ref={(el) => {
+            refs.current[i] = el;
+          }}
           type="button"
           aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
-          className={`h-8 px-3 rounded-[10px] text-sm font-medium transition-colors ${
-            value === o.value
-              ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm'
-              : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+          className={`relative h-8 px-3.5 rounded-full text-sm font-semibold transition-colors duration-300 ${
+            value === o.value ? 'text-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
           }`}
         >
           {o.label}
@@ -126,7 +146,7 @@ export function BuiltinPicker({
             type="button"
             onClick={() => setFamily(f)}
             className={`${CHIP} h-7 px-3 text-xs ${
-              family === f ? 'bg-accent-600 text-white' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'
+              family === f ? 'bg-accent-400 text-gray-950' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'
             }`}
           >
             {f ? t(`family.${f}`) : t('family.all')}
@@ -351,7 +371,7 @@ export function RowEditor({
                         onClick={() => set('kind', k)}
                         className={`h-8 px-3 rounded-lg text-sm font-medium border transition-colors ${
                           f.kind === k
-                            ? 'bg-accent-600 border-accent-600 text-white'
+                            ? 'bg-accent-400 border-accent-400 text-gray-950'
                             : 'border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-black/5 dark:hover:bg-white/5'
                         }`}
                       >
@@ -577,7 +597,7 @@ export function RowEditor({
             <div>
               <span className={LABEL}>{t('editor.preview')}</span>
               {draft && previewDef ? (
-                <PosterStrip slug={slug} type={previewDef.type} id={previewDef.id} version={0} draft={draft} eager delay={500} />
+                <PosterStrip slug={slug} type={previewDef.type} id={previewDef.id} version={0} draft={draft} eager delay={500} size="small" />
               ) : (
                 <p className="text-sm text-gray-400 min-h-[90px] flex items-center">{t('editor.incomplete')}</p>
               )}

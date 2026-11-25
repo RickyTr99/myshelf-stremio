@@ -9,12 +9,13 @@ import {
   SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { AlertTriangle, GripVertical, Info, Pencil, Pin, Plus } from 'lucide-react';
+import { AlertTriangle, GripVertical, Pencil, Pin, Plus } from 'lucide-react';
 import { api, type Builtins, type Collection, type Folder } from '../api';
 import { CollectionEditor, FolderEditor } from '../components/CollectionEditors';
 import { useProfileDraft } from '../draft';
 import { useI18n } from '../i18n';
-import { BTN_PRIMARY, CARD, CHIP } from '../ui';
+import { BTN_PRIMARY, CARD, CHIP, H1 } from '../ui';
+import { InfoTip } from '../components/InfoTip';
 import { ago } from '../time';
 
 const ASPECT: Record<string, string> = { POSTER: 'aspect-[2/3]', SQUARE: 'aspect-square', LANDSCAPE: 'aspect-video' };
@@ -58,7 +59,7 @@ function FolderTile({ folder, cover, onEdit }: { folder: Folder; cover?: string;
         {...attributes}
         {...listeners}
         onClick={onEdit}
-        className={`relative block w-full ${ASPECT[shape]} rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800 ring-1 ring-black/5 dark:ring-white/10 hover:ring-2 hover:ring-accent-600/50 transition-shadow select-none [-webkit-touch-callout:none] ${isDragging ? 'shadow-xl' : ''}`}
+        className={`relative block w-full ${ASPECT[shape]} rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800 ring-1 ring-black/5 dark:ring-white/10 lift hover:ring-2 hover:ring-accent-400/60 transition-shadow select-none [-webkit-touch-callout:none] ${isDragging ? 'shadow-xl' : ''}`}
       >
         {src ? (
           <img src={src} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
@@ -115,7 +116,7 @@ function CollectionCard({
           <GripVertical size={20} />
         </button>
         <button type="button" onClick={onEdit} className="min-w-0 flex-1 text-left">
-          <span className="font-semibold text-gray-800 dark:text-gray-100 break-words hover:underline decoration-gray-300 underline-offset-2">{col.title}</span>
+          <span className="font-display text-lg font-semibold tracking-tight text-gray-900 dark:text-white break-words hover:underline decoration-gray-300 underline-offset-2">{col.title}</span>
           <span className="ml-2 text-sm text-gray-400">{col.folders.length}</span>
         </button>
         {col.pinToTop && <Pin size={15} className="shrink-0 text-accent-600 dark:text-accent-400" aria-label={t('collections.pin')} />}
@@ -246,31 +247,33 @@ export default function Collections() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-end gap-3">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-bold tracking-tight text-gray-800 dark:text-white">{t('collections.title')}</h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400">{t('collections.summary', { c: draft.length, f: folders })}</p>
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+        <div className="min-w-0">
+          <h1 className={`${H1} flex items-baseline gap-3`}>
+            {t('collections.title')}
+            <span className="font-sans text-sm font-medium tracking-normal text-gray-500 dark:text-gray-400">{t('collections.summary', { c: draft.length, f: folders })}</span>
+          </h1>
+          {/* Nuvio keeps its own copy of the collections: say when it is out of date. */}
+          {detail.collectionsSync?.current ? (
+            <p className="mt-2 flex items-center gap-2 text-[13px] text-gray-500 dark:text-gray-400">
+              <span className="w-[7px] h-[7px] rounded-full bg-emerald-500" />
+              {t('collections.sync_ok')}
+              <InfoTip label={t('collections.sync_ok')}>{t('collections.synced', { x: ago(detail.collectionsSync.at, lang) })}</InfoTip>
+            </p>
+          ) : (
+            <p className="mt-2 flex items-center gap-2 text-[13px] text-amber-700 dark:text-amber-300">
+              <span className="w-[7px] h-[7px] rounded-full bg-amber-500" />
+              <Link to="/install" className="hover:underline underline-offset-2">{t('collections.sync_old')}</Link>
+              <InfoTip label={t('collections.sync_old')}>
+                {detail.collectionsSync ? t('collections.outdated', { x: ago(detail.collectionsSync.at, lang) }) : t('collections.never_synced')}
+              </InfoTip>
+            </p>
+          )}
         </div>
-        <button className={BTN_PRIMARY} onClick={() => setEditor({ kind: 'collection', editing: null })}>
-          <Plus size={18} /> <span className="hidden sm:inline">{t('collections.new')}</span>
+        <button className={`${BTN_PRIMARY} ml-auto`} onClick={() => setEditor({ kind: 'collection', editing: null })} aria-label={t('collections.new')}>
+          <Plus size={18} strokeWidth={2.4} /> <span className="hidden sm:inline">{t('collections.new')}</span>
         </button>
       </div>
-
-      {/* Nuvio keeps its own copy of the collections: say when it is out of date. */}
-      {detail.collectionsSync?.current ? (
-        <p className="flex items-start gap-2 text-xs text-gray-500 dark:text-gray-400">
-          <Info size={14} className="shrink-0 mt-px" />
-          {t('collections.synced', { x: ago(detail.collectionsSync.at, lang) })}
-        </p>
-      ) : (
-        <Link
-          to="/install"
-          className="flex items-start gap-2 rounded-xl px-3 py-2.5 text-sm bg-amber-50 dark:bg-amber-400/10 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-400/15"
-        >
-          <AlertTriangle size={16} className="shrink-0 mt-0.5" />
-          {detail.collectionsSync ? t('collections.outdated', { x: ago(detail.collectionsSync.at, lang) }) : t('collections.never_synced')}
-        </Link>
-      )}
 
       {draft.length === 0 && <p className="py-10 text-center text-gray-400">{t('collections.empty')}</p>}
 

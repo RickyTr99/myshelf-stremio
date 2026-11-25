@@ -3,12 +3,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, ExternalLink, FileUp, KeyRound, Loader2, Plus, Trash2 } from 'lucide-react';
 import { ApiError, api, type ProfileDetail } from '../api';
 import { ConfirmPopover } from '../components/ConfirmPopover';
+import { InfoTip } from '../components/InfoTip';
 import { Toggle } from '../components/Toggle';
 import { Segmented } from '../components/RowEditor';
 import { useI18n } from '../i18n';
 import { useProfiles } from '../profiles';
 import { hasUnsaved } from '../update';
-import { BTN_PRIMARY, BTN_SECONDARY, CARD, CHIP, INPUT, LABEL } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, CARD, CHIP, INPUT, LABEL, H1 } from '../ui';
 
 const LANGUAGES = ['it-IT', 'en-US', 'en-GB', 'es-ES', 'fr-FR', 'de-DE', 'pt-BR', 'pt-PT', 'nl-NL', 'pl-PL', 'ja-JP'];
 const REGIONS = ['IT', 'US', 'GB', 'ES', 'FR', 'DE', 'BR', 'PT', 'NL', 'PL', 'JP', 'CH', 'AT', 'BE', 'CA', 'AU', 'IE'];
@@ -106,18 +107,18 @@ function ProfileSection() {
         </label>
       </div>
       <div className="flex items-center justify-between gap-3">
-        <div>
-          <span className="text-sm font-medium text-gray-700 dark:text-gray-200">{t('settings.meta')}</span>
-          <p className="text-xs text-gray-500 dark:text-gray-400">{t(meta ? 'settings.meta_on' : 'settings.meta_off')}</p>
-        </div>
+        <span className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-200">
+          {t('settings.meta')}
+          <InfoTip label={t('settings.meta')}>{t(meta ? 'settings.meta_on' : 'settings.meta_off')}</InfoTip>
+        </span>
         <Toggle checked={meta} onChange={setMeta} label={t('settings.meta')} />
       </div>
       {meta && (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <span className="text-sm font-medium text-gray-700 dark:text-gray-200">{t('settings.episodes')}</span>
-            <p className="text-xs text-gray-500 dark:text-gray-400">{t(`settings.episodes_${episodes}`)}</p>
-          </div>
+          <span className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-200">
+            {t('settings.episodes')}
+            <InfoTip label={t('settings.episodes')}>{t(`settings.episodes_${episodes}`)}</InfoTip>
+          </span>
           <Segmented value={episodes} onChange={setEpisodes} options={[{ value: 'tmdb', label: 'TMDB' }, { value: 'tvdb', label: 'TVDB' }]} />
         </div>
       )}
@@ -180,6 +181,7 @@ function KeyRow({ name, status, onChange }: { name: KeyName; status: KeyStatus; 
       <div className="flex flex-wrap items-center gap-2">
         <KeyRound size={16} className="text-gray-400" />
         <span className="font-medium text-gray-800 dark:text-gray-100">{t(`keys.${name}`)}</span>
+        <InfoTip label={t(`keys.${name}`)}>{t(`keys.${name}_hint`)}</InfoTip>
         {status.set ? (
           <span className={`${CHIP} bg-green-100 dark:bg-green-400/15 text-green-800 dark:text-green-300`}>
             {t('keys.set')} {status.hint}
@@ -193,7 +195,6 @@ function KeyRow({ name, status, onChange }: { name: KeyName; status: KeyStatus; 
           {t('keys.get')} <ExternalLink size={12} />
         </a>
       </div>
-      <p className="text-xs text-gray-500 dark:text-gray-400">{t(`keys.${name}_hint`)}</p>
       <form
         className="flex flex-wrap gap-2"
         onSubmit={(e) => {
@@ -338,7 +339,7 @@ function NewProfileSection() {
             onConfirm={() => pending && void create({ data: pending.data, replace: true })}
           />
         </div>
-        <span className="text-xs text-gray-500 dark:text-gray-400">{t('settings.import_hint')}</span>
+        <InfoTip label={t('settings.import')}>{t('settings.import_hint')}</InfoTip>
         <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => e.target.files?.[0] && void onFile(e.target.files[0])} />
       </div>
       {error && <p className="text-sm text-red-600 dark:text-red-400 break-words">{error}</p>}
@@ -373,7 +374,10 @@ function DeleteProfileSection() {
   return (
     <Section title={t('settings.delete_profile')}>
       <div className="flex flex-wrap items-center gap-3">
-        <p className="flex-1 min-w-48 text-sm text-gray-500 dark:text-gray-400">{t(last ? 'settings.delete_last' : 'settings.delete_hint', { x: current.name })}</p>
+        <p className="flex-1 min-w-48 flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+          {current.name}
+          <InfoTip label={t('settings.delete_profile')}>{t(last ? 'settings.delete_last' : 'settings.delete_hint', { x: current.name })}</InfoTip>
+        </p>
         <div className="relative">
           <button type="button" className={`${BTN_SECONDARY} text-red-600 dark:text-red-400`} disabled={last || busy} onClick={() => setConfirm((v) => !v)}>
             {busy ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />} {t('settings.delete_profile')}
@@ -400,7 +404,7 @@ export default function Settings() {
   const { t } = useI18n();
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-bold tracking-tight text-gray-800 dark:text-white">{t('settings.title')}</h1>
+      <h1 className={H1}>{t('settings.title')}</h1>
       <ProfileSection />
       <KeysSection />
       <NewProfileSection />

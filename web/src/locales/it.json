@@ -43,8 +43,7 @@
     "edit": "Modifica"
   },
   "home": {
-    "title": "Righe della home",
-    "summary": "{shown} in home · {hidden} nascoste",
+    "title": "Home",
     "unsaved": "Modifiche non salvate",
     "conflict": "Profilo cambiato altrove",
     "empty": "Vuota",
@@ -60,8 +59,14 @@
     "edited": "Modificata",
     "refresh": "Aggiorna ora",
     "health": "{n} titoli · aggiornata {x}",
-    "used_in": "In: {x}",
-    "unused": "Non usata nelle collection"
+    "used_in": "Usata in: {x}",
+    "unused": "Non usata nelle collection",
+    "count": "{n} righe",
+    "all": "Tutte",
+    "row": "Riga",
+    "hide": "Nascondi",
+    "show": "Mostra",
+    "hidden_count": "{n} nascoste"
   },
   "type": {
     "movie": "Film",
@@ -107,6 +112,7 @@
     "stremio_note": "Stremio non legge le collection: restano una funzione di Nuvio."
   },
   "footer": {
+    "tmdb_short": "Dati TMDB",
     "tmdb": "Dati e immagini da TMDB. Questo prodotto usa l'API di TMDB ma non è approvato né certificato da TMDB."
   },
   "editor": {
@@ -198,7 +204,9 @@
     "move_to": "Collection",
     "synced": "Nuvio ha la versione attuale (scaricata {x})",
     "outdated": "Collection cambiate dopo l'ultimo download ({x}): reimporta collections.json in Nuvio",
-    "never_synced": "collections.json non è mai stato scaricato: importalo in Nuvio"
+    "never_synced": "collections.json non è mai stato scaricato: importalo in Nuvio",
+    "sync_ok": "Nuvio aggiornato",
+    "sync_old": "Nuvio da aggiornare"
   },
   "settings": {
     "title": "Impostazioni",

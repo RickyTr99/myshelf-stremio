@@ -43,8 +43,7 @@
     "edit": "Edit"
   },
   "home": {
-    "title": "Home rows",
-    "summary": "{shown} in home · {hidden} hidden",
+    "title": "Home",
     "unsaved": "Unsaved changes",
     "conflict": "Profile changed elsewhere",
     "empty": "Empty",
@@ -60,8 +59,14 @@
     "edited": "Edited",
     "refresh": "Refresh now",
     "health": "{n} titles · updated {x}",
-    "used_in": "In: {x}",
-    "unused": "Not used in collections"
+    "used_in": "Used in: {x}",
+    "unused": "Not used in collections",
+    "count": "{n} rows",
+    "all": "All",
+    "row": "Row",
+    "hide": "Hide",
+    "show": "Show",
+    "hidden_count": "{n} hidden"
   },
   "type": {
     "movie": "Movies",
@@ -107,6 +112,7 @@
     "stremio_note": "Stremio does not read collections: they are a Nuvio feature."
   },
   "footer": {
+    "tmdb_short": "Data by TMDB",
     "tmdb": "Data and images from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB."
   },
   "editor": {
@@ -198,7 +204,9 @@
     "move_to": "Collection",
     "synced": "Nuvio has the current version (downloaded {x})",
     "outdated": "Collections changed since the last download ({x}): import collections.json into Nuvio again",
-    "never_synced": "collections.json was never downloaded: import it into Nuvio"
+    "never_synced": "collections.json was never downloaded: import it into Nuvio",
+    "sync_ok": "Nuvio up to date",
+    "sync_old": "Nuvio out of date"
   },
   "settings": {
     "title": "Settings",

@@ -6,16 +6,16 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { AlertTriangle, ChevronRight, GripVertical, Pencil, Plus, RefreshCw } from 'lucide-react';
+import { ChevronDown, Eye, EyeOff, GripVertical, Pencil, Plus, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { api, type Builtins, type CatalogDef, type Row, type RowStatus } from '../api';
+import { api, type Builtins, type CatalogDef, type Kind, type Row, type RowStatus } from '../api';
 import { ago } from '../time';
 import { reasonText, useI18n } from '../i18n';
 import { useProfileDraft } from '../draft';
 import { PosterStrip } from '../components/PosterStrip';
-import { RowEditor, keyOf } from '../components/RowEditor';
-import { Toggle } from '../components/Toggle';
-import { BTN_PRIMARY, CARD, CHIP } from '../ui';
+import { InfoTip } from '../components/InfoTip';
+import { RowEditor, Segmented, keyOf } from '../components/RowEditor';
+import { BTN_GHOST, BTN_PRIMARY, H1 } from '../ui';
 
 /** Saved definition without its place in the home: tells whether a row was edited since the last save. */
 const sourceKey = (c?: CatalogDef) => {
@@ -41,61 +41,33 @@ interface RowProps {
   nonce?: number;
 }
 
-/** "50 titles · updated 2 h ago", and what went wrong in the last refresh. */
-function Health({ status }: { status?: RowStatus }) {
+/** Last refresh problem: a dot, two words, and the source's message behind the "i". */
+function Problem({ status }: { status?: RowStatus }) {
+  const { t } = useI18n();
+  const f = status?.failure;
+  if (!f) return null;
+  return (
+    <span className={`inline-flex items-center gap-1.5 text-[13px] ${f.stale ? 'text-amber-700 dark:text-amber-300' : 'text-red-600 dark:text-red-400'}`}>
+      <span className={`w-[7px] h-[7px] rounded-full ${f.stale ? 'bg-amber-500' : 'bg-red-500'}`} />
+      {t(f.stale ? 'status.stale' : 'status.failed')}
+      <InfoTip label={t(f.stale ? 'status.stale' : 'status.failed')}>
+        <span className="block break-words">{f.message}</span>
+        <Link to="/status" className="mt-2 inline-block font-semibold text-accent-700 dark:text-accent-300">{t('nav.status')} →</Link>
+      </InfoTip>
+    </span>
+  );
+}
+
+/** "Series · TMDB · 50 · 2 h ago" */
+function meta(t: (k: string, v?: Record<string, string | number>) => string, lang: Parameters<typeof ago>[1], def: CatalogDef, row?: Row, status?: RowStatus): string {
+  const parts = [t(`type.${def.type}`), t(`kind.${row?.kind ?? def.source.kind}`)];
+  if (typeof def.shuffle === 'string') parts.push(t(`editor.${def.shuffle}`));
+  if (status?.lastGood) parts.push(String(status.lastGood.count), ago(status.lastGood.at, lang));
+  return parts.join(' · ');
+}
+
+function RowCard({ def, row, fallbackName, slug, version, draft, onToggle, onEdit, status, refreshing, onRefresh, nonce, index }: RowProps & { index: number }) {
   const { t, lang } = useI18n();
-  if (!status || (!status.lastGood && !status.failure)) return null;
-  const f = status.failure;
-  return (
-    <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
-      {status.lastGood && <span>{t('home.health', { n: status.lastGood.count, x: ago(status.lastGood.at, lang) })}</span>}
-      {f && (
-        <Link
-          to="/status"
-          title={f.message}
-          className={`${CHIP} gap-1 ${f.stale ? 'bg-amber-100 dark:bg-amber-400/15 text-amber-800 dark:text-amber-300' : 'bg-red-100 dark:bg-red-400/15 text-red-700 dark:text-red-300'}`}
-        >
-          <AlertTriangle size={11} /> {t(f.stale ? 'status.stale' : 'status.failed')}
-        </Link>
-      )}
-    </p>
-  );
-}
-
-function RefreshButton({ busy, onClick }: { busy?: boolean; onClick?: () => void }) {
-  const { t } = useI18n();
-  if (!onClick) return null;
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={busy}
-      aria-label={t('home.refresh')}
-      title={t('home.refresh')}
-      className="shrink-0 p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-60"
-    >
-      <RefreshCw size={16} className={busy ? 'animate-spin' : ''} />
-    </button>
-  );
-}
-
-function EditButton({ onClick }: { onClick: () => void }) {
-  const { t } = useI18n();
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={t('common.edit')}
-      title={t('common.edit')}
-      className="shrink-0 p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-black/5 dark:hover:bg-white/5"
-    >
-      <Pencil size={17} />
-    </button>
-  );
-}
-
-function RowCard({ def, row, fallbackName, slug, version, draft, onToggle, onEdit, status, refreshing, onRefresh, nonce }: RowProps) {
-  const { t } = useI18n();
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: keyOf(def) });
   // An edited row is previewed as it is now; its saved state (and reason for being off) no longer applies.
   const available = draft ? true : (row?.available ?? false);
@@ -104,47 +76,52 @@ function RowCard({ def, row, fallbackName, slug, version, draft, onToggle, onEdi
   return (
     <li
       ref={setNodeRef}
-      style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={`${CARD} relative p-3 sm:p-4 flex gap-2 sm:gap-3 ${isDragging ? 'z-10 shadow-xl ring-2 ring-accent-600/40' : ''}`}
+      style={{ transform: CSS.Translate.toString(transform), transition, animationDelay: `${Math.min(index, 8) * 45}ms` }}
+      className={`group relative py-6 sm:py-7 border-t border-gray-200 dark:border-white/[0.07] ${isDragging ? 'z-10 bg-page rounded-3xl shadow-2xl ring-1 ring-accent-400/40 px-4 -mx-4' : ''}`}
     >
-      {/* Drag only from the handle: the rest of the card scrolls the page on touch screens. */}
-      <button
-        ref={setActivatorNodeRef}
-        {...attributes}
-        {...listeners}
-        aria-label={t('home.drag')}
-        className="shrink-0 -ml-1 w-7 flex items-start pt-0.5 justify-center text-gray-300 dark:text-gray-600 hover:text-gray-500 cursor-grab active:cursor-grabbing touch-none"
-      >
-        <GripVertical size={20} />
-      </button>
-
-      <div className="min-w-0 flex-1 flex flex-col gap-2.5">
-        <div className="flex items-start gap-3">
-          <div className="min-w-0 flex-1">
-            <button type="button" onClick={onEdit} className="text-left font-semibold text-gray-800 dark:text-gray-100 leading-snug break-words hover:underline decoration-gray-300 underline-offset-2">
-              {name}
-            </button>
-            <div className="mt-1 flex flex-wrap gap-1.5">
-              <span className={`${CHIP} bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300`}>{t(`type.${def.type}`)}</span>
-              <span className={`${CHIP} bg-accent-100 dark:bg-accent-400/20 text-accent-700 dark:text-accent-300`}>{t(`kind.${row?.kind ?? def.source.kind}`)}</span>
-              {typeof def.shuffle === 'string' && <span className={`${CHIP} bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300`}>{t(`editor.${def.shuffle}`)}</span>}
-              {draft && <span className={`${CHIP} bg-sky-100 dark:bg-sky-400/15 text-sky-800 dark:text-sky-300`}>{t('home.edited')}</span>}
-              {!available && row?.reason && (
-                <span className={`${CHIP} bg-amber-100 dark:bg-amber-400/15 text-amber-800 dark:text-amber-300 gap-1`}>
-                  <AlertTriangle size={11} /> {reasonText(t, row.reason)}
-                </span>
-              )}
-            </div>
-            {!draft && available && <Health status={status} />}
-          </div>
-          <div className="flex items-center gap-1">
-            {!draft && available && <RefreshButton busy={refreshing} onClick={onRefresh} />}
-            <EditButton onClick={onEdit} />
-            <Toggle checked onChange={onToggle} label={t('home.visible')} />
-          </div>
+      <div className="flex items-start gap-x-2">
+        {/* Drag only from the handle: the rest of the row scrolls the page on touch screens. */}
+        <button
+          ref={setActivatorNodeRef}
+          {...attributes}
+          {...listeners}
+          aria-label={t('home.drag')}
+          className="-ml-2 w-7 h-10 shrink-0 flex items-center justify-center text-gray-300 dark:text-gray-600 hover:text-gray-600 dark:hover:text-gray-300 cursor-grab active:cursor-grabbing touch-none [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+        >
+          <GripVertical size={18} />
+        </button>
+        <div className="min-w-0 flex-1 pt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <button type="button" onClick={onEdit} className="text-left font-display text-lg sm:text-xl font-semibold tracking-tight text-gray-900 dark:text-white leading-snug break-words">
+          {name}
+        </button>
+        <span className="text-[13px] text-gray-500 dark:text-gray-400 tabular-nums">{meta(t, lang, def, draft ? undefined : row, draft ? undefined : status)}</span>
+        {draft && <span className="text-[13px] font-semibold text-accent-700 dark:text-accent-300">{t('home.edited')}</span>}
+        {!available && row?.reason && (
+          <span className="inline-flex items-center gap-1.5 text-[13px] text-amber-700 dark:text-amber-300">
+            <span className="w-[7px] h-[7px] rounded-full bg-amber-500" /> {reasonText(t, row.reason)}
+          </span>
+        )}
+        {!draft && available && <Problem status={status} />}
         </div>
-        {available ? <PosterStrip slug={slug} type={def.type} id={def.id} version={version} draft={draft} nonce={nonce} /> : null}
+        <div className="shrink-0 flex items-center -mr-2">
+          {!draft && available && onRefresh && (
+            <button type="button" onClick={onRefresh} disabled={refreshing} aria-label={t('home.refresh')} title={t('home.refresh')} className={BTN_GHOST}>
+              <RefreshCw size={17} className={refreshing ? 'animate-spin' : ''} />
+            </button>
+          )}
+          <button type="button" onClick={() => onToggle(false)} aria-label={t('home.hide')} title={t('home.hide')} className={BTN_GHOST}>
+            <EyeOff size={17} />
+          </button>
+          <button type="button" onClick={onEdit} aria-label={t('common.edit')} title={t('common.edit')} className={BTN_GHOST}>
+            <Pencil size={17} />
+          </button>
+        </div>
       </div>
+      {available ? (
+        <div className="mt-4">
+          <PosterStrip slug={slug} type={def.type} id={def.id} version={version} draft={draft} nonce={nonce} />
+        </div>
+      ) : null}
     </li>
   );
 }
@@ -152,23 +129,27 @@ function RowCard({ def, row, fallbackName, slug, version, draft, onToggle, onEdi
 function HiddenRow({ def, row, fallbackName, onToggle, onEdit, status }: Pick<RowProps, 'def' | 'row' | 'fallbackName' | 'onToggle' | 'onEdit' | 'status'>) {
   const { t, lang } = useI18n();
   const used = row?.usedIn ?? [];
-  const f = status?.failure;
   return (
-    <li className="flex items-center gap-2 px-4 py-2.5">
+    <li className="flex items-center gap-2 py-3 border-t border-gray-200 dark:border-white/[0.07]">
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-gray-700 dark:text-gray-200 truncate">{def.name || row?.name || fallbackName || def.id}</p>
-        <p className="text-xs text-gray-400 dark:text-gray-500 truncate">
-          {t(`type.${def.type}`)} · {t(`kind.${row?.kind ?? def.source.kind}`)}
-          {row && !row.available && row.reason ? ` · ${reasonText(t, row.reason)}` : ''}
-          {status?.lastGood ? ` · ${t('home.health', { n: status.lastGood.count, x: ago(status.lastGood.at, lang) })}` : ''}
+        <p className="flex items-center gap-2 font-medium text-gray-700 dark:text-gray-200">
+          <span className="truncate">{def.name || row?.name || fallbackName || def.id}</span>
+          {used.length > 0 && (
+            <InfoTip label={t('home.used_in', { x: '' })}>{t('home.used_in', { x: used.join(', ') })}</InfoTip>
+          )}
         </p>
-        <p className={`text-xs truncate ${used.length ? 'text-gray-500 dark:text-gray-400' : 'text-gray-400 dark:text-gray-500 italic'}`} title={used.join('\n')}>
-          {f && <span className={f.stale ? 'text-amber-700 dark:text-amber-400' : 'text-red-600 dark:text-red-400'}>{t(f.stale ? 'status.stale' : 'status.failed')} · </span>}
-          {used.length ? t('home.used_in', { x: used.slice(0, 2).join(', ') + (used.length > 2 ? ` +${used.length - 2}` : '') }) : t('home.unused')}
+        <p className="text-[13px] text-gray-500 dark:text-gray-400 truncate">
+          {meta(t, lang, def, row, status)}
+          {row && !row.available && row.reason ? ` · ${reasonText(t, row.reason)}` : ''}
+          {used.length === 0 ? ` · ${t('home.unused')}` : ''}
         </p>
       </div>
-      <EditButton onClick={onEdit} />
-      <Toggle checked={false} onChange={onToggle} label={t('home.hidden')} />
+      <button type="button" onClick={onEdit} aria-label={t('common.edit')} title={t('common.edit')} className={BTN_GHOST}>
+        <Pencil size={17} />
+      </button>
+      <button type="button" onClick={() => onToggle(true)} aria-label={t('home.show')} title={t('home.show')} className={BTN_GHOST}>
+        <Eye size={17} />
+      </button>
     </li>
   );
 }
@@ -183,6 +164,7 @@ export default function Home() {
   const [health, setHealth] = useState<Map<string, RowStatus>>(new Map());
   const [refreshing, setRefreshing] = useState<Set<string>>(new Set());
   const [nonces, setNonces] = useState<Map<string, number>>(new Map());
+  const [filter, setFilter] = useState<'all' | Kind>('all');
   const updatedAt = detail?.updatedAt;
 
   useEffect(() => {
@@ -284,24 +266,38 @@ export default function Home() {
   const shown = draft.filter((c) => c.home !== false);
   const hidden = draft.filter((c) => c.home === false);
 
+  const byType = (c: CatalogDef) => filter === 'all' || c.type === filter;
+
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-end gap-3">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-bold tracking-tight text-gray-800 dark:text-white">{t('home.title')}</h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400">{t('home.summary', { shown: shown.length, hidden: hidden.length })}</p>
+    <div className="flex flex-col">
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-4">
+        <h1 className={`${H1} flex items-baseline gap-3`}>
+          {t('home.title')}
+          <span className="font-sans text-sm font-medium tracking-normal text-gray-500 dark:text-gray-400">{t('home.count', { n: shown.length })}</span>
+        </h1>
+        <div className="w-full sm:w-auto sm:ml-auto flex items-center justify-between gap-2.5">
+          <Segmented
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: 'all', label: t('home.all') },
+              { value: 'movie', label: t('type.movie') },
+              { value: 'series', label: t('type.series') },
+            ]}
+          />
+          <button className={BTN_PRIMARY} onClick={() => setEditor({ editing: null })} aria-label={t('home.new_row')}>
+            <Plus size={18} strokeWidth={2.4} /> <span className="hidden sm:inline">{t('home.row')}</span>
+          </button>
         </div>
-        <button className={BTN_PRIMARY} onClick={() => setEditor({ editing: null })}>
-          <Plus size={18} /> <span className="hidden sm:inline">{t('home.new_row')}</span>
-        </button>
       </div>
 
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-        <SortableContext items={shown.map(keyOf)} strategy={verticalListSortingStrategy}>
-          <ul className="flex flex-col gap-2.5">
-            {shown.map((c) => (
+        <SortableContext items={shown.filter(byType).map(keyOf)} strategy={verticalListSortingStrategy}>
+          <ul className="mt-6 stagger">
+            {shown.filter(byType).map((c, i) => (
               <RowCard
                 key={keyOf(c)}
+                index={i}
                 def={c}
                 row={rows.get(keyOf(c))}
                 fallbackName={builtinName.get(keyOf(c))}
@@ -320,15 +316,14 @@ export default function Home() {
         </SortableContext>
       </DndContext>
 
-      {hidden.length > 0 && (
-        <details className={`${CARD} group overflow-hidden`}>
-          <summary className="flex items-center gap-2 px-4 py-3 cursor-pointer select-none list-none font-semibold text-gray-700 dark:text-gray-200 [&::-webkit-details-marker]:hidden">
-            <ChevronRight size={18} className="transition-transform group-open:rotate-90 text-gray-400" />
-            {t('home.hidden_rows')}
-            <span className="text-sm font-normal text-gray-400">{hidden.length}</span>
+      {hidden.filter(byType).length > 0 && (
+        <details className="group border-t border-gray-200 dark:border-white/[0.07]">
+          <summary className="flex items-center justify-between gap-2 py-5 cursor-pointer select-none list-none text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors [&::-webkit-details-marker]:hidden">
+            {t('home.hidden_count', { n: hidden.filter(byType).length })}
+            <ChevronDown size={18} className="transition-transform duration-300 group-open:rotate-180" />
           </summary>
-          <ul className="divide-y divide-gray-100 dark:divide-gray-800 border-t border-gray-100 dark:border-gray-800">
-            {hidden.map((c) => (
+          <ul className="pb-2 animate-fadeIn">
+            {hidden.filter(byType).map((c) => (
               <HiddenRow
                 key={keyOf(c)}
                 def={c}
