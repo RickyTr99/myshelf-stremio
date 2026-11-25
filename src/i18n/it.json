@@ -1,0 +1,45 @@
+{
+  "variant": {
+    "base": "{x}",
+    "latest": "{x}: novità",
+    "toprated": "{x}: i più votati",
+    "originals": "{x}: originali",
+    "top10": "{x}: top 10",
+    "top50": "{x}: top 50"
+  },
+  "genre": {
+    "action": "Azione", "adventure": "Avventura", "animation": "Animazione", "comedy": "Commedia", "crime": "Crime",
+    "documentary": "Documentari", "drama": "Drammatici", "family": "Famiglia", "fantasy": "Fantasy", "history": "Storici",
+    "horror": "Horror", "mystery": "Mistero", "romance": "Romantici", "scifi": "Fantascienza", "thriller": "Thriller",
+    "war": "Guerra", "westerns": "Western", "musicals": "Musical", "music": "Musica", "sports": "Sport", "anime": "Anime",
+    "spy": "Spionaggio", "romantic_comedy": "Commedie romantiche", "bollywood": "Bollywood", "kids": "Bambini", "reality": "Reality"
+  },
+  "builtin": {
+    "popular": "Popolari",
+    "trending": "In tendenza",
+    "now_playing": "Al cinema",
+    "upcoming": "In arrivo",
+    "airing_today": "In onda oggi",
+    "on_the_air": "In onda",
+    "top_rated": "I più votati",
+    "new_digital": "Nuovi in digitale",
+    "most_watched": "I più visti della settimana",
+    "most_played": "I più riprodotti della settimana",
+    "anticipated": "I più attesi",
+    "anime_airing": "Anime: nuovi episodi",
+    "all": "Tutti",
+    "mcu": "Marvel Cinematic Universe",
+    "dceu": "DC Extended Universe",
+    "dcu": "DC Universe",
+    "spiderman": "Spider-Man",
+    "xmen": "X-Men",
+    "avengers": "Avengers",
+    "batman": "Batman",
+    "superman": "Superman",
+    "animation_of": "{x}: animazione",
+    "legacy_of": "{x}: classici",
+    "search": "Risultati",
+    "search_anime": "Anime",
+    "list": "Lista"
+  }
+}

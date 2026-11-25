@@ -1,0 +1,45 @@
+{
+  "variant": {
+    "base": "{x}",
+    "latest": "Latest {x}",
+    "toprated": "Top Rated {x}",
+    "originals": "{x} Originals",
+    "top10": "{x} Top 10",
+    "top50": "{x} Top 50"
+  },
+  "genre": {
+    "action": "Action", "adventure": "Adventure", "animation": "Animation", "comedy": "Comedy", "crime": "Crime",
+    "documentary": "Documentaries", "drama": "Drama", "family": "Family", "fantasy": "Fantasy", "history": "History",
+    "horror": "Horror", "mystery": "Mystery", "romance": "Romance", "scifi": "Sci-Fi", "thriller": "Thriller",
+    "war": "War", "westerns": "Westerns", "musicals": "Musicals", "music": "Music", "sports": "Sports", "anime": "Anime",
+    "spy": "Spy", "romantic_comedy": "Romantic Comedy", "bollywood": "Bollywood", "kids": "Kids", "reality": "Reality"
+  },
+  "builtin": {
+    "popular": "Popular",
+    "trending": "Trending",
+    "now_playing": "In Theaters",
+    "upcoming": "Upcoming",
+    "airing_today": "Airing Today",
+    "on_the_air": "On the Air",
+    "top_rated": "Top Rated",
+    "new_digital": "New on Digital",
+    "most_watched": "Most Watched This Week",
+    "most_played": "Most Played This Week",
+    "anticipated": "Most Anticipated",
+    "anime_airing": "Anime: New Episodes",
+    "all": "All",
+    "mcu": "Marvel Cinematic Universe",
+    "dceu": "DC Extended Universe",
+    "dcu": "DC Universe",
+    "spiderman": "Spider-Man",
+    "xmen": "X-Men",
+    "avengers": "Avengers",
+    "batman": "Batman",
+    "superman": "Superman",
+    "animation_of": "{x} Animation",
+    "legacy_of": "{x} Legacy",
+    "search": "Search",
+    "search_anime": "Anime",
+    "list": "List"
+  }
+}

@@ -1,0 +1,14 @@
+# segreti e dati locali
+.env
+*.env
+data/
+riferimento/
+LOCALE.md
+node_modules/
+dist/
+!.env.example
+/collections-*.json
+
+# note di lavoro, non pubbliche
+CLAUDE.md
+docs/

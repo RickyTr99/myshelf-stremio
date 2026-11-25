@@ -1,0 +1,280 @@
+// Predefined catalogs, resolved from their ID: <family>_<key>[_<variant>]_<movies|series>.
+//
+//   genre_<g>[_latest|_toprated]_*          e.g. genre_scifi_toprated_movies
+//   studio_<s>[_latest|_toprated]_*         e.g. studio_marvel_movies, studio_hbo_series
+//   franchise_<f>_*                         e.g. franchise_mcu_movies, franchise_batman_movies
+//   network_<n>[_latest|_toprated]_series   e.g. network_pbs_series
+//   service_<svc>[_latest|_toprated|_originals|_top50]_*   e.g. service_netflix_latest_movies
+//   chart_<svc>_*                           top 10 of a streaming service, e.g. chart_netflix_movies
+//   tmdb_<popular|trending|now_playing|upcoming|airing_today|on_the_air|top_rated|new_digital|all>_*
+//   trakt_<most_watched|most_played|trending|popular|anticipated>_*
+//   mdblist_<listId>_*     anime_airing_series
+import { t } from '../i18n/index.ts';
+import type { Kind, SourceDef, TmdbParams } from '../types.ts';
+import { SERVICES } from './services.ts';
+
+export interface Builtin {
+  type: Kind;
+  name: string;
+  source: SourceDef;
+}
+
+type PerType = { movie?: TmdbParams; series?: TmdbParams };
+
+/** Genre slug → discover filters per type (TMDB genre/keyword IDs). */
+const GENRES: Record<string, PerType> = {
+  action: { movie: { with_genres: '28' }, series: { with_genres: '10759' } },
+  adventure: { movie: { with_genres: '12' }, series: { with_genres: '10759' } },
+  animation: { movie: { with_genres: '16' }, series: { with_genres: '16' } },
+  comedy: { movie: { with_genres: '35' }, series: { with_genres: '35' } },
+  crime: { movie: { with_genres: '80' }, series: { with_genres: '80' } },
+  documentary: { movie: { with_genres: '99' }, series: { with_genres: '99' } },
+  drama: { movie: { with_genres: '18' }, series: { with_genres: '18' } },
+  family: { movie: { with_genres: '10751' }, series: { with_genres: '10751' } },
+  fantasy: { movie: { with_genres: '14' }, series: { with_genres: '10765' } },
+  history: { movie: { with_genres: '36' }, series: { with_genres: '10768' } },
+  horror: { movie: { with_genres: '27' }, series: { with_keywords: '315058' } },
+  mystery: { movie: { with_genres: '9648' }, series: { with_genres: '9648' } },
+  romance: { movie: { with_genres: '10749' }, series: { with_keywords: '9840' } },
+  scifi: { movie: { with_genres: '878' }, series: { with_genres: '10765' } },
+  thriller: { movie: { with_genres: '53' }, series: { with_keywords: '316362' } },
+  war: { movie: { with_genres: '10752' }, series: { with_genres: '10768' } },
+  westerns: { movie: { with_genres: '37' }, series: { with_genres: '37' } },
+  musicals: { movie: { with_genres: '10402' } },
+  music: { movie: { with_genres: '10402' } },
+  sports: { movie: { with_keywords: '6075' }, series: { with_keywords: '6075' } },
+  anime: { movie: { with_genres: '16', with_keywords: '210024' }, series: { with_genres: '16', with_keywords: '210024' } },
+  spy: { movie: { with_keywords: '470' }, series: { with_keywords: '470' } },
+  romantic_comedy: { movie: { with_genres: '10749,35' }, series: { with_genres: '35', with_keywords: '9840' } },
+  bollywood: { movie: { with_original_language: 'hi' }, series: { with_original_language: 'hi' } },
+  kids: { series: { with_genres: '10762' } },
+  reality: { series: { with_genres: '10764' } },
+};
+
+interface Studio {
+  label: string;
+  /** i18n key with {x} = label of `of` (e.g. "Marvel Animation"). */
+  labelKey?: string;
+  of?: string;
+  movie?: TmdbParams;
+  series?: TmdbParams;
+}
+
+interface Franchise {
+  labelKey: string;
+  movie?: TmdbParams;
+  series?: TmdbParams;
+  /** Union of TMDB collections (movies only). */
+  collections?: number[];
+}
+
+const FRANCHISES: Record<string, Franchise> = {
+  mcu: { labelKey: 'mcu', movie: { with_keywords: '180547', sort_by: 'primary_release_date.asc' } },
+  dceu: { labelKey: 'dceu', movie: { with_keywords: '229266', sort_by: 'primary_release_date.asc' } },
+  dcu: { labelKey: 'dcu', movie: { with_keywords: '312528' }, series: { with_keywords: '312528' } },
+  spiderman: { labelKey: 'spiderman', collections: [556, 125574, 531241, 573436] },
+  xmen: { labelKey: 'xmen', collections: [748] },
+  avengers: { labelKey: 'avengers', collections: [86311] },
+  batman: { labelKey: 'batman', collections: [120794, 263, 948485] },
+  superman: { labelKey: 'superman', collections: [8537] },
+};
+
+const STUDIOS: Record<string, Studio> = {
+  marvel: { label: 'Marvel', movie: { with_companies: '420' }, series: { with_companies: '420|38679' } },
+  marvel_animation: {
+    label: 'Marvel', labelKey: 'builtin.animation_of',
+    movie: { with_companies: '420|7505|13252', with_genres: '16' }, series: { with_companies: '420|7505|13252|38679', with_genres: '16' },
+  },
+  marvel_legacy: { label: 'Marvel', labelKey: 'builtin.legacy_of', movie: { with_companies: '7505', without_companies: '420' } },
+  dc: { label: 'DC', movie: { with_companies: '429|9993|184898' }, series: { with_companies: '429|9993|184898' } },
+  dc_animation: {
+    label: 'DC', labelKey: 'builtin.animation_of',
+    movie: { with_companies: '429|9993|184898', with_genres: '16' }, series: { with_companies: '429|9993|184898', with_genres: '16' },
+  },
+  a24: { label: 'A24', movie: { with_companies: '41077' }, series: { with_companies: '41077' } },
+  pixar: { label: 'Pixar', movie: { with_companies: '3' }, series: { with_companies: '3' } },
+  disney_animated: { label: 'Disney Animation', movie: { with_companies: '6125' }, series: { with_companies: '3475' } },
+  ghibli: { label: 'Studio Ghibli', movie: { with_companies: '10342' }, series: { with_companies: '10342' } },
+  lucasfilm: { label: 'Lucasfilm', movie: { with_companies: '1' }, series: { with_companies: '1' } },
+  warner: { label: 'Warner Bros.', movie: { with_companies: '174' }, series: { with_companies: '1957' } },
+  blumhouse: { label: 'Blumhouse', movie: { with_companies: '3172' }, series: { with_companies: '68884' } },
+  universal: { label: 'Universal', movie: { with_companies: '33' }, series: { with_companies: '26727' } },
+  sony: { label: 'Sony Pictures', movie: { with_companies: '34|5' }, series: { with_companies: '11073' } },
+  paramount: { label: 'Paramount', movie: { with_companies: '4' }, series: { with_companies: '9223' } },
+  '20th_century': { label: '20th Century', movie: { with_companies: '25|127928' }, series: { with_companies: '21659' } },
+  lionsgate: { label: 'Lionsgate', movie: { with_companies: '1632' }, series: { with_companies: '28523' } },
+  new_line: { label: 'New Line Cinema', movie: { with_companies: '12' } },
+  canalplus: { label: 'Canal+', movie: { with_companies: '104' }, series: { with_companies: '104' } },
+  dreamworks: { label: 'DreamWorks', movie: { with_companies: '521|7' }, series: { with_companies: '42141' } },
+  illumination: { label: 'Illumination', movie: { with_companies: '6704' } },
+  legendary: { label: 'Legendary', movie: { with_companies: '923' }, series: { with_companies: '54629' } },
+  // HBO films and the HBO network
+  hbo: { label: 'HBO', movie: { with_companies: '3268' }, series: { with_networks: '49' } },
+};
+
+const NETWORKS: Record<string, { label: string; id: number }> = {
+  natgeo: { label: 'National Geographic', id: 43 },
+  discovery: { label: 'Discovery', id: 64 },
+  history: { label: 'History', id: 65 },
+  pbs: { label: 'PBS', id: 14 },
+  hbo: { label: 'HBO', id: 49 },
+  bbc: { label: 'BBC One', id: 4 },
+};
+
+type Variant = 'base' | 'latest' | 'toprated' | 'originals' | 'top50';
+
+function variantParams(type: Kind, v: Variant): TmdbParams {
+  const date = type === 'movie' ? 'primary_release_date' : 'first_air_date';
+  if (v === 'latest') return { sort_by: `${date}.desc`, [`${date}.lte`]: '$today', 'vote_count.gte': type === 'movie' ? 10 : 5 };
+  if (v === 'toprated') return { sort_by: 'vote_average.desc', 'vote_count.gte': type === 'movie' ? 500 : 200 };
+  return { sort_by: 'popularity.desc', 'vote_count.gte': type === 'movie' ? 30 : 10 };
+}
+
+const discover = (type: Kind, params: TmdbParams, maxItems?: number): SourceDef => ({
+  kind: 'tmdb',
+  path: type === 'movie' ? '/discover/movie' : '/discover/tv',
+  params,
+  ...(maxItems ? { maxItems } : {}),
+});
+
+/** Split "<key>[_latest|_toprated|_originals]" where <key> must exist in `table`. */
+function splitVariant<T>(rest: string, table: Record<string, T>): { key: string; variant: Variant } | undefined {
+  if (table[rest]) return { key: rest, variant: 'base' };
+  const m = /^(.+)_(latest|toprated|originals|top50)$/.exec(rest);
+  if (m && table[m[1]]) return { key: m[1], variant: m[2] as Variant };
+  return undefined;
+}
+
+const named = (lang: string, v: Variant, label: string) => t(lang, `variant.${v}`, label);
+
+/** TMDB company or network whose logo represents a predefined catalog (used for collection covers). */
+export interface Brand { kind: 'company' | 'network'; id: number }
+
+export function catalogBrand(id: string): Brand | undefined {
+  const tv = id.endsWith('_series');
+  const stem = id.replace(/_(movies|series)$/, '');
+  let x: RegExpExecArray | null;
+  if ((x = /^studio_(.+)$/.exec(stem))) {
+    const s = splitVariant(x[1], STUDIOS);
+    const st = s && STUDIOS[s.key];
+    const p = st && (tv ? st.series ?? st.movie : st.movie ?? st.series);
+    if (p?.with_networks) return { kind: 'network', id: Number(String(p.with_networks).split('|')[0]) };
+    if (p?.with_companies) return { kind: 'company', id: Number(String(p.with_companies).split('|')[0]) };
+    return undefined;
+  }
+  if ((x = /^network_(.+)$/.exec(stem))) {
+    const s = splitVariant(x[1], NETWORKS);
+    return s && { kind: 'network', id: NETWORKS[s.key].id };
+  }
+  if ((x = /^(?:service|chart)_(.+)$/.exec(stem))) {
+    const s = splitVariant(x[1], SERVICES);
+    const n = s && SERVICES[s.key].network;
+    return n ? { kind: 'network', id: n } : undefined;
+  }
+  return undefined;
+}
+
+export function resolveBuiltin(id: string, language: string): Builtin | undefined {
+  const m = /^(.+)_(movies|series)$/.exec(id);
+  if (!m) return undefined;
+  const type: Kind = m[2] === 'movies' ? 'movie' : 'series';
+  const tv = type === 'series';
+  const stem = m[1];
+  const B = (name: string, source: SourceDef): Builtin => ({ type, name, source });
+  const b = (key: string) => t(language, `builtin.${key}`);
+
+  // TMDB lists
+  switch (stem) {
+    case 'tmdb_popular': return B(b('popular'), { kind: 'tmdb', path: tv ? '/tv/popular' : '/movie/popular' });
+    case 'tmdb_trending': return B(b('trending'), { kind: 'tmdb', path: tv ? '/trending/tv/week' : '/trending/movie/week' });
+    case 'tmdb_now_playing': return tv ? undefined : B(b('now_playing'), { kind: 'tmdb', path: '/movie/now_playing' });
+    case 'tmdb_upcoming': return B(b('upcoming'), tv
+      ? discover(type, { sort_by: 'popularity.desc', 'first_air_date.gte': '$today+1d' })
+      : { kind: 'tmdb', path: '/movie/upcoming' });
+    case 'tmdb_airing_today': return tv ? B(b('airing_today'), { kind: 'tmdb', path: '/tv/airing_today' }) : undefined;
+    case 'tmdb_on_the_air': return tv ? B(b('on_the_air'), { kind: 'tmdb', path: '/tv/on_the_air' }) : undefined;
+    case 'tmdb_top_rated': return B(b('top_rated'), { kind: 'tmdb', path: tv ? '/tv/top_rated' : '/movie/top_rated' });
+    case 'tmdb_new_digital': return tv ? undefined : B(b('new_digital'), discover(type, {
+      sort_by: 'primary_release_date.desc', with_release_type: '4', region: '$region',
+      'release_date.lte': '$today', 'vote_count.gte': 10,
+    }));
+    case 'tmdb_all': return B(b('all'), discover(type, { sort_by: 'popularity.desc' }));
+    case 'anime_airing': return tv ? B(b('anime_airing'), { kind: 'anime_airing', days: 7 }) : undefined;
+  }
+
+  let x: RegExpExecArray | null;
+
+  // Trakt
+  if ((x = /^trakt_(most_watched|most_played|trending|popular|anticipated)$/.exec(stem))) {
+    const kind = tv ? 'shows' : 'movies';
+    const path = { most_watched: 'watched/weekly', most_played: 'played/weekly', trending: 'trending', popular: 'popular', anticipated: 'anticipated' }[x[1]]!;
+    return B(b(x[1]), { kind: 'trakt', path: `/${kind}/${path}` });
+  }
+
+  // MDBList
+  if ((x = /^mdblist_(\d+)$/.exec(stem))) return B(`${b('list')} ${x[1]}`, { kind: 'mdblist', listId: Number(x[1]) });
+
+  // Genres
+  if ((x = /^genre_(.+)$/.exec(stem))) {
+    const s = splitVariant(x[1], GENRES);
+    const g = s && GENRES[s.key][type];
+    if (!s || !g || s.variant === 'originals' || s.variant === 'top50') return undefined;
+    return B(named(language, s.variant, t(language, `genre.${s.key}`)), discover(type, { ...variantParams(type, s.variant), ...g }));
+  }
+
+  // Studios
+  if ((x = /^studio_(.+)$/.exec(stem))) {
+    const s = splitVariant(x[1], STUDIOS);
+    if (!s || s.variant === 'originals' || s.variant === 'top50') return undefined;
+    const st = STUDIOS[s.key];
+    const p = st[type];
+    if (!p) return undefined;
+    const label = st.labelKey ? t(language, st.labelKey, st.label) : st.label;
+    return B(named(language, s.variant, label), discover(type, { ...variantParams(type, s.variant), ...p }));
+  }
+
+  // Franchises
+  if ((x = /^franchise_(.+)$/.exec(stem))) {
+    const f = FRANCHISES[x[1]];
+    if (!f) return undefined;
+    if (f.collections) return tv ? undefined : B(b(f.labelKey), { kind: 'tmdb_collections', ids: f.collections });
+    const p = f[type];
+    return p ? B(b(f.labelKey), discover(type, p)) : undefined;
+  }
+
+  // TV networks
+  if ((x = /^network_(.+)$/.exec(stem))) {
+    const s = splitVariant(x[1], NETWORKS);
+    if (!s || !tv || s.variant === 'originals' || s.variant === 'top50') return undefined;
+    const n = NETWORKS[s.key];
+    return B(named(language, s.variant, n.label), discover(type, { ...variantParams(type, s.variant), with_networks: String(n.id) }));
+  }
+
+  // Top 10 of a streaming service
+  if ((x = /^chart_(.+)$/.exec(stem)) && SERVICES[x[1]]) {
+    return B(t(language, 'variant.top10', SERVICES[x[1]].label), { kind: 'chart', service: x[1] });
+  }
+
+  // Streaming services
+  if ((x = /^service_(.+)$/.exec(stem))) {
+    const s = splitVariant(x[1], SERVICES);
+    if (!s) return undefined;
+    return streaming(type, s.key, s.variant, language);
+  }
+  return undefined;
+}
+
+function streaming(type: Kind, key: string, variant: Variant, language: string): Builtin | undefined {
+  const svc = SERVICES[key];
+  if (variant === 'originals') {
+    if (type !== 'series' || !svc.network) return undefined;
+    return { type, name: named(language, variant, svc.label), source: discover(type, { ...variantParams(type, 'base'), with_networks: String(svc.network) }) };
+  }
+  const params: TmdbParams = {
+    ...variantParams(type, variant === 'top50' ? 'base' : variant),
+    with_watch_providers: String(svc.provider),
+    watch_region: svc.region ?? '$region',
+    with_watch_monetization_types: 'flatrate',
+  };
+  return { type, name: named(language, variant, svc.label), source: discover(type, params, variant === 'top50' ? 50 : undefined) };
+}

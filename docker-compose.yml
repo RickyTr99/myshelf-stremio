@@ -1,0 +1,12 @@
+# Example: copy .env.example to .env, put your keys in it, then `docker compose up -d`.
+services:
+  myshelf:
+    image: ghcr.io/rickytr99/myshelf-stremio:latest
+    build: .
+    container_name: myshelf
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "7000:7000"
+    volumes:
+      - ./data:/data

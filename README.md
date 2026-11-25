@@ -1,0 +1,132 @@
+# MyShelf
+
+Self-hosted **catalog addon** for [Stremio](https://www.stremio.com) and Nuvio:
+compose your home with rows from TMDB, Trakt, MDBList and AniList, merged rows, daily rotation and collections.
+One container, SQLite, no other services. Free software (AGPL-3.0-or-later), **bring your own API keys**.
+
+> Status: early (phase 1). Catalogs, profiles from JSON and collections work; the web editor and the metadata
+> (`meta`) resource are next. Until then, clients open titles with Cinemeta (all IDs are IMDb `tt…`).
+
+## Features
+
+- **Rows from many sources**: TMDB (trending, popular, any `discover` query with rolling dates like `$today-90d`),
+  Trakt (most watched, trending, anticipated…), MDBList lists, anime with a new episode this week (AniList),
+  top 10 of streaming services.
+- **Merged rows**: several catalogs in one row, interleaved or one after the other.
+- **Daily or weekly shuffle**: static lists feel new every day.
+- **Never an empty home**: every catalog keeps its last good response and serves it when a source is down.
+- **~250 predefined catalogs** for collections: genres, studios, franchises, streaming services, TV networks.
+  They are hidden from the home and reachable from Nuvio collections.
+- **Profiles**: one profile = one home, each with its own secret install URL.
+- **Import** of a profile exported from Xperience: rows, merged rows and collections are translated into MyShelf's own format and catalog IDs.
+- Localized titles, posters and logos (TMDB), catalog names in English and Italian.
+
+## Quick start (Docker)
+
+```sh
+git clone https://github.com/RickyTr99/myshelf-stremio.git myshelf && cd myshelf
+cp .env.example .env          # put your TMDB token in it (required); Trakt and MDBList are optional
+mkdir -p data/profiles && cp examples/profile.json data/profiles/home.json
+docker compose up -d --build
+docker compose logs myshelf   # prints the install URL of each profile
+```
+
+Install the printed `…/manifest.json` URL in Stremio or Nuvio. Behind a reverse proxy, set `BASE_URL` so the
+printed links use your domain (clients need HTTPS, except on localhost).
+
+For Nuvio collections: download `…/<token>/collections.json` (same URL as the manifest, different file) and import it in Nuvio.
+
+## Profiles
+
+A profile is a JSON file in `data/profiles/` (loaded at startup; the file name becomes the profile slug), or imported
+with the CLI:
+
+```sh
+docker compose exec myshelf node dist/cli.js import /data/my-export.json --slug home
+docker compose exec myshelf node dist/cli.js list            # install URLs
+docker compose exec myshelf node dist/cli.js catalogs home   # what is served, what is disabled and why
+docker compose exec myshelf node dist/cli.js token home --new  # new secret URL (reinstall the addon)
+```
+
+The token is generated once and kept in the database; to pin it, add `"token": "…"` (16+ characters) to the file.
+
+### Format
+
+```jsonc
+{
+  "name": "Home",
+  "language": "en-US",          // TMDB language for titles, descriptions, posters
+  "region": "US",               // country for watch providers and release dates
+  "catalogs": [                 // home rows, in order
+    { "id": "tmdb_trending_movies", "type": "movie", "name": "Trending", "source": { "kind": "builtin" } },
+    { "id": "my_row", "type": "series", "name": "…", "home": false, "shuffle": "daily", "hideUnreleased": true,
+      "posterShape": "landscape", "source": { … } }
+  ],
+  "collections": [ … ],         // Nuvio collections (catalogSources by catalogId; the addonId is filled in)
+  "search": { "enabled": true, "anime": true }
+}
+```
+
+| `source.kind` | Fields | Notes |
+|---|---|---|
+| `builtin` | — | resolved from the catalog `id`, see below |
+| `tmdb` | `path`, `params`, `maxItems` | any TMDB list endpoint (`/discover/movie`, `/trending/tv/week`, `/movie/now_playing`…). Values may use `$today`, `$today-30d`, `$today+1w`, `$today-6m`, `$region` |
+| `tmdb_collections` | `ids` | TMDB collections (franchises) merged by release date |
+| `trakt` | `path` | e.g. `/movies/watched/weekly`; needs `TRAKT_CLIENT_ID` |
+| `mdblist` | `listId` | needs `MDBLIST_API_KEY` |
+| `anime_airing` | `days` | anime with an episode aired in the last N days |
+| `chart` | `service`, `region` | top 10 of a service (see below) |
+| `merged` | `members`, `strategy` | `interleave` (default) or `sequential`; members are catalog IDs |
+
+Predefined IDs, `<family>_<key>[_<variant>]_<type>` (`<type>` is `movies` or `series`):
+
+| ID | Example |
+|---|---|
+| `genre_<genre>[_latest\|_toprated]_<type>` | `genre_scifi_toprated_movies` |
+| `studio_<studio>[_latest\|_toprated]_<type>` | `studio_a24_movies`, `studio_hbo_series` |
+| `franchise_<mcu\|dceu\|dcu\|spiderman\|xmen\|avengers\|batman\|superman>_<type>` | `franchise_mcu_movies` |
+| `network_<natgeo\|discovery\|history\|pbs\|hbo\|bbc>[_latest\|_toprated]_series` | `network_pbs_series` |
+| `service_<service>[_latest\|_toprated\|_originals\|_top50]_<type>` | `service_netflix_latest_movies` |
+| `chart_<service>_<type>` (top 10, see below) | `chart_netflix_series` |
+| `tmdb_<popular\|trending\|now_playing\|upcoming\|airing_today\|on_the_air\|top_rated\|new_digital\|all>_<type>` | `tmdb_trending_series` |
+| `trakt_<most_watched\|most_played\|trending\|popular\|anticipated>_<type>` | `trakt_anticipated_movies` |
+| `mdblist_<listId>_<type>`, `anime_airing_series` | `mdblist_2477_movies` |
+
+The full list of genres, studios and services is in `src/catalogs/registry.ts` and `src/catalogs/services.ts`.
+
+### Streaming charts
+
+FlixPatrol has no public API. With `CHARTS_FLIXPATROL=true` its pages are read (this can stop working at any time,
+and it is often blocked); otherwise, or when it fails, the chart is approximated with TMDB: the most popular titles
+on that service in your region (films from the last year, series with an episode in the last three months).
+
+## Configuration
+
+| Variable | Default | |
+|---|---|---|
+| `TMDB_TOKEN` / `TMDB_API_KEY` | — | **required** |
+| `TRAKT_CLIENT_ID` | — | enables Trakt rows |
+| `MDBLIST_API_KEY` | — | enables MDBList rows |
+| `BASE_URL` | — | public URL, used in printed links |
+| `PORT` / `LISTEN_HOST` | `7000` / `0.0.0.0` | |
+| `DATA_DIR` | `data` (`/data` in Docker) | SQLite database and profile files |
+| `PAGE_SIZE` | `50` | items per catalog page |
+| `CATALOG_TTL` | `10800` | seconds a catalog stays fresh (served stale up to 4× while refreshing) |
+| `CHARTS_FLIXPATROL` | `false` | see above |
+
+## Development
+
+Node 22.18+ runs the TypeScript sources directly.
+
+```sh
+npm install --include=dev
+npm run dev        # server on :7000 with .env
+npm test
+npm run build      # dist/ for production
+```
+
+## Credits and license
+
+AGPL-3.0-or-later, see `LICENSE` and `NOTICE`.
+This product uses the TMDB API but is not endorsed or certified by TMDB. TMDB and IMDb data are for non-commercial use.
+Anime ID mappings from [ARM](https://arm.haglund.dev). Not affiliated with Stremio, Nuvio or Xperience.
