@@ -71,6 +71,8 @@ export interface Profile {
   collections?: NuvioCollection[];
   /** Search catalogs (default: enabled, with a separate anime search). */
   search?: { enabled?: boolean; anime?: boolean };
+  /** Details pages (meta resource). Default on; false leaves them to the client's other addons. */
+  meta?: boolean;
 }
 
 export interface NuvioCatalogSource { addonId: string; type: string; catalogId: string; genre: string | null }

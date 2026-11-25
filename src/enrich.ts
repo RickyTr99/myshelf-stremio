@@ -7,7 +7,7 @@ import { IMG, tmdbFetch, tmdbGet, tmdbType } from './sources/tmdb.ts';
 import type { Kind, MetaPreview, Ref } from './types.ts';
 import { mapLimit } from './util/async.ts';
 
-interface Details {
+export interface Details {
   id: number;
   imdb_id?: string | null;
   title?: string;
@@ -39,14 +39,14 @@ export interface Enriched extends MetaPreview {
 
 type Stored = Enriched | { missing: true };
 
-function pickLogo(d: Details, lang2: string): string | undefined {
+export function pickLogo(d: Details, lang2: string): string | undefined {
   const logos = d.images?.logos ?? [];
   const best = (iso: string | null) => logos.filter((l) => l.iso_639_1 === iso).sort((a, b) => b.vote_average - a.vote_average)[0];
   const l = best(lang2) ?? best('en') ?? logos[0];
   return l ? `${IMG}/w500${l.file_path}` : undefined;
 }
 
-function releaseInfo(type: Kind, d: Details): string | undefined {
+export function releaseInfo(type: Kind, d: Details): string | undefined {
   if (type === 'movie') return d.release_date?.slice(0, 4) || undefined;
   const from = d.first_air_date?.slice(0, 4);
   if (!from) return undefined;

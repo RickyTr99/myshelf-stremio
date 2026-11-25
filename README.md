@@ -25,6 +25,12 @@ One container, SQLite, no other services. Free software (AGPL-3.0-or-later), **b
   studio/network logo or the folder title, 16:9 or square like the tile.
 - **Profiles**: one profile = one home, each with its own secret install URL.
 - **Import** of a profile exported from Xperience: rows, merged rows and collections are translated into MyShelf's own format and catalog IDs.
+- **Details pages** (`meta`): movies and series from TMDB in the profile's language (English where a translation is
+  missing): every episode with title, plot and thumbnail, cast with photos, trailers, age rating, season posters.
+  **Anime** episodes get the Kitsu IDs stream addons expect (`kitsu:<entry>:<episode>`): one-entry shows like
+  Dragon Ball Z or One Piece are numbered across seasons (titles show the absolute number), split shows like
+  Attack on Titan point each part to its own entry. IDs `tt…`, `tmdb:…` and `kitsu:…` (also those left in a client's
+  history by other addons). Can be switched off per profile (Settings): the client then uses its other addons.
 - Localized titles, posters and logos (TMDB), catalog names in English and Italian.
 
 ## Quick start (Docker)
@@ -148,4 +154,5 @@ The editor (`web/`) is React + Vite + Tailwind, with its own `package.json`; tex
 
 AGPL-3.0-or-later, see `LICENSE` and `NOTICE`.
 This product uses the TMDB API but is not endorsed or certified by TMDB. TMDB and IMDb data are for non-commercial use.
-Anime ID mappings from [ARM](https://arm.haglund.dev). Not affiliated with Stremio, Nuvio or Xperience.
+Anime ID mappings from [ARM](https://arm.haglund.dev) and [Fribb's anime-lists](https://github.com/Fribb/anime-lists)
+(downloaded daily by each installation), episode counts from [Kitsu](https://kitsu.io). Not affiliated with Stremio, Nuvio or Xperience.
