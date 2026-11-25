@@ -1,5 +1,6 @@
 // JSON over HTTP with timeout, a retry on 429/5xx and a stale-tolerant cache.
 import { cached } from './cache.ts';
+import { recordRequest } from './status.ts';
 import type { Limiter } from './util/async.ts';
 
 /** Sent with every request: some APIs (Trakt) refuse requests without an application name. */
@@ -45,14 +46,19 @@ export async function fetchJson<T>(url: string, opts: FetchOptions = {}): Promis
       res = await (opts.limiter ? opts.limiter.run(doFetch) : doFetch());
     } catch (e) {
       if (attempt < 1) { await sleep(500); continue; }
+      recordRequest(url, false, (e as Error).message);
       throw new HttpError(0, `${label}: ${(e as Error).message}`);
     }
-    if (res.ok) return (await res.json()) as T;
+    if (res.ok) {
+      recordRequest(url, true, undefined, res.headers);
+      return (await res.json()) as T;
+    }
     if ((res.status === 429 && attempt < 4) || (res.status >= 500 && attempt < 2)) {
       const wait = Number(res.headers.get('retry-after')) * 1000 || 1000 * (attempt + 1);
       await sleep(Math.min(wait, 10000));
       continue;
     }
+    recordRequest(url, false, `HTTP ${res.status}`, res.headers);
     throw new HttpError(res.status, `${label}: HTTP ${res.status}`);
   }
 }

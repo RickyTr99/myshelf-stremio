@@ -1,9 +1,10 @@
 // Catalog requests: source → references → (merge, shuffle) → enrichment → filters.
 // Every response is cached; if a refresh fails or comes back empty, the last good response is served.
-import { cacheGet, cacheSet, cached, RejectedValue } from '../cache.ts';
+import { cacheGet, cacheSet, cached, RejectedValue, trackStale } from '../cache.ts';
 import { config } from '../config.ts';
 import { enrich, stripInternal, type Enriched } from '../enrich.ts';
 import { log } from '../log.ts';
+import { recordCatalog, StaleData } from '../status.ts';
 import { catalogKey, typeFromId, type ResolvedCatalog } from '../profile/resolve.ts';
 import type { LoadedProfile } from '../profile/store.ts';
 import { listAnimeAiring } from '../sources/anime.ts';
@@ -111,10 +112,19 @@ export async function getCatalog(p: LoadedProfile, type: string, id: string, ext
   const lastGood = `lg:${p.slug}:${type}:${id}:${genre ?? ''}:${skip}`;
   try {
     return await cached<MetaPreview[]>(key, { ttl: config.catalogTtl, swr: 4, reject: (v) => v.length === 0 && skip === 0 }, async () => {
-      const refs = await pageRefs(p, c, ctx, skip, config.pageSize);
-      const metas = finalize(c, await enrich(refs, ctx.language));
-      if (metas.length) cacheSet(lastGood, metas);
-      return metas;
+      // Outcome recorded here: a failed refresh may still be answered with the stored copy, without an error.
+      const track = !genre && skip === 0;
+      try {
+        const { value: refs, stale } = await trackStale(() => pageRefs(p, c, ctx, skip, config.pageSize));
+        const metas = finalize(c, await enrich(refs, ctx.language));
+        if (metas.length) cacheSet(lastGood, metas);
+        // Built, but from a source's old answer: the row works, its data could not be refreshed.
+        if (track) recordCatalog(p.slug, type, id, !metas.length ? new Error('empty') : stale.length ? new StaleData(stale[0]!) : undefined);
+        return metas;
+      } catch (e) {
+        if (track) recordCatalog(p.slug, type, id, e);
+        throw e;
+      }
     });
   } catch (e) {
     const lg = cacheGet<MetaPreview[]>(lastGood);

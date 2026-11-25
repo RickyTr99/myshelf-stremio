@@ -2,6 +2,7 @@
 // The login token lasts a month; it is kept in memory and renewed on a 401.
 import { cached } from '../cache.ts';
 import { HttpError, USER_AGENT } from '../http.ts';
+import { recordRequest } from '../status.ts';
 import { getKey } from '../secrets.ts';
 
 const BASE = 'https://api4.thetvdb.com/v4';
@@ -17,6 +18,7 @@ async function login(key: string): Promise<string> {
     body: JSON.stringify({ apikey: key }),
     signal: AbortSignal.timeout(10_000),
   });
+  recordRequest(`${BASE}/login`, res.ok, res.ok ? undefined : `login: HTTP ${res.status}`);
   if (!res.ok) throw new HttpError(res.status, `TVDB login: HTTP ${res.status}`);
   const d = (await res.json()) as { data?: { token?: string } };
   if (!d.data?.token) throw new Error('TVDB login: no token');
@@ -37,6 +39,7 @@ async function get<T>(path: string): Promise<T> {
       token = undefined;
       continue;
     }
+    recordRequest(BASE + path, res.ok, res.ok ? undefined : `HTTP ${res.status}`);
     if (!res.ok) throw new HttpError(res.status, `TVDB ${path.split('?')[0]}: HTTP ${res.status}`);
     return (await res.json()) as T;
   }
