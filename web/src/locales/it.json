@@ -1,0 +1,82 @@
+{
+  "nav": {
+    "home": "Home",
+    "install": "Installa"
+  },
+  "menu": {
+    "theme_dark": "Tema scuro",
+    "theme_light": "Tema chiaro",
+    "language": "English",
+    "logout": "Esci",
+    "profile": "Profilo"
+  },
+  "login": {
+    "title": "Accedi",
+    "password": "Password",
+    "submit": "Entra",
+    "wrong": "Password errata",
+    "locked": "Troppi tentativi, riprova tra 15 minuti",
+    "disabled": "Editor spento",
+    "disabled_hint": "Imposta UI_PASSWORD nel file .env e riavvia"
+  },
+  "common": {
+    "save": "Salva",
+    "cancel": "Annulla",
+    "saving": "Salvataggio…",
+    "saved": "Salvato",
+    "error": "Errore",
+    "retry": "Riprova",
+    "loading": "Caricamento…",
+    "copy": "Copia",
+    "copied": "Copiato",
+    "reload": "Ricarica"
+  },
+  "home": {
+    "title": "Righe della home",
+    "summary": "{shown} in home · {hidden} nascoste",
+    "unsaved": "Modifiche non salvate",
+    "conflict": "Profilo cambiato altrove",
+    "empty": "Vuota",
+    "off": "Spenta",
+    "visible": "In home",
+    "hidden": "Nascosta",
+    "drag": "Trascina",
+    "no_profiles": "Nessun profilo",
+    "no_profiles_hint": "Metti un file in data/profiles/ o usa il comando import",
+    "leave": "Ci sono modifiche non salvate. Uscire?",
+    "hidden_rows": "Nascoste"
+  },
+  "type": {
+    "movie": "Film",
+    "series": "Serie"
+  },
+  "kind": {
+    "tmdb": "TMDB",
+    "tmdb_collections": "Saghe",
+    "trakt": "Trakt",
+    "mdblist": "MDBList",
+    "anime_airing": "Anime in onda",
+    "chart": "Classifica",
+    "merged": "Unione",
+    "search": "Ricerca",
+    "builtin": "Predefinito"
+  },
+  "reason": {
+    "unknown catalog": "Catalogo sconosciuto",
+    "no available members": "Nessun catalogo disponibile",
+    "missing": "Manca {x}"
+  },
+  "install": {
+    "title": "Installa",
+    "manifest": "Addon",
+    "manifest_hint": "Incolla l'indirizzo in Stremio o Nuvio",
+    "open_stremio": "Apri in Stremio",
+    "collections": "Collection per Nuvio",
+    "collections_hint": "Da importare in Nuvio dopo ogni modifica alle collection",
+    "download": "Scarica",
+    "secret": "L'indirizzo contiene la chiave del profilo: non condividerlo"
+  },
+  "footer": {
+    "tmdb": "Dati e immagini da TMDB. Questo prodotto usa l'API di TMDB ma non è approvato né certificato da TMDB."
+  }
+}

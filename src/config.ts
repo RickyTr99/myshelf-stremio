@@ -23,6 +23,8 @@ export const config = {
   /** Seconds a catalog response stays fresh. */
   catalogTtl: num('CATALOG_TTL', 3 * 3600),
   logLevel: process.env.LOG_LEVEL || 'info',
+  /** Password of the web editor (/ui). Empty: the editor is disabled. */
+  uiPassword: process.env.UI_PASSWORD || '',
 };
 
 export const keys = {

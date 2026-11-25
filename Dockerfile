@@ -1,4 +1,11 @@
 # syntax=docker/dockerfile:1
+FROM node:22-bookworm-slim AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --include=dev
+COPY web ./
+RUN npm run build
+
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
 # Build tools: fallback when the better-sqlite3 prebuilt binary cannot be downloaded.
@@ -14,6 +21,7 @@ ENV NODE_ENV=production DATA_DIR=/data PORT=7000
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+COPY --from=web /web/dist ./web/dist
 COPY assets ./assets
 COPY package.json LICENSE NOTICE ./
 RUN mkdir -p /data && chown node:node /data

@@ -4,8 +4,8 @@ Self-hosted **catalog addon** for [Stremio](https://www.stremio.com) and Nuvio:
 compose your home with rows from TMDB, Trakt, MDBList and AniList, merged rows, daily rotation and collections.
 One container, SQLite, no other services. Free software (AGPL-3.0-or-later), **bring your own API keys**.
 
-> Status: early (phase 1). Catalogs, profiles from JSON and collections work; the web editor and the metadata
-> (`meta`) resource are next. Until then, clients open titles with Cinemeta (all IDs are IMDb `tt…`).
+> Status: early. Catalogs, profiles and collections work; the web editor covers the order and visibility of the home
+> rows so far; the metadata (`meta`) resource is next. Until then, clients open titles with Cinemeta (all IDs are IMDb `tt…`).
 
 ## Features
 
@@ -17,6 +17,8 @@ One container, SQLite, no other services. Free software (AGPL-3.0-or-later), **b
 - **Never an empty home**: every catalog keeps its last good response and serves it when a source is down.
 - **~250 predefined catalogs** for collections: genres, studios, franchises, streaming services, TV networks.
   They are hidden from the home and reachable from Nuvio collections.
+- **Web editor** at `/ui`: reorder the home rows by dragging, show or hide them, poster preview of every row,
+  install links. Password protected, English and Italian, light and dark theme.
 - **Profiles**: one profile = one home, each with its own secret install URL.
 - **Import** of a profile exported from Xperience: rows, merged rows and collections are translated into MyShelf's own format and catalog IDs.
 - Localized titles, posters and logos (TMDB), catalog names in English and Italian.
@@ -25,7 +27,7 @@ One container, SQLite, no other services. Free software (AGPL-3.0-or-later), **b
 
 ```sh
 git clone https://github.com/RickyTr99/myshelf-stremio.git myshelf && cd myshelf
-cp .env.example .env          # put your TMDB token in it (required); Trakt and MDBList are optional
+cp .env.example .env          # TMDB token (required), editor password; Trakt and MDBList are optional
 mkdir -p data/profiles && cp examples/profile.json data/profiles/home.json
 docker compose up -d --build
 docker compose logs myshelf   # prints the install URL of each profile
@@ -33,6 +35,9 @@ docker compose logs myshelf   # prints the install URL of each profile
 
 Install the printed `…/manifest.json` URL in Stremio or Nuvio. Behind a reverse proxy, set `BASE_URL` so the
 printed links use your domain (clients need HTTPS, except on localhost).
+
+The editor is at `http://<server>:7000/ui` (set `UI_PASSWORD` to enable it). It saves to the database and, for
+profiles loaded from `data/profiles/`, rewrites the file too, so a restart keeps the changes.
 
 For Nuvio collections: download `…/<token>/collections.json` (same URL as the manifest, different file) and import it in Nuvio.
 
@@ -107,6 +112,7 @@ on that service in your region (films from the last year, series with an episode
 | `TMDB_TOKEN` / `TMDB_API_KEY` | — | **required** |
 | `TRAKT_CLIENT_ID` | — | enables Trakt rows |
 | `MDBLIST_API_KEY` | — | enables MDBList rows |
+| `UI_PASSWORD` | — | password of the web editor; empty: editor disabled |
 | `BASE_URL` | — | public URL, used in printed links |
 | `PORT` / `LISTEN_HOST` | `7000` / `0.0.0.0` | |
 | `DATA_DIR` | `data` (`/data` in Docker) | SQLite database and profile files |
@@ -123,7 +129,12 @@ npm install --include=dev
 npm run dev        # server on :7000 with .env
 npm test
 npm run build      # dist/ for production
+
+npm run dev:web    # editor on Vite's dev server, API proxied to :7000 (set MYSHELF_URL to change it)
+npm run build:web  # web/dist, served by the server under /ui
 ```
+
+The editor (`web/`) is React + Vite + Tailwind, with its own `package.json`; texts are in `web/src/locales/`.
 
 ## Credits and license
 

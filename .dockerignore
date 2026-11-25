@@ -8,3 +8,5 @@ test
 *.env
 LOCALE.md
 .git
+web/node_modules
+web/dist
