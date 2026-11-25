@@ -1,7 +1,7 @@
 // meta resource: resolve the requested ID to a TMDB title, build its details page, cache it.
-// IDs: tt… (IMDb), tmdb:<id>, kitsu:<id> (anime, also left in clients' history by other addons).
+// IDs: tt… (IMDb), tmdb:<id>; anime: kitsu:<id>, mal:<id>, anilist:<id> (also left in clients' history by other addons).
 // An unknown or unresolvable ID returns undefined: the client then asks its next metadata addon.
-import { animeByKitsu } from '../anime/mapping.ts';
+import { animeById } from '../anime/mapping.ts';
 import { cached } from '../cache.ts';
 import { findTmdbId } from '../enrich.ts';
 import { keys } from '../secrets.ts';
@@ -9,7 +9,7 @@ import type { Kind } from '../types.ts';
 import { buildMovie, buildSeries, type FullMeta } from './build.ts';
 
 /** Bump when the shape of the built meta changes, so cached copies are rebuilt. */
-const VERSION = 1;
+const VERSION = 2;
 
 interface Target { kind: Kind; tmdb: number }
 
@@ -21,9 +21,9 @@ async function resolve(type: Kind, id: string): Promise<Target | undefined> {
   }
   m = /^tmdb:(\d+)$/.exec(id);
   if (m) return { kind: type, tmdb: Number(m[1]) };
-  m = /^kitsu:(\d+)$/.exec(id);
+  m = /^(kitsu|mal|anilist):(\d+)$/.exec(id);
   if (m) {
-    const e = animeByKitsu(Number(m[1]));
+    const e = animeById(m[1] as 'kitsu' | 'mal' | 'anilist', Number(m[2]));
     if (!e) return undefined;
     if (e.tmdbTv && e.tmdbSeason !== 0 && e.type !== 'MOVIE') return { kind: 'series', tmdb: e.tmdbTv };
     if (e.tmdbMovie) return { kind: 'movie', tmdb: e.tmdbMovie };

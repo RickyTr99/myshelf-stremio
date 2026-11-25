@@ -6,6 +6,7 @@ import { cacheDelete } from '../src/cache.ts';
 import { getMeta } from '../src/meta/index.ts';
 import { buildServer } from '../src/server.ts';
 import { saveProfile } from '../src/profile/store.ts';
+import { setKey } from '../src/secrets.ts';
 
 const ctx = { language: 'it-IT', region: 'IT' };
 
@@ -15,7 +16,7 @@ const ctx = { language: 'it-IT', region: 'IT' };
 indexAnimeList([
   { type: 'TV', kitsu_id: 100, imdb_id: ['tt0000001'], themoviedb_id: { tv: 1 }, tvdb_id: 11 },
   { type: 'MOVIE', kitsu_id: 101, imdb_id: ['tt0000101'], themoviedb_id: { tv: 1 }, tvdb_id: 11, season: { tmdb: 0, tvdb: 0 } },
-  { type: 'TV', kitsu_id: 200, imdb_id: ['tt0000002'], themoviedb_id: { tv: 2 }, tvdb_id: 22, season: { tmdb: 1, tvdb: 1 } },
+  { type: 'TV', kitsu_id: 200, mal_id: 2000, anilist_id: 3000, imdb_id: ['tt0000002'], themoviedb_id: { tv: 2 }, tvdb_id: 22, season: { tmdb: 1, tvdb: 1 } },
   { type: 'TV', kitsu_id: 201, imdb_id: ['tt0000002'], themoviedb_id: { tv: 2 }, tvdb_id: 22, season: { tmdb: 2, tvdb: 2 } },
   { type: 'TV', kitsu_id: 202, imdb_id: ['tt0000002'], themoviedb_id: { tv: 2 }, tvdb_id: 22, season: { tmdb: 2, tvdb: 2 }, episode_offset: { tmdb: 2, tvdb: 2 } },
 ]);
@@ -25,6 +26,10 @@ function fakeTmdb() {
     const p = url.pathname.replace('/3', '');
     const it = url.searchParams.get('language') === 'it-IT';
     let m: RegExpExecArray | null;
+    if (url.host === 'api.mdblist.com') {
+      if (url.pathname === '/tmdb/show/1') return { ratings: [{ source: 'imdb', value: 8.8, votes: 1000 }, { source: 'tmdb', value: 81, votes: 10 }] };
+      return new Response('{}', { status: 429 });
+    }
     if (url.host === 'kitsu.io') {
       const ids = (url.searchParams.get('filter[id]') ?? '').split(',');
       return { data: ids.map((id) => ({ id, attributes: { episodeCount: id === '100' ? 5 : 3, status: 'finished' } })) };
@@ -109,6 +114,10 @@ test('meta: series episodes, Kitsu IDs for anime, English fallback, requested ID
     assert.equal(byKitsu.id, 'kitsu:202');
     assert.equal(byKitsu.videos!.length, two.videos!.length);
 
+    // MAL and AniList IDs of an entry open its show too.
+    assert.equal((await getMeta('series', 'mal:2000', ctx))!.videos!.length, two.videos!.length);
+    assert.equal((await getMeta('series', 'anilist:3000', ctx))!.id, 'anilist:3000');
+
     // Not an anime: ordinary IDs.
     const three = (await getMeta('series', 'tmdb:3', ctx))!;
     assert.ok(three.videos!.every((v) => v.id.startsWith('tt0000003:')));
@@ -122,6 +131,27 @@ test('meta: series episodes, Kitsu IDs for anime, English fallback, requested ID
   }
 });
 
+test('meta: IMDb rating from MDBList when there is a key, TMDB rating otherwise or when MDBList fails', async () => {
+  cacheDelete('fullmeta:');
+  cacheDelete('rating:');
+  const f = fakeTmdb();
+  try {
+    assert.equal((await getMeta('series', 'tmdb:1', ctx))!.imdbRating, '8.1');
+    cacheDelete('fullmeta:');
+    setKey('mdblist', 'test-key');
+    const one = (await getMeta('series', 'tmdb:1', ctx))!;
+    assert.equal(one.imdbRating, '8.8');
+    assert.deepEqual(one.links![0], { name: '8.8', category: 'imdb', url: 'https://imdb.com/title/tt0000001' });
+    // Quota used up (429): TMDB's rating, no retries.
+    const before = f.calls.length;
+    assert.equal((await getMeta('series', 'tmdb:2', ctx))!.imdbRating, '8.1');
+    assert.equal(f.calls.slice(before).filter((c) => c.startsWith('/tmdb/')).length, 1);
+  } finally {
+    setKey('mdblist', '');
+    f.restore();
+  }
+});
+
 test('meta: movie details, served over HTTP and declared in the manifest', async () => {
   cacheDelete('fullmeta:');
   const f = fakeTmdb();
@@ -129,7 +159,7 @@ test('meta: movie details, served over HTTP and declared in the manifest', async
     saveProfile('metatest', { name: 'M', language: 'it-IT', region: 'IT', catalogs: [] }, 'tok_meta_test_1234567890');
     const app = buildServer();
     const manifest = (await app.inject({ url: '/tok_meta_test_1234567890/manifest.json' })).json();
-    assert.deepEqual(manifest.resources[1], { name: 'meta', types: ['movie', 'series'], idPrefixes: ['tt', 'tmdb:', 'kitsu:'] });
+    assert.deepEqual(manifest.resources[1], { name: 'meta', types: ['movie', 'series'], idPrefixes: ['tt', 'tmdb:', 'kitsu:', 'mal:', 'anilist:'] });
 
     const res = await app.inject({ url: '/tok_meta_test_1234567890/meta/movie/tt0000500.json' });
     assert.equal(res.statusCode, 200);

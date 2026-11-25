@@ -31,6 +31,8 @@ export interface AnimeEntry {
 interface RawEntry {
   type?: string;
   kitsu_id?: number | null;
+  mal_id?: number | null;
+  anilist_id?: number | null;
   imdb_id?: string[] | string | null;
   themoviedb_id?: { tv?: number; movie?: number } | null;
   tvdb_id?: number | null;
@@ -41,6 +43,8 @@ interface RawEntry {
 let byKitsu = new Map<number, AnimeEntry>();
 let byTmdbTv = new Map<number, AnimeEntry[]>();
 let byTvdb = new Map<number, AnimeEntry[]>();
+let byMal = new Map<number, AnimeEntry>();
+let byAnilist = new Map<number, AnimeEntry>();
 let loadedAt = 0;
 
 const file = () => path.join(config.dataDir, 'anime', 'anime-list-full.json');
@@ -49,6 +53,8 @@ export function indexAnimeList(raw: RawEntry[]): void {
   const k = new Map<number, AnimeEntry>();
   const tv = new Map<number, AnimeEntry[]>();
   const tvdb = new Map<number, AnimeEntry[]>();
+  const mal = new Map<number, AnimeEntry>();
+  const anilist = new Map<number, AnimeEntry>();
   for (const r of raw) {
     if (!r.kitsu_id) continue;
     const imdb = Array.isArray(r.imdb_id) ? r.imdb_id[0] : r.imdb_id;
@@ -66,10 +72,14 @@ export function indexAnimeList(raw: RawEntry[]): void {
     k.set(e.kitsu, e);
     if (e.tmdbTv) tv.set(e.tmdbTv, [...(tv.get(e.tmdbTv) ?? []), e]);
     if (e.tvdb) tvdb.set(e.tvdb, [...(tvdb.get(e.tvdb) ?? []), e]);
+    if (r.mal_id) mal.set(r.mal_id, e);
+    if (r.anilist_id) anilist.set(r.anilist_id, e);
   }
   byKitsu = k;
   byTmdbTv = tv;
   byTvdb = tvdb;
+  byMal = mal;
+  byAnilist = anilist;
   loadedAt = Date.now();
 }
 
@@ -111,6 +121,10 @@ export function startAnimeList(): void {
 }
 
 export const animeByKitsu = (id: number) => byKitsu.get(id);
+/** Entry for an anime ID of any supported kind (kitsu, mal, anilist). */
+export function animeById(kind: 'kitsu' | 'mal' | 'anilist', id: number): AnimeEntry | undefined {
+  return (kind === 'kitsu' ? byKitsu : kind === 'mal' ? byMal : byAnilist).get(id);
+}
 
 /** Regular entries (not specials) of a TMDB show. */
 function seriesEntries(tmdbTv: number): AnimeEntry[] {

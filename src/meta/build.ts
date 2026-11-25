@@ -3,6 +3,7 @@
 import { kitsuEpisodeCounts } from '../anime/kitsu.ts';
 import { kitsuEpisode, showMapping } from '../anime/mapping.ts';
 import { pickLogo, releaseInfo, type Details } from '../enrich.ts';
+import { imdbRating } from './ratings.ts';
 import { IMG, tmdbFetch } from '../sources/tmdb.ts';
 import type { Kind } from '../types.ts';
 import { mapLimit } from '../util/async.ts';
@@ -177,10 +178,20 @@ function common(type: Kind, d: FullDetails, lang2: string, region: string): Full
   };
 }
 
+/** Replace TMDB's rating with IMDb's when MDBList has it. */
+function useImdbRating(m: FullMeta, rating: string | undefined): void {
+  if (!rating) return;
+  m.imdbRating = rating;
+  const link = m.links?.find((l) => l.category === 'imdb');
+  if (link) link.name = rating;
+  else if (m.imdb_id) m.links?.unshift({ name: rating, category: 'imdb', url: `https://imdb.com/title/${m.imdb_id}` });
+}
+
 export async function buildMovie(tmdbId: number, language: string, region: string): Promise<FullMeta> {
   const lang2 = language.slice(0, 2);
-  const d = await details('movie', tmdbId, language);
+  const [d, rating] = await Promise.all([details('movie', tmdbId, language), imdbRating('movie', tmdbId)]);
   const m = common('movie', d, lang2, region);
+  useImdbRating(m, rating);
   m.behaviorHints = { defaultVideoId: m.id };
   return m;
 }
@@ -205,8 +216,9 @@ async function season(tmdbId: number, n: number, language: string): Promise<Epis
 
 export async function buildSeries(tmdbId: number, language: string, region: string): Promise<FullMeta> {
   const lang2 = language.slice(0, 2);
-  const d = await details('series', tmdbId, language);
+  const [d, rating] = await Promise.all([details('series', tmdbId, language), imdbRating('series', tmdbId)]);
   const m = common('series', d, lang2, region);
+  useImdbRating(m, rating);
   const seasons = (d.seasons ?? []).filter((s) => s.episode_count > 0).sort((a, b) => a.season_number - b.season_number);
   const all = (await mapLimit(seasons, 4, (s) => season(tmdbId, s.season_number, language))).flat();
 
