@@ -90,7 +90,7 @@ export function addonRoutes(app: FastifyInstance): void {
     } catch {
       return notFound(reply);
     }
-    const meta = await getMeta(req.params.type, id, { language: p.profile.language, region: p.profile.region }).catch((e) => {
+    const meta = await getMeta(req.params.type, id, { language: p.profile.language, region: p.profile.region, episodes: p.profile.episodes }).catch((e) => {
       log.warn(`meta ${req.params.type}/${id} failed`, e);
       return undefined;
     });

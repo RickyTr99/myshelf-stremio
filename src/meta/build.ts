@@ -1,7 +1,10 @@
 // Full Stremio meta (the details page) from TMDB, in the profile's language with English as fallback.
 // Series list every episode; anime episodes get the Kitsu IDs stream addons expect (see anime/mapping.ts).
 import { kitsuEpisodeCounts } from '../anime/kitsu.ts';
-import { kitsuEpisode, showMapping } from '../anime/mapping.ts';
+import { kitsuEpisode, showMapping, type Order } from '../anime/mapping.ts';
+import { log } from '../log.ts';
+import { keys } from '../secrets.ts';
+import { tvdbEpisodes, tvdbImage, tvdbLanguage } from '../sources/tvdb.ts';
 import { pickLogo, releaseInfo, type Details } from '../enrich.ts';
 import { imdbRating } from './ratings.ts';
 import { IMG, tmdbFetch } from '../sources/tmdb.ts';
@@ -50,7 +53,7 @@ interface CastMember { name: string; character?: string; photo?: string | null; 
 
 export interface FullMeta {
   id: string;
-  type: Kind;
+  type: Kind | 'anime';
   name: string;
   imdb_id?: string;
   description?: string;
@@ -196,12 +199,16 @@ export async function buildMovie(tmdbId: number, language: string, region: strin
   return m;
 }
 
-/** Episodes of one season, in the profile's language with English names and overviews where missing. */
-async function season(tmdbId: number, n: number, language: string): Promise<Episode[]> {
+/** An episode as both sources give it. */
+interface Ep { season: number; episode: number; name?: string; overview?: string; date?: string; thumb?: string; runtime?: number }
+
+const lacking = (name?: string | null, overview?: string | null) => !overview || !name || PLACEHOLDER.test(name.trim());
+
+/** Episodes of one TMDB season, in the profile's language with English names and overviews where missing. */
+async function tmdbSeason(tmdbId: number, n: number, language: string): Promise<Ep[]> {
   const s = await tmdbFetch<{ episodes: Episode[] }>(`/tv/${tmdbId}/season/${n}`, { language });
   const eps = s.episodes ?? [];
-  const lacking = (e: Episode) => !e.overview || !e.name || PLACEHOLDER.test(e.name.trim());
-  if (!language.startsWith('en') && eps.some(lacking)) {
+  if (!language.startsWith('en') && eps.some((e) => lacking(e.name, e.overview))) {
     const en = await tmdbFetch<{ episodes: Episode[] }>(`/tv/${tmdbId}/season/${n}`, { language: 'en-US' }).catch(() => undefined);
     const byNum = new Map((en?.episodes ?? []).map((e) => [e.episode_number, e]));
     for (const e of eps) {
@@ -211,46 +218,86 @@ async function season(tmdbId: number, n: number, language: string): Promise<Epis
       if ((!e.name || PLACEHOLDER.test(e.name.trim())) && x.name && !PLACEHOLDER.test(x.name.trim())) e.name = x.name;
     }
   }
-  return eps;
+  return eps.map((e) => ({
+    season: e.season_number, episode: e.episode_number, name: e.name, overview: e.overview || undefined,
+    date: e.air_date || undefined, thumb: img('w500', e.still_path), runtime: e.runtime ?? undefined,
+  }));
 }
 
-export async function buildSeries(tmdbId: number, language: string, region: string): Promise<FullMeta> {
+async function tmdbEpisodes(tmdbId: number, seasons: SeasonSummary[], language: string): Promise<Ep[]> {
+  return (await mapLimit(seasons, 4, (s) => tmdbSeason(tmdbId, s.season_number, language))).flat();
+}
+
+/** All episodes from TVDB in its default order, English where the profile's language is missing. */
+async function tvdbAll(tvdbId: number, language: string): Promise<Ep[]> {
+  const lang3 = tvdbLanguage(language);
+  const eps = await tvdbEpisodes(tvdbId, lang3);
+  const en = lang3 !== 'eng' && eps.some((e) => lacking(e.name, e.overview)) ? await tvdbEpisodes(tvdbId, 'eng').catch(() => []) : [];
+  const byKey = new Map(en.map((e) => [`${e.seasonNumber}:${e.number}`, e]));
+  return eps.map((e) => {
+    const x = byKey.get(`${e.seasonNumber}:${e.number}`);
+    const name = e.name && !PLACEHOLDER.test(e.name.trim()) ? e.name : x?.name || e.name || undefined;
+    return {
+      season: e.seasonNumber, episode: e.number, name: name ?? undefined, overview: e.overview || x?.overview || undefined,
+      date: e.aired || undefined, thumb: tvdbImage(e.image), runtime: e.runtime ?? undefined,
+    };
+  });
+}
+
+export type EpisodeSource = 'tmdb' | 'tvdb';
+
+export async function buildSeries(tmdbId: number, language: string, region: string, source: EpisodeSource = 'tmdb'): Promise<FullMeta> {
   const lang2 = language.slice(0, 2);
   const [d, rating] = await Promise.all([details('series', tmdbId, language), imdbRating('series', tmdbId)]);
   const m = common('series', d, lang2, region);
   useImdbRating(m, rating);
   const seasons = (d.seasons ?? []).filter((s) => s.episode_count > 0).sort((a, b) => a.season_number - b.season_number);
-  const all = (await mapLimit(seasons, 4, (s) => season(tmdbId, s.season_number, language))).flat();
 
-  const mapping = showMapping(tmdbId);
+  // TVDB when chosen and known for this show; TMDB otherwise, or if TVDB fails.
+  const tvdbId = d.external_ids?.tvdb_id ?? undefined;
+  let order: Order = 'tmdb';
+  let all: Ep[] | undefined;
+  if (source === 'tvdb' && tvdbId && keys.tvdb()) {
+    all = await tvdbAll(tvdbId, language).catch((e) => {
+      log.warn(`TVDB episodes of ${tvdbId} unavailable, using TMDB`, e);
+      return undefined;
+    });
+    if (all?.length) order = 'tvdb';
+    else all = undefined;
+  }
+  all ??= await tmdbEpisodes(tmdbId, seasons, language);
+  all.sort((a, b) => a.season - b.season || a.episode - b.episode);
+
+  const mapping = showMapping(tmdbId, tvdbId, order);
   const counts = mapping.kind === 'absolute'
     ? await kitsuEpisodeCounts([mapping.entry.kitsu])
     : mapping.kind === 'seasons' ? await kitsuEpisodeCounts(mapping.entries.map((e) => e.kitsu)) : new Map<number, number>();
   const fits = (kitsu: number, ep: number) => ep <= (counts.get(kitsu) ?? Infinity);
 
   // Absolute number of each regular episode (seasons ≥ 1 in order), for one-entry anime.
-  const regular = all.filter((e) => e.season_number > 0).sort((a, b) => a.season_number - b.season_number || a.episode_number - b.episode_number);
+  const regular = all.filter((e) => e.season > 0);
   const absolute = new Map(regular.map((e, i) => [e, i + 1]));
+  const manySeasons = new Set(regular.map((e) => e.season)).size > 1;
 
   m.videos = all.map((e) => {
-    let id = `${m.id}:${e.season_number}:${e.episode_number}`;
-    let title = e.name?.trim() || `${e.episode_number}`;
-    if (e.season_number > 0 && mapping.kind === 'absolute') {
+    let id = `${m.id}:${e.season}:${e.episode}`;
+    let title = e.name?.trim() || `${e.episode}`;
+    if (e.season > 0 && mapping.kind === 'absolute') {
       const abs = absolute.get(e)!;
       if (fits(mapping.entry.kitsu, abs)) id = `kitsu:${mapping.entry.kitsu}:${abs}`;
-      if (d.seasons!.filter((s) => s.season_number > 0).length > 1) title = `${abs}. ${title}`;
-    } else if (e.season_number > 0 && mapping.kind === 'seasons') {
-      const k = kitsuEpisode(mapping.entries, e.season_number, e.episode_number);
+      if (manySeasons) title = `${abs}. ${title}`;
+    } else if (e.season > 0 && mapping.kind === 'seasons') {
+      const k = kitsuEpisode(mapping, e.season, e.episode);
       if (k && fits(k.kitsu, k.episode)) id = `kitsu:${k.kitsu}:${k.episode}`;
     }
     return {
       id,
       title,
-      season: e.season_number,
-      episode: e.episode_number,
-      released: day(e.air_date),
-      overview: e.overview || undefined,
-      thumbnail: img('w500', e.still_path),
+      season: e.season,
+      episode: e.episode,
+      released: day(e.date),
+      overview: e.overview,
+      thumbnail: e.thumb,
       runtime: e.runtime ? `${e.runtime} min` : undefined,
     };
   });

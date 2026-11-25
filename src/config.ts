@@ -18,6 +18,7 @@ export const config = {
   tmdbApiKey: process.env.TMDB_API_KEY || '',
   traktClientId: process.env.TRAKT_CLIENT_ID || '',
   mdblistApiKey: process.env.MDBLIST_API_KEY || '',
+  tvdbApiKey: process.env.TVDB_API_KEY || '',
   /** Items per catalog page returned to the client. */
   pageSize: num('PAGE_SIZE', 50),
   /** Seconds a catalog response stays fresh. */

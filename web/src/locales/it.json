@@ -196,7 +196,10 @@
     "created": "Profilo \"{x}\" pronto",
     "meta": "Schede dei titoli",
     "meta_on": "Film e serie nella lingua del profilo, anime con numerazione assoluta",
-    "meta_off": "Spente: le schede arrivano dagli altri addon"
+    "meta_off": "Spente: le schede arrivano dagli altri addon",
+    "episodes": "Episodi delle serie",
+    "episodes_tmdb": "Da TMDB",
+    "episodes_tvdb": "Da TVDB (serve la chiave; se manca o non risponde, TMDB)"
   },
   "keys": {
     "tmdb": "TMDB",
@@ -204,7 +207,7 @@
     "mdblist": "MDBList",
     "tmdb_hint": "API Read Access Token (o chiave API v3). Serve per tutti i cataloghi.",
     "trakt_hint": "Client ID di un'app creata su Trakt. Attiva le righe Trakt.",
-    "mdblist_hint": "Chiave API. Attiva le righe MDBList.",
+    "mdblist_hint": "Chiave API. Attiva le righe MDBList e il voto IMDb nelle schede.",
     "required": "Obbligatoria",
     "missing": "Assente",
     "get": "Ottieni la chiave",
@@ -216,6 +219,8 @@
     "unreachable": "Servizio non raggiungibile, chiave non verificata",
     "saved_unverified": "Salvata, ma il servizio non era raggiungibile per verificarla",
     "clear_confirm": "Eliminare questa chiave? Le righe che la usano si spengono.",
-    "set": "Impostata"
+    "set": "Impostata",
+    "tvdb": "TVDB",
+    "tvdb_hint": "Chiave API (progetto). Episodi da TVDB, scelta in Profilo."
   }
 }

@@ -5,13 +5,14 @@ import { config } from './config.ts';
 import { getDb, getSetting, setSetting } from './db.ts';
 import { USER_AGENT } from './http.ts';
 
-export const KEY_NAMES = ['tmdb', 'trakt', 'mdblist'] as const;
+export const KEY_NAMES = ['tmdb', 'trakt', 'mdblist', 'tvdb'] as const;
 export type KeyName = (typeof KEY_NAMES)[number];
 
 const ENV: Record<KeyName, () => string> = {
   tmdb: () => config.tmdbToken || config.tmdbApiKey,
   trakt: () => config.traktClientId,
   mdblist: () => config.mdblistApiKey,
+  tvdb: () => config.tvdbApiKey,
 };
 
 const settingKey = (name: KeyName) => `key.${name}`;
@@ -56,6 +57,7 @@ export const keys = {
   tmdb: () => Boolean(getKey('tmdb')),
   trakt: () => Boolean(getKey('trakt')),
   mdblist: () => Boolean(getKey('mdblist')),
+  tvdb: () => Boolean(getKey('tvdb')),
 };
 
 /** TMDB accepts a v4 read access token (a JWT, sent as Bearer) or a v3 API key (a query parameter). */
@@ -80,11 +82,20 @@ export async function checkKey(name: KeyName, value: string): Promise<KeyCheck> 
   } else if (name === 'trakt') {
     url = 'https://api.trakt.tv/movies/trending?limit=1';
     headers = { 'Content-Type': 'application/json', 'trakt-api-version': '2', 'trakt-api-key': value };
+  } else if (name === 'tvdb') {
+    url = 'https://api4.thetvdb.com/v4/login';
   } else {
     url = `https://api.mdblist.com/user?apikey=${encodeURIComponent(value)}`;
   }
   try {
-    const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT, ...headers }, signal: AbortSignal.timeout(10_000) });
+    const res = name === 'tvdb'
+      ? await fetch(url, {
+          method: 'POST',
+          headers: { 'User-Agent': USER_AGENT, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ apikey: value }),
+          signal: AbortSignal.timeout(10_000),
+        })
+      : await fetch(url, { headers: { 'User-Agent': USER_AGENT, ...headers }, signal: AbortSignal.timeout(10_000) });
     await res.body?.cancel();
     if (res.ok) return 'ok';
     return res.status === 401 || res.status === 403 ? 'invalid' : 'unreachable';
