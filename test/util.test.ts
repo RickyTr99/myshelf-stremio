@@ -1,0 +1,63 @@
+import './helpers.ts';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { expandDate, isoWeek } from '../src/util/dates.ts';
+import { fnv1a, seededShuffle } from '../src/util/random.ts';
+import { Limiter, mapLimit } from '../src/util/async.ts';
+import { interleave } from '../src/addon/catalog.ts';
+import { parseCatalogPath } from '../src/addon/routes.ts';
+
+test('expandDate handles relative dates', () => {
+  const now = new Date('2026-11-25T10:00:00Z');
+  assert.equal(expandDate('$today', now), '2026-11-25');
+  assert.equal(expandDate('$today-30d', now), '2026-10-26');
+  assert.equal(expandDate('$today+1w', now), '2026-12-02');
+  assert.equal(expandDate('$today-3m', now), '2026-08-25');
+  assert.equal(expandDate('$today-1y', now), '2025-11-25');
+  assert.equal(expandDate('2020-01-01', now), '2020-01-01');
+});
+
+test('isoWeek', () => {
+  assert.equal(isoWeek(new Date('2026-11-25T00:00:00Z')), '2026-W48');
+  assert.equal(isoWeek(new Date('2027-01-01T00:00:00Z')), '2026-W53');
+});
+
+test('fnv1a matches the reference value', () => {
+  assert.equal(fnv1a('a'), 0xe40c292c);
+});
+
+test('seededShuffle is stable per seed and keeps all items', () => {
+  const items = Array.from({ length: 50 }, (_, i) => i);
+  const a = seededShuffle(items, '2026-11-25:x');
+  assert.deepEqual(a, seededShuffle(items, '2026-11-25:x'));
+  assert.notDeepEqual(a, seededShuffle(items, '2026-11-26:x'));
+  assert.notDeepEqual(a, items);
+  assert.deepEqual([...a].sort((x, y) => x - y), items);
+});
+
+test('interleave alternates lists of different lengths', () => {
+  assert.deepEqual(interleave([[1, 2, 3], [10], [20, 21]]), [1, 10, 20, 2, 21, 3]);
+});
+
+test('parseCatalogPath', () => {
+  assert.deepEqual(parseCatalogPath('genre_action_movies.json'), { id: 'genre_action_movies', extra: {} });
+  assert.deepEqual(parseCatalogPath('myshelf.search/search=naruto%20shippuden.json'), { id: 'myshelf.search', extra: { search: 'naruto shippuden' } });
+  assert.deepEqual(parseCatalogPath('x/genre=Science%20Fiction&skip=50.json'), { id: 'x', extra: { genre: 'Science Fiction', skip: '50' } });
+  assert.equal(parseCatalogPath('x'), undefined);
+});
+
+test('mapLimit keeps order; Limiter caps concurrency', async () => {
+  const lim = new Limiter(2, 1000);
+  let active = 0;
+  let peak = 0;
+  const out = await mapLimit([1, 2, 3, 4, 5], 5, (n) =>
+    lim.run(async () => {
+      peak = Math.max(peak, ++active);
+      await new Promise((r) => setTimeout(r, 5));
+      active--;
+      return n * 2;
+    }),
+  );
+  assert.deepEqual(out, [2, 4, 6, 8, 10]);
+  assert.equal(peak, 2);
+});

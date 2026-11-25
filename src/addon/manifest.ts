@@ -1,0 +1,83 @@
+// Stremio manifest generated from a profile.
+// Home rows: optional `genre` extra. Hidden catalogs (only reachable from collections): `genre` is required, which
+// keeps them out of the home in every client, with a "None" option meaning "no filter".
+import { genreNames } from '../catalogs/genres.ts';
+import type { ResolvedCatalog } from '../profile/resolve.ts';
+import type { LoadedProfile } from '../profile/store.ts';
+import { VERSION } from '../version.ts';
+
+interface ExtraDef { name: string; isRequired?: boolean; options?: string[] }
+
+export interface ManifestCatalog {
+  id: string;
+  type: string;
+  name: string;
+  showInHome?: boolean;
+  extra: ExtraDef[];
+  extraSupported: string[];
+  extraRequired?: string[];
+}
+
+export function addonId(p: LoadedProfile): string {
+  return `community.myshelf.${p.slug}`;
+}
+
+function supportsGenre(c: ResolvedCatalog): boolean {
+  return c.source.kind === 'tmdb' || c.source.kind === 'trakt';
+}
+
+export function manifestCatalog(c: ResolvedCatalog): ManifestCatalog {
+  if (c.source.kind === 'search') {
+    return { id: c.id, type: c.type, name: c.name, extra: [{ name: 'search', isRequired: true }], extraSupported: ['search'], extraRequired: ['search'] };
+  }
+  const genres = supportsGenre(c) ? genreNames(c.type) : [];
+  if (c.home) {
+    const extra: ExtraDef[] = genres.length ? [{ name: 'genre', isRequired: false, options: genres }] : [];
+    extra.push({ name: 'skip', isRequired: false });
+    return { id: c.id, type: c.type, name: c.name, extra, extraSupported: extra.map((e) => e.name) };
+  }
+  return {
+    id: c.id,
+    type: c.type,
+    name: c.name,
+    showInHome: false,
+    extra: [{ name: 'genre', isRequired: true, options: ['None', ...genres] }, { name: 'skip', isRequired: false }],
+    extraSupported: ['genre', 'skip'],
+    extraRequired: ['genre'],
+  };
+}
+
+export function buildManifest(p: LoadedProfile) {
+  const home = p.catalogs.filter((c) => c.home);
+  const hidden = p.catalogs.filter((c) => !c.home && c.source.kind !== 'search');
+  const search = p.catalogs.filter((c) => c.source.kind === 'search');
+  return {
+    id: addonId(p),
+    version: `${VERSION.split('.').slice(0, 2).join('.')}.${Math.floor(p.updatedAt / 1000)}`,
+    name: 'MyShelf',
+    description: `${p.profile.name}: home rows and collections. Data from TMDB.`,
+    types: ['movie', 'series'],
+    resources: ['catalog'],
+    idPrefixes: ['tt'],
+    catalogs: [...home, ...hidden, ...search].map(manifestCatalog),
+    behaviorHints: { configurable: false, configurationRequired: false },
+  };
+}
+
+/** Collections for Nuvio, pointing to this addon; sources that are not served any more are dropped. */
+export function buildCollections(p: LoadedProfile) {
+  const id = addonId(p);
+  return (p.profile.collections ?? [])
+    .map((col) => ({
+      ...col,
+      folders: col.folders
+        .map((f) => ({
+          ...f,
+          catalogSources: f.catalogSources
+            .filter((s) => p.byKey.has(`${s.type}:${s.catalogId}`))
+            .map((s) => ({ ...s, addonId: id })),
+        }))
+        .filter((f) => f.catalogSources.length > 0),
+    }))
+    .filter((col) => col.folders.length > 0);
+}

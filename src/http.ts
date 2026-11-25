@@ -1,0 +1,60 @@
+// JSON over HTTP with timeout, a retry on 429/5xx and a stale-tolerant cache.
+import { cached } from './cache.ts';
+import type { Limiter } from './util/async.ts';
+
+export class HttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export interface FetchOptions {
+  method?: 'GET' | 'POST';
+  headers?: Record<string, string>;
+  body?: unknown;
+  timeoutMs?: number;
+  /** Text label used in errors instead of the URL (URLs may carry API keys). */
+  label?: string;
+  /** Shared limiter for an API with a rate limit. */
+  limiter?: Limiter;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function fetchJson<T>(url: string, opts: FetchOptions = {}): Promise<T> {
+  const label = opts.label ?? new URL(url).host;
+  for (let attempt = 0; ; attempt++) {
+    let res: Response;
+    const doFetch = () => fetch(url, {
+        method: opts.method ?? 'GET',
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'MyShelf (+https://github.com/RickyTr99/myshelf-stremio)',
+          ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          ...opts.headers,
+        },
+        body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+        signal: AbortSignal.timeout(opts.timeoutMs ?? 15000),
+      });
+    try {
+      res = await (opts.limiter ? opts.limiter.run(doFetch) : doFetch());
+    } catch (e) {
+      if (attempt < 1) { await sleep(500); continue; }
+      throw new HttpError(0, `${label}: ${(e as Error).message}`);
+    }
+    if (res.ok) return (await res.json()) as T;
+    if ((res.status === 429 && attempt < 4) || (res.status >= 500 && attempt < 2)) {
+      const wait = Number(res.headers.get('retry-after')) * 1000 || 1000 * (attempt + 1);
+      await sleep(Math.min(wait, 10000));
+      continue;
+    }
+    throw new HttpError(res.status, `${label}: HTTP ${res.status}`);
+  }
+}
+
+/** fetchJson with a cache; on failure the last good response is returned. */
+export function fetchJsonCached<T>(cacheKey: string, ttl: number, url: string, opts: FetchOptions = {}): Promise<T> {
+  return cached<T>(`http:${cacheKey}`, { ttl }, () => fetchJson<T>(url, opts));
+}

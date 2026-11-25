@@ -1,0 +1,53 @@
+// Entry point: open the database, load profile files, start the server, prune the cache daily.
+import { cachePrune } from './cache.ts';
+import { config, keys } from './config.ts';
+import { openDb } from './db.ts';
+import { log } from './log.ts';
+import { getCatalog } from './addon/catalog.ts';
+import { folderCovers } from './addon/covers.ts';
+import { installUrl, listProfiles, loadProfile, loadProfilesDir } from './profile/store.ts';
+import { buildServer } from './server.ts';
+
+openDb();
+loadProfilesDir();
+
+if (!keys.tmdb()) log.warn('TMDB_TOKEN is not set: catalogs cannot be built');
+if (!keys.trakt()) log.info('TRAKT_CLIENT_ID not set: Trakt catalogs are disabled');
+if (!keys.mdblist()) log.info('MDBLIST_API_KEY not set: MDBList catalogs are disabled');
+
+const profiles = listProfiles();
+if (profiles.length === 0) log.warn(`no profiles: put one in ${config.dataDir}/profiles/ or run the "import" command`);
+for (const p of profiles) log.info(`profile "${p.slug}": ${installUrl(p.token)}`);
+
+const app = buildServer();
+await app.listen({ port: config.port, host: config.host });
+log.info(`listening on ${config.host}:${config.port}`);
+
+// Keep the first page of every home row warm, so clients never wait for the sources.
+async function warm(): Promise<void> {
+  const started = Date.now();
+  let n = 0;
+  for (const sp of listProfiles()) {
+    const p = loadProfile(sp.token);
+    for (const c of p?.catalogs.filter((c) => c.home) ?? []) {
+      await getCatalog(p!, c.type, c.id, {}).catch((e) => log.warn(`warm-up ${c.id} failed`, e));
+      n++;
+    }
+    // Collection covers read one page of every catalog in the collections: compute them before anyone asks.
+    if (p?.profile.collections?.length) await folderCovers(p).catch((e) => log.warn(`covers for "${p.slug}" failed`, e));
+  }
+  log.info(`warm-up: ${n} home rows in ${((Date.now() - started) / 1000).toFixed(1)}s`);
+}
+setTimeout(() => void warm(), 2000).unref();
+setInterval(() => void warm(), (config.catalogTtl * 1000) / 2).unref();
+
+setInterval(() => {
+  const n = cachePrune();
+  if (n) log.info(`cache: pruned ${n} old entries`);
+}, 24 * 3600_000).unref();
+
+for (const sig of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(sig, () => {
+    app.close().finally(() => process.exit(0));
+  });
+}

@@ -1,0 +1,42 @@
+{
+  "name": "Example",
+  "language": "en-US",
+  "region": "US",
+  "catalogs": [
+    { "id": "tmdb_trending_movies", "type": "movie", "name": "Trending", "source": { "kind": "builtin" }, "hideUnreleased": true },
+    { "id": "tmdb_trending_series", "type": "series", "name": "Trending", "source": { "kind": "builtin" } },
+    {
+      "id": "new_on_streaming_movies", "type": "movie", "name": "New on streaming",
+      "source": {
+        "kind": "tmdb", "path": "/discover/movie",
+        "params": {
+          "with_watch_providers": "8|9|337|350|1899", "watch_region": "$region", "with_watch_monetization_types": "flatrate",
+          "primary_release_date.gte": "$today-90d", "primary_release_date.lte": "$today",
+          "vote_count.gte": 20, "sort_by": "primary_release_date.desc"
+        }
+      }
+    },
+    {
+      "id": "charts_movies", "type": "movie", "name": "Streaming charts",
+      "source": { "kind": "merged", "strategy": "interleave", "members": ["chart_netflix_movies", "chart_prime_movies", "chart_disney_movies"] }
+    },
+    { "id": "anime_airing_series", "type": "series", "name": "Anime: new episodes", "source": { "kind": "builtin" } },
+    { "id": "trakt_most_watched_movies", "type": "movie", "name": "Most watched this week", "source": { "kind": "builtin" } },
+    { "id": "genre_scifi_toprated_movies", "type": "movie", "name": "Sci-Fi classics", "source": { "kind": "builtin" }, "shuffle": "daily" }
+  ],
+  "collections": [
+    {
+      "id": "studios", "title": "Studios",
+      "folders": [
+        { "id": "pixar", "title": "Pixar", "catalogSources": [
+          { "addonId": "", "type": "movie", "catalogId": "studio_pixar_movies", "genre": null },
+          { "addonId": "", "type": "movie", "catalogId": "studio_pixar_toprated_movies", "genre": null }
+        ] },
+        { "id": "marvel", "title": "Marvel", "catalogSources": [
+          { "addonId": "", "type": "movie", "catalogId": "franchise_mcu_movies", "genre": null },
+          { "addonId": "", "type": "movie", "catalogId": "franchise_spiderman_movies", "genre": null }
+        ] }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+// Shared types.
+
+export type Kind = 'movie' | 'series';
+
+/** A title reference returned by a source, before enrichment. */
+export interface Ref {
+  type: Kind;
+  tmdb?: number;
+  imdb?: string;
+}
+
+/** Stremio meta preview, as returned in catalog responses. */
+export interface MetaPreview {
+  id: string;
+  type: Kind;
+  name: string;
+  poster?: string;
+  posterShape?: 'poster' | 'landscape' | 'square';
+  background?: string;
+  logo?: string;
+  description?: string;
+  releaseInfo?: string;
+  released?: string;
+  genres?: string[];
+  imdbRating?: string;
+  runtime?: string;
+}
+
+export type TmdbParams = Record<string, string | number | boolean>;
+
+export type SourceDef =
+  /** Any TMDB list endpoint, e.g. /discover/movie, /trending/tv/day, /movie/popular. */
+  | { kind: 'tmdb'; path: string; params?: TmdbParams; maxItems?: number }
+  /** Union of TMDB collections (franchises), sorted by release date. */
+  | { kind: 'tmdb_collections'; ids: number[] }
+  /** Trakt list endpoint, e.g. /movies/watched/weekly. Needs TRAKT_CLIENT_ID. */
+  | { kind: 'trakt'; path: string; maxItems?: number }
+  /** MDBList list by numeric ID. Needs MDBLIST_API_KEY. */
+  | { kind: 'mdblist'; listId: number }
+  /** Anime with an episode aired in the last `days` days (AniList). */
+  | { kind: 'anime_airing'; days?: number }
+  /** Top 10 of a streaming service (FlixPatrol, optional), with a TMDB fallback. */
+  | { kind: 'chart'; service: string; region?: string }
+  /** Several catalogs of this profile in one row. */
+  | { kind: 'merged'; members: string[]; strategy?: 'interleave' | 'sequential' }
+  /** Text search (needs the `search` extra). */
+  | { kind: 'search'; anime?: boolean }
+  /** Resolve from the catalog ID (predefined catalogs: genre_*, studio_*, streaming_*…). */
+  | { kind: 'builtin' };
+
+export interface CatalogDef {
+  id: string;
+  type: Kind;
+  name: string;
+  /** Shown in the home (default true). Hidden catalogs are still reachable from collections. */
+  home?: boolean;
+  source: SourceDef;
+  shuffle?: 'daily' | 'weekly';
+  hideUnreleased?: boolean;
+  posterShape?: 'poster' | 'landscape' | 'square';
+}
+
+export interface Profile {
+  name: string;
+  /** TMDB language, e.g. it-IT. */
+  language: string;
+  /** Country for watch providers and release dates, e.g. IT. */
+  region: string;
+  catalogs: CatalogDef[];
+  /** Nuvio collections, exported as-is with the addon ID replaced. */
+  collections?: NuvioCollection[];
+  /** Search catalogs (default: enabled, with a separate anime search). */
+  search?: { enabled?: boolean; anime?: boolean };
+}
+
+export interface NuvioCatalogSource { addonId: string; type: string; catalogId: string; genre: string | null }
+export interface NuvioFolder { id: string; title: string; catalogSources: NuvioCatalogSource[]; [k: string]: unknown }
+export interface NuvioCollection { id: string; title: string; folders: NuvioFolder[]; [k: string]: unknown }
+
+export interface Ctx {
+  language: string;
+  region: string;
+  genre?: string;
+  search?: string;
+}
