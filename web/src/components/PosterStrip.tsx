@@ -43,6 +43,8 @@ export function PosterStrip({
   const [error, setError] = useState<string | null>(null);
   const draftKey = draft ? JSON.stringify(draft) : '';
 
+  useDragScroll(ref, size === 'small');
+
   useEffect(() => {
     const el = ref.current;
     if (!el || eager) return;
@@ -71,16 +73,16 @@ export function PosterStrip({
   }, [visible, slug, type, id, version, draftKey, delay, t, nonce]);
 
   return (
-    <div ref={ref} className={`flex overflow-x-auto scrollbar-none -mx-2 px-2 ${size === 'large' ? 'gap-3 pt-2 pb-4 -mt-2 -mb-4 min-h-[146px] sm:min-h-[180px] lg:min-h-[204px]' : 'gap-1.5 min-h-[90px] sm:min-h-[102px]'}`}>
+    <div ref={ref} className={`flex overflow-x-auto scrollbar-none [@media(hover:hover)]:cursor-grab -mx-2 px-2 ${size === 'large' ? 'gap-3 pt-2 pb-4 -mt-2 -mb-4 min-h-[146px] sm:min-h-[180px] lg:min-h-[204px]' : 'gap-1.5 min-h-[90px] sm:min-h-[102px]'}`}>
       {items === null && !error &&
         Array.from({ length: 8 }, (_, i) => <div key={i} className={`${poster} bg-gray-100 dark:bg-gray-800 animate-pulse`} />)}
       {error && <p className="text-xs text-gray-400 self-center">{error}</p>}
       {items?.length === 0 && <p className="text-xs text-gray-400 self-center">{t('home.empty')}</p>}
       {items?.map((m) => (
         // Opens the title's details page (not inside the editor popups: a draft has no saved details yet).
-        <Link key={m.id} to={`/details?type=${type}&id=${encodeURIComponent(m.id)}`} className={`lift shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 ring-accent-400 animate-fadeIn`} title={m.year ? `${m.name} (${m.year})` : m.name} tabIndex={draft ? -1 : undefined} onClick={draft ? (e) => e.preventDefault() : undefined}>
+        <Link key={m.id} draggable={false} to={`/details?type=${type}&id=${encodeURIComponent(m.id)}`} className={`lift shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 ring-accent-400 animate-fadeIn`} title={m.year ? `${m.name} (${m.year})` : m.name} tabIndex={draft ? -1 : undefined} onClick={draft ? (e) => e.preventDefault() : undefined}>
           {m.poster ? (
-            <img src={m.poster} alt={m.name} loading="lazy" className={`${poster} object-cover bg-gray-100 dark:bg-gray-800`} />
+            <img src={m.poster} alt={m.name} loading="lazy" draggable={false} className={`${poster} object-cover bg-gray-100 dark:bg-gray-800`} />
           ) : (
             <div className={`${poster} bg-gray-100 dark:bg-gray-800 p-2 text-[11px] leading-tight text-gray-500 overflow-hidden`}>{m.name}</div>
           )}
@@ -88,4 +90,63 @@ export function PosterStrip({
       ))}
     </div>
   );
+}
+
+/**
+ * A mouse has no horizontal swipe and the strip has no scrollbar: drag it sideways (a drag doesn't open the poster
+ * under it), and in popups (`wheel`) the vertical wheel scrolls it too until it reaches an end.
+ */
+function useDragScroll(ref: React.RefObject<HTMLDivElement | null>, wheel: boolean) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let start: { x: number; left: number } | null = null;
+    let moved = false;
+    const down = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      start = { x: e.clientX, left: el.scrollLeft };
+      moved = false;
+    };
+    const move = (e: PointerEvent) => {
+      if (!start) return;
+      const dx = e.clientX - start.x;
+      if (!moved && Math.abs(dx) < 5) return;
+      if (!moved) {
+        moved = true;
+        el.style.cursor = 'grabbing';
+        el.style.scrollBehavior = 'auto';
+      }
+      el.scrollLeft = start.left - dx;
+    };
+    const up = () => {
+      start = null;
+      el.style.cursor = '';
+    };
+    // A click that ends a drag isn't a click on the poster.
+    const click = (e: MouseEvent) => {
+      if (!moved) return;
+      e.preventDefault();
+      e.stopPropagation();
+      moved = false;
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (e.shiftKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+      const max = el.scrollWidth - el.clientWidth;
+      if (max <= 0 || (e.deltaY < 0 && el.scrollLeft <= 0) || (e.deltaY > 0 && el.scrollLeft >= max - 1)) return;
+      e.preventDefault();
+      el.scrollLeft += e.deltaY;
+    };
+    el.addEventListener('pointerdown', down);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    el.addEventListener('click', click, true);
+    if (wheel) el.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      el.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      el.removeEventListener('click', click, true);
+      el.removeEventListener('wheel', onWheel);
+    };
+  }, [ref, wheel]);
 }
