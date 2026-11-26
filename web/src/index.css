@@ -139,10 +139,7 @@ body {
     background-color: rgba(255, 255, 255, 0.05);
     box-shadow: rgba(0, 0, 0, 0.3) 0 1px 2px inset;
   }
-  .well:focus { outline: none; }
-  /* Only where you type: switches, choices and menus don't light up when clicked. */
-  :is(input, textarea).well:focus, .well:has(:is(input, textarea):focus) { box-shadow: var(--color-accent-400) 0 0 0 1.5px, rgba(0, 0, 0, 0.06) 0 1px 2px inset; }
-
+  
   /* Main action: neutral and light on the dark theme, near-black on the light one; a glint passes on hover. */
   .btn-main {
     position: relative; overflow: hidden;
@@ -255,5 +252,5 @@ body {
 /* No visible scrollbars anywhere (pages, popups, menus, strips): they don't match the surfaces. */
 * { scrollbar-width: none; }
 ::-webkit-scrollbar { display: none; }
-/* No focus outline on click; the keyboard still gets its rings (focus-visible). */
-:focus:not(:focus-visible) { outline: none; }
+/* No focus indicator anywhere in the app (outlines, rings, lit borders), by choice: nothing lights up on click. */
+*:focus, *:focus-visible, *:focus-within { outline: none !important; }

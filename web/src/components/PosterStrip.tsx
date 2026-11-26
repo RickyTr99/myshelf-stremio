@@ -81,7 +81,7 @@ export function PosterStrip({
       {items?.length === 0 && <p className="text-xs text-gray-400 self-center">{t('home.empty')}</p>}
       {items?.map((m) => (
         // Opens the title's details page (not inside the editor popups: a draft has no saved details yet).
-        <Link key={m.id} draggable={false} to={`/details?type=${type}&id=${encodeURIComponent(m.id)}`} className={`lift shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 ring-accent-400 animate-fadeIn`} title={m.year ? `${m.name} (${m.year})` : m.name} tabIndex={draft ? -1 : undefined} onClick={draft ? (e) => e.preventDefault() : undefined}>
+        <Link key={m.id} draggable={false} to={`/details?type=${type}&id=${encodeURIComponent(m.id)}`} className={`lift shrink-0 rounded-xl animate-fadeIn`} title={m.year ? `${m.name} (${m.year})` : m.name} tabIndex={draft ? -1 : undefined} onClick={draft ? (e) => e.preventDefault() : undefined}>
           {m.poster ? (
             <img src={m.poster} alt={m.name} loading="lazy" draggable={false} className={`${poster} object-cover bg-gray-100 dark:bg-gray-800`} />
           ) : (

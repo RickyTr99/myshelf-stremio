@@ -154,7 +154,7 @@ export function Select({
             show();
           }
         }}
-        className={`${className} btn-key inline-flex items-center justify-between gap-2 text-left cursor-pointer active:translate-y-px transition-[box-shadow,transform] ${open ? 'ring-[1.5px] ring-accent-400' : ''}`}
+        className={`${className} btn-key inline-flex items-center justify-between gap-2 text-left cursor-pointer active:translate-y-px transition-[box-shadow,transform]`}
       >
         <span className="truncate">{current?.label ?? ''}</span>
         <ChevronDown size={16} className={`shrink-0 text-gray-400 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
