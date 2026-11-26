@@ -27,7 +27,7 @@ const KEY_LINKS: Record<KeyName, string> = {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-5">
-      <h2 className="pb-3 border-b border-gray-200 dark:border-white/[0.07] font-display text-lg font-semibold tracking-tight text-gray-900 dark:text-white">{title}</h2>
+      <h2 className="pb-3 border-b border-gray-200 dark:border-white/[0.07] font-display text-lg font-medium text-gray-900 dark:text-white">{title}</h2>
       {children}
     </section>
   );

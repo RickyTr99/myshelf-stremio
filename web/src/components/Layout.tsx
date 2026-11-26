@@ -33,13 +33,13 @@ function useOutside(ref: React.RefObject<HTMLElement | null>, open: boolean, clo
   }, [ref, open, close]);
 }
 
-const MENU = 'absolute right-0 mt-2 w-56 bg-white dark:bg-gray-800 border border-gray-200 dark:border-white/[0.08] rounded-2xl shadow-[0_16px_40px_rgba(0,0,0,0.35)] overflow-hidden animate-fadeInDown z-50';
-const MENU_ITEM = 'w-full text-left px-4 py-2.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50 flex items-center gap-2.5 transition-colors';
+const MENU = 'key-float absolute right-0 mt-2 w-56 p-1.5 rounded-xl overflow-hidden animate-fadeInDown z-50';
+const MENU_ITEM = 'w-full text-left px-3 py-2 rounded-lg text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/[0.06] flex items-center gap-2.5 transition-colors';
 const ROUND_BTN =
-  'h-10 sm:h-11 rounded-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-white/[0.07] flex items-center justify-center text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors';
+  'btn-key h-10 sm:h-11 rounded-xl flex items-center justify-center text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors';
 
 /**
- * Pill of icon + label links; an accent blob sits behind the active one and slides to the next (measured, so the
+ * Bar of icon + label links; an accent blob sits behind the active one and slides to the next (measured, so the
  * same code serves the fixed-width desktop items and the stretching mobile ones). Its leading edge moves first and
  * the trailing one catches up, so it stretches a little on the way without overshooting past the pill.
  */
@@ -75,11 +75,11 @@ function FloatingNav({ items, active, className, itemClass }: { items: NavItem[]
   const transition = !ready || !blob ? 'none' : `left ${blob.dir < 0 ? fast : slow}, right ${blob.dir > 0 ? fast : slow}, top 0.3s, height 0.3s`;
 
   return (
-    <div ref={box} className={`relative items-center p-1.5 gap-1 rounded-[28px] bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl border border-gray-200 dark:border-white/[0.07] shadow-[0_16px_44px_rgba(0,0,0,0.28)] ${className}`}>
+    <div ref={box} className={`key relative items-center p-1.5 gap-1 rounded-[20px] bg-white/85 dark:bg-gray-900/60 backdrop-blur-[48px] ${className}`}>
       {blob && (
         <span
           aria-hidden="true"
-          className="absolute rounded-[22px] bg-accent-400"
+          className="absolute rounded-[14px] bg-accent-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]"
           style={{ left: blob.left, right: blob.right, top: blob.top, height: blob.h, transition }}
         />
       )}
@@ -90,8 +90,8 @@ function FloatingNav({ items, active, className, itemClass }: { items: NavItem[]
           ref={(el) => {
             refs.current[i] = el;
           }}
-          className={`relative flex flex-col items-center justify-center gap-1 rounded-[22px] text-[10px] sm:text-xs font-semibold leading-none transition-colors duration-300 ${
-            i === active ? 'text-gray-950' : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+          className={`relative flex flex-col items-center justify-center gap-1 rounded-[14px] text-[10px] sm:text-xs font-medium leading-none transition-colors duration-300 ${
+            i === active ? 'text-accent-50' : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
           } ${itemClass}`}
         >
           <Icon size={21} strokeWidth={1.9} />
@@ -149,10 +149,10 @@ function UserMenu() {
       </button>
       {open && (
         <div className={MENU}>
-          <button className={`${MENU_ITEM} border-b border-gray-100 dark:border-gray-700`} onClick={run(toggle)}>
+          <button className={MENU_ITEM} onClick={run(toggle)}>
             {isDark ? <Sun size={16} /> : <Moon size={16} />} {isDark ? t('menu.theme_light') : t('menu.theme_dark')}
           </button>
-          <button className={`${MENU_ITEM} border-b border-gray-100 dark:border-gray-700`} onClick={run(() => setLang(lang === 'it' ? 'en' : 'it'))}>
+          <button className={MENU_ITEM} onClick={run(() => setLang(lang === 'it' ? 'en' : 'it'))}>
             <Languages size={16} /> {t('menu.language')}
           </button>
           <button className={`${MENU_ITEM} text-red-500 dark:text-red-400`} onClick={run(() => void logout())}>
@@ -174,6 +174,20 @@ export default function Layout() {
     api<Record<string, { set: boolean }>>('/keys').then((k) => setTvdb(Boolean(k.tvdb?.set))).catch(() => {});
   }, []);
 
+  // The torch on `.torch` cards follows the pointer.
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
+      const el = (e.target as Element | null)?.closest?.<HTMLElement>('.torch');
+      if (!el) return;
+      const box = el.getBoundingClientRect();
+      el.style.setProperty('--mx', `${e.clientX - box.left}px`);
+      el.style.setProperty('--my', `${e.clientY - box.top}px`);
+    };
+    document.addEventListener('pointermove', onMove, { passive: true });
+    return () => document.removeEventListener('pointermove', onMove);
+  }, []);
+
   useEffect(() => {
     const onScroll = () => setLogoOpacity(Math.max(0, 1 - window.scrollY / 120));
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -191,8 +205,11 @@ export default function Layout() {
   const active = items.findIndex((i) => location.pathname.startsWith(i.to));
 
   return (
-    <div className="min-h-screen bg-page flex flex-col">
-      <header className="px-5 sm:px-10 pt-[calc(1rem+env(safe-area-inset-top))] pb-4 sm:pt-[calc(1.25rem+env(safe-area-inset-top))] sm:pb-6 flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] sticky top-0 z-40 pointer-events-none fade-top-nav">
+    <div className="relative isolate min-h-screen bg-page flex flex-col">
+      <div className="stage-light" aria-hidden="true"><i /></div>
+      <header className="px-5 sm:px-10 pt-[calc(1rem+env(safe-area-inset-top))] pb-4 sm:pt-[calc(1.25rem+env(safe-area-inset-top))] sm:pb-6 flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] sticky top-0 z-40 pointer-events-none">
+        {/* Hides what scrolls under the bar; absent at the top, where it would cover the room's light. */}
+        <div aria-hidden="true" className="absolute inset-0 -z-10 fade-top-nav" style={{ opacity: 1 - logoOpacity }} />
         <NavLink
           to="/home"
           className="pointer-events-auto md:justify-self-start transition-opacity duration-150"

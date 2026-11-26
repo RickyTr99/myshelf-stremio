@@ -76,7 +76,7 @@ export default function Install() {
         <div className="flex flex-col gap-4 min-w-0">
           <section className="flex gap-6 pt-4 border-t border-gray-200 dark:border-white/[0.07]">
             <div className="min-w-0 flex-1 flex flex-col gap-3">
-              <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 className="flex items-center gap-2 font-display text-lg font-medium text-gray-900 dark:text-white">
                 {t('install.manifest')}
                 <InfoTip label={t('install.manifest')}>{t('install.manifest_hint')}</InfoTip>
               </h2>
@@ -96,7 +96,7 @@ export default function Install() {
 
           {detail && (
             <section className="flex flex-col gap-3 pt-4 border-t border-gray-200 dark:border-white/[0.07]">
-              <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 className="flex items-center gap-2 font-display text-lg font-medium text-gray-900 dark:text-white">
                 {t('install.collections')}
                 <InfoTip label={t('install.collections')}>{t('install.collections_hint')}</InfoTip>
               </h2>
@@ -125,7 +125,7 @@ export default function Install() {
 
         <section className="flex flex-col gap-4 lg:pl-10 lg:border-l pt-4 lg:pt-0 border-t lg:border-t-0 border-gray-200 dark:border-white/[0.07]">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-gray-900 dark:text-white">
+            <h2 className="flex items-center gap-2 font-display text-lg font-medium text-gray-900 dark:text-white">
               {t('install.how')}
               <InfoTip label={t('install.how')}>{t(client === 'nuvio' ? 'install.nuvio_note' : 'install.stremio_note')}</InfoTip>
             </h2>

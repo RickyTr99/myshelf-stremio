@@ -51,7 +51,7 @@ function Hero({ meta }: { meta: FullMeta }) {
           {meta.logo ? (
             <img src={meta.logo} alt={meta.name} className="max-h-20 sm:max-h-24 max-w-[80%] object-contain object-left drop-shadow-lg" />
           ) : (
-            <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight leading-tight drop-shadow">{meta.name}</h2>
+            <h2 className="font-display text-3xl sm:text-4xl font-medium leading-tight drop-shadow">{meta.name}</h2>
           )}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-white/85">
             {meta.imdbRating && (
@@ -105,7 +105,7 @@ function People({ meta }: { meta: FullMeta }) {
       )}
       {cast.length > 0 && (
         <div>
-          <h2 className="font-display text-lg font-semibold tracking-tight text-gray-900 dark:text-white mb-3">{t('details.cast')}</h2>
+          <h2 className="font-display text-lg font-medium text-gray-900 dark:text-white mb-3">{t('details.cast')}</h2>
           <ul className="flex gap-4 overflow-x-auto scrollbar-none -mx-2 px-2 pt-2 -mt-2 pb-1">
             {cast.map((p) => (
               <li key={p.tmdbId} className="w-24 shrink-0 text-center">
@@ -143,7 +143,7 @@ function Episodes({ meta }: { meta: FullMeta }) {
   return (
     <section className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <h2 className="flex items-center gap-2 font-display text-lg font-semibold tracking-tight text-gray-900 dark:text-white">
+        <h2 className="flex items-center gap-2 font-display text-lg font-medium text-gray-900 dark:text-white">
           {t('details.episodes', { n: videos.length })}
           <InfoTip label={t('details.episodes', { n: videos.length })}>
             {kitsu.length ? t('details.kitsu_ids', { n: kitsu.length, entries: entries.map((e) => `kitsu:${e}`).join(', ') }) : t('details.plain_ids')}

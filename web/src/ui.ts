@@ -3,24 +3,24 @@
 export const LABEL = 'text-xs font-semibold text-gray-500 dark:text-gray-400 mb-2 block';
 
 export const INPUT =
-  'w-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-accent-400 transition-colors';
+  'well w-full border-0 text-gray-800 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 rounded-lg px-3.5 py-2.5 text-sm transition-shadow';
 
-export const CARD = 'bg-white dark:bg-gray-900 border border-gray-200/70 dark:border-white/[0.06] rounded-3xl';
+export const CARD = 'key rounded-2xl';
 
 export const BTN_PRIMARY =
-  'inline-flex items-center justify-center gap-2 h-11 px-5 rounded-full text-sm font-semibold bg-accent-400 hover:bg-accent-300 text-gray-950 disabled:bg-gray-200 dark:disabled:bg-gray-800 disabled:text-gray-400 dark:disabled:text-gray-500 disabled:active:scale-100 transition-[background-color,color,transform] duration-300 active:scale-95';
+  'btn-main inline-flex items-center justify-center gap-2 h-9 px-3.5 rounded-lg text-[13.5px] font-medium transition-[background-color,transform] duration-150 active:translate-y-px disabled:active:translate-y-0';
 
 export const BTN_SECONDARY =
-  'inline-flex items-center justify-center gap-2 h-11 px-5 rounded-full text-sm font-semibold border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-200 hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-50 transition-[background-color,transform] duration-300 active:scale-95';
+  'btn-key inline-flex items-center justify-center gap-2 h-9 px-3.5 rounded-lg text-[13.5px] font-medium text-gray-700 dark:text-gray-100 disabled:opacity-50 transition-[background-color,box-shadow,transform] duration-150 active:translate-y-px';
 
 /** Round icon button without a background until hovered (row actions). */
 export const BTN_GHOST =
-  'inline-flex items-center justify-center shrink-0 w-10 h-10 rounded-full text-gray-400 dark:text-gray-500 hover:text-gray-800 dark:hover:text-gray-100 hover:bg-black/5 dark:hover:bg-white/[0.07] disabled:opacity-50 transition-colors';
+  'press inline-flex items-center justify-center shrink-0 w-9 h-9 rounded-lg text-gray-400 dark:text-gray-500 hover:text-gray-800 dark:hover:text-gray-100 hover:bg-black/5 dark:hover:bg-white/[0.06] disabled:opacity-50';
 
 /** Page title. */
-export const H1 = 'font-display text-3xl sm:text-4xl font-semibold tracking-tight text-gray-900 dark:text-white';
+export const H1 = 'font-display text-4xl sm:text-5xl font-normal tracking-[0.004em] text-gray-900 dark:text-white';
 
-export const CHIP = 'inline-flex items-center h-5 px-2 rounded-full text-[11px] font-semibold leading-none whitespace-nowrap';
+export const CHIP = 'inline-flex items-center h-5 px-1.5 rounded-md text-[11px] font-medium leading-none whitespace-nowrap';
 
 /**
  * navigator.clipboard is missing in old webviews and on pages not served over https (a LAN address): fall back to

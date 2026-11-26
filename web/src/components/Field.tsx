@@ -8,12 +8,12 @@ export const FIELD_LIST = 'flex flex-col divide-y divide-gray-100 dark:divide-wh
 
 /** Compact select or input for the right side of a Field. */
 export const FIELD_CONTROL =
-  'h-10 min-w-0 max-w-full bg-gray-100 dark:bg-gray-800/70 border border-transparent text-gray-800 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 rounded-xl px-3 text-sm focus:outline-none focus:ring-2 focus:ring-accent-400 transition-colors';
+  'well h-9 min-w-0 max-w-full border-0 text-gray-800 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 rounded-lg px-3 text-sm transition-shadow';
 
 export function FieldList({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <section>
-      {title && <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-1">{title}</h3>}
+      {title && <h3 className="font-mono text-[10.5px] font-medium uppercase tracking-[0.07em] text-gray-400 dark:text-gray-500 mb-1">{title}</h3>}
       <div className={FIELD_LIST}>{children}</div>
     </section>
   );

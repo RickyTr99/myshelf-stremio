@@ -19,56 +19,46 @@
   src: url("./assets/fonts/inter-latin-ext.woff2") format("woff2");
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
-@font-face {
-  font-family: 'Space Grotesk';
-  font-style: normal;
-  font-weight: 300 700;
-  font-display: swap;
-  src: url("./assets/fonts/space-grotesk-latin.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: 'Space Grotesk';
-  font-style: normal;
-  font-weight: 300 700;
-  font-display: swap;
-  src: url("./assets/fonts/space-grotesk-latin-ext.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
 
 @theme {
   --font-sans: 'Inter', system-ui, sans-serif;
-  --font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  /* Headings are Inter too: size, not a second face, sets them apart. */
+  --font-display: 'Inter', system-ui, sans-serif;
 
-  /* Accent: amber. Solid fills use 400 with dark text (bg-accent-400 text-gray-950), in both themes. */
-  --color-accent-50:  oklch(0.98 0.02 85);
-  --color-accent-100: oklch(0.955 0.05 84);
-  --color-accent-200: oklch(0.915 0.09 82);
-  --color-accent-300: oklch(0.87 0.125 80);
-  --color-accent-400: oklch(0.82 0.145 78);
-  --color-accent-500: oklch(0.76 0.15 74);
-  --color-accent-600: oklch(0.66 0.14 70);
-  --color-accent-700: oklch(0.55 0.12 66);
-  --color-accent-800: oklch(0.45 0.095 64);
-  --color-accent-900: oklch(0.34 0.07 62);
+  /* Mono for technical labels (IDs, endpoints, counts): the system's own, nothing to download. */
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
 
-  /* Cool neutrals; the dark end is the dark theme's page (950), surfaces (900) and raised surfaces (800). */
-  --color-gray-50:  #f7f7f9;
-  --color-gray-100: #efeff3;
-  --color-gray-200: #e2e2e8;
-  --color-gray-300: #c4c4cf;
-  --color-gray-400: #8a8a9c;
-  --color-gray-500: #6e6e80;
-  --color-gray-600: #4a4a58;
-  --color-gray-700: #2a2a35;
-  --color-gray-800: #1f1f28;
-  --color-gray-900: #15151c;
-  --color-gray-950: #0c0c10;
+  /* Accent: ember, a dark burnt orange. Solid fills use 400 with light text (bg-accent-400 text-accent-50), in both
+     themes; text on the dark theme uses 300. */
+  --color-accent-50:  oklch(0.97 0.02 50);
+  --color-accent-100: oklch(0.93 0.045 48);
+  --color-accent-200: oklch(0.87 0.085 46);
+  --color-accent-300: oklch(0.77 0.13 44);
+  --color-accent-400: oklch(0.585 0.165 40);
+  --color-accent-500: oklch(0.55 0.16 39);
+  --color-accent-600: oklch(0.5 0.15 38);
+  --color-accent-700: oklch(0.45 0.135 37);
+  --color-accent-800: oklch(0.37 0.11 36);
+  --color-accent-900: oklch(0.28 0.08 36);
 
-  --color-page-bg: #f3f3f6;
+  /* Neutral greys; the dark end is the dark theme's room (950), surfaces (900) and raised surfaces (800). */
+  --color-gray-50:  #f7f7f8;
+  --color-gray-100: #eeeef0;
+  --color-gray-200: #e1e1e4;
+  --color-gray-300: #c5c5c9;
+  --color-gray-400: #9a9b9e;
+  --color-gray-500: #6d6e71;
+  --color-gray-600: #4a4b4f;
+  --color-gray-700: #2a2b2e;
+  --color-gray-800: #18191c;
+  --color-gray-900: #0c0d0f;
+  --color-gray-950: #050607;
 
-  /* Spring: overshoots a little and settles (navigation blob, sliding thumbs, poster hover). */
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --color-page-bg: #f4f4f5;
+
+  /* Settles quickly without overshooting (navigation blob, sliding thumbs, popups). The name stays from when it
+     bounced. */
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 html {
@@ -76,7 +66,7 @@ html {
   -webkit-text-size-adjust: 100%;
   background-color: var(--color-page-bg);
 }
-html.dark { background-color: #0c0c10; color-scheme: dark; }
+html.dark { background-color: #050607; color-scheme: dark; }
 
 body {
   font-family: var(--font-sans);
@@ -93,39 +83,147 @@ body {
 }
 
 .bg-page { background-color: var(--color-page-bg); }
-.dark .bg-page { background-color: #0c0c10; }
+.dark .bg-page { background-color: #050607; }
 
 /* Mobile bottom nav fade. */
-.fade-bottom-nav { background: linear-gradient(to top, #f3f3f6 30%, transparent 100%); }
-.dark .fade-bottom-nav { background: linear-gradient(to top, #0c0c10 30%, transparent 100%); }
+.fade-bottom-nav { background: linear-gradient(to top, #f4f4f5 30%, transparent 100%); }
+.dark .fade-bottom-nav { background: linear-gradient(to top, #050607 30%, transparent 100%); }
 
 /* Header fade. In standalone mode the content scrolls under the status bar: the solid part must cover it. */
 .fade-top-nav {
-  background: linear-gradient(to bottom, #f3f3f6 0, #f3f3f6 calc(env(safe-area-inset-top) + 40%), transparent 100%);
+  background: linear-gradient(to bottom, #f4f4f5 0, #f4f4f5 calc(env(safe-area-inset-top) + 40%), transparent 100%);
 }
 .dark .fade-top-nav {
-  background: linear-gradient(to bottom, #0c0c10 0, #0c0c10 calc(env(safe-area-inset-top) + 50%), transparent 100%);
+  background: linear-gradient(to bottom, #050607 0, #050607 calc(env(safe-area-inset-top) + 50%), transparent 100%);
 }
 
 /* Moves along with the spring (left/transform/width set inline). */
 .spring { transition: transform 0.52s var(--ease-spring), width 0.52s var(--ease-spring), left 0.52s var(--ease-spring), opacity 0.2s; }
 
 /* Posters lift under the pointer. */
-.lift { transition: transform 0.35s var(--ease-spring), box-shadow 0.35s; }
+.lift { transition: transform 0.25s var(--ease-spring), box-shadow 0.25s; }
 @media (hover: hover) {
-  .lift:hover { transform: translateY(-6px); box-shadow: 0 14px 28px rgba(0, 0, 0, 0.35); }
+  .lift:hover { transform: translateY(-3px); box-shadow: 0 10px 18px rgba(0, 0, 0, 0.45); }
 }
 
-@keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+/* ---------- Surfaces: a hairline edge and a top highlight, like a key, instead of drop shadows ---------- */
+@layer components {
+  .key {
+    background-color: #fff;
+    box-shadow: rgba(0, 0, 0, 0.07) 0 0 0 1px, rgba(0, 0, 0, 0.04) 0 1px 2px;
+    transition: box-shadow 0.2s;
+  }
+  .dark .key {
+    background-color: var(--color-gray-900);
+    box-shadow: rgba(255, 255, 255, 0.05) 0 1px 0 inset, rgba(255, 255, 255, 0.11) 0 0 0 1px, rgba(0, 0, 0, 0.2) 0 -1px 0 inset;
+  }
+  @media (hover: hover) {
+    .key-hover:hover { box-shadow: rgba(0, 0, 0, 0.14) 0 0 0 1px, rgba(0, 0, 0, 0.05) 0 2px 4px; }
+    .dark .key-hover:hover { box-shadow: rgba(255, 255, 255, 0.07) 0 1px 0 inset, rgba(255, 255, 255, 0.2) 0 0 0 1px, rgba(0, 0, 0, 0.2) 0 -1px 0 inset; }
+  }
+  /* Popups and menus: the key edge plus a deep shadow, so they stand off the dark room. */
+  .key-float {
+    background-color: #fff;
+    box-shadow: rgba(0, 0, 0, 0.08) 0 0 0 1px, rgba(0, 0, 0, 0.18) 0 24px 60px;
+  }
+  .dark .key-float {
+    background-color: #0b0c0e;
+    box-shadow: rgba(255, 255, 255, 0.07) 0 1px 0 inset, rgba(255, 255, 255, 0.15) 0 0 0 1px, rgba(0, 0, 0, 0.8) 0 0 0 0.5px, rgba(0, 0, 0, 0.55) 0 30px 80px;
+  }
+  /* Recessed: fields and tracks you type or slide in. */
+  .well {
+    background-color: var(--color-gray-100);
+    box-shadow: rgba(0, 0, 0, 0.06) 0 1px 2px inset;
+  }
+  .dark .well {
+    background-color: rgba(255, 255, 255, 0.05);
+    box-shadow: rgba(0, 0, 0, 0.3) 0 1px 2px inset;
+  }
+  .well:focus, .well:focus-within { outline: none; box-shadow: var(--color-accent-400) 0 0 0 1.5px, rgba(0, 0, 0, 0.06) 0 1px 2px inset; }
+
+  /* Main action: neutral and light on the dark theme, near-black on the light one; a glint passes on hover. */
+  .btn-main {
+    position: relative; overflow: hidden;
+    background-color: var(--color-gray-900); color: #fff;
+    box-shadow: rgba(0, 0, 0, 0.2) 0 2px 4px, rgba(255, 255, 255, 0.15) 0 1px 0 inset;
+  }
+  .dark .btn-main {
+    background-color: #e6e6e6; color: #111214;
+    box-shadow: rgba(0, 0, 0, 0.03) 0 7px 3px, rgba(0, 0, 0, 0.25) 0 4px 4px, rgba(255, 255, 255, 0.6) 0 1px 0 inset;
+  }
+  .btn-main:hover { background-color: #000; }
+  .dark .btn-main:hover { background-color: #fff; }
+  .btn-main::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.45) 50%, transparent 65%);
+    transform: translateX(-120%);
+  }
+  .dark .btn-main::after { background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.9) 50%, transparent 65%); }
+  .btn-main:hover:not(:disabled)::after { transform: translateX(120%); transition: transform 0.6s var(--ease-spring); }
+  .btn-main:disabled { background-color: var(--color-gray-200); color: var(--color-gray-400); box-shadow: none; }
+  .dark .btn-main:disabled { background-color: var(--color-gray-800); color: var(--color-gray-500); }
+
+  /* Other buttons: dark keys that sink when pressed. */
+  .btn-key { background-color: #fff; box-shadow: rgba(0, 0, 0, 0.1) 0 0 0 1px, rgba(0, 0, 0, 0.04) 0 1px 2px; }
+  .dark .btn-key { background-color: var(--color-gray-900); box-shadow: rgba(255, 255, 255, 0.05) 0 1px 0 inset, rgba(255, 255, 255, 0.12) 0 0 0 1px, rgba(0, 0, 0, 0.2) 0 -1px 0 inset; }
+  .btn-key:hover { background-color: var(--color-gray-50); }
+  .dark .btn-key:hover { background-color: #121316; box-shadow: rgba(255, 255, 255, 0.07) 0 1px 0 inset, rgba(255, 255, 255, 0.2) 0 0 0 1px, rgba(0, 0, 0, 0.2) 0 -1px 0 inset; }
+  .btn-key:active:not(:disabled) { box-shadow: rgba(0, 0, 0, 0.12) 0 1px 2px inset, rgba(0, 0, 0, 0.1) 0 0 0 1px; }
+  .dark .btn-key:active:not(:disabled) { box-shadow: rgba(0, 0, 0, 0.4) 0 1px 2px inset, rgba(255, 255, 255, 0.1) 0 0 0 1px; }
+}
+
+/* A torch under the pointer: lights a card's edge and a little of its face (position set by Layout). */
+.torch { position: relative; }
+.torch::before, .torch::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 0.3s; z-index: 0; }
+.torch::before {
+  padding: 1px;
+  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0), rgba(255, 255, 255, 0.4), transparent 70%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+.torch::after { background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0), color-mix(in oklch, var(--color-accent-400) 9%, transparent), transparent 60%); }
+.torch > * { position: relative; z-index: 1; }
+@media (hover: hover) {
+  .dark .torch:hover::before, .torch:hover::after { opacity: 1; }
+}
+
+/* The room's light: a warm beam and a cold one from the top edge, as from a projector, fading into the dark. It
+   comes on with a short flicker, then drifts very slowly. Dark theme only. */
+.stage-light { position: absolute; inset: 0 0 auto 0; height: 760px; pointer-events: none; overflow: hidden; z-index: -1; display: none; }
+.dark .stage-light { display: block; animation: lamp 1.6s ease-out backwards; }
+.stage-light::before, .stage-light::after { content: ""; position: absolute; filter: blur(70px); }
+.stage-light::before {
+  left: 8%; top: -260px; width: 46%; height: 520px; opacity: 0.34;
+  background: linear-gradient(115deg, transparent 20%, oklch(0.52 0.17 38) 50%, transparent 80%);
+  animation: drift-warm 22s ease-in-out infinite alternate;
+}
+.stage-light::after {
+  right: 4%; top: -300px; width: 52%; height: 620px; opacity: 0.55;
+  background: radial-gradient(closest-side, rgba(4, 63, 150, 0.75), rgba(6, 18, 37, 0.2) 70%, transparent);
+  animation: drift-cold 28s ease-in-out infinite alternate;
+}
+.stage-light > i { position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 40%, #050607); }
+@keyframes lamp { 0% { opacity: 0; } 18% { opacity: 0.55; } 26% { opacity: 0.2; } 34% { opacity: 0.8; } 42% { opacity: 0.5; } 100% { opacity: 1; } }
+@keyframes drift-warm { from { transform: rotate(-14deg) translateX(0); } to { transform: rotate(-9deg) translateX(6%); } }
+@keyframes drift-cold { from { transform: translate(0, 0) scale(1); } to { transform: translate(-5%, 3%) scale(1.06); } }
+
+/* Small controls answer the press. */
+@keyframes pop { from { transform: scale(0.92); } to { transform: none; } }
+.press:active { transform: scale(0.94); }
+.press { transition: transform 0.1s, background-color 0.15s, color 0.15s, box-shadow 0.15s; }
+
+@keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes fadeInDown { from { opacity: 0; transform: translateY(-6px) scale(0.98); } to { opacity: 1; transform: none; } }
 @keyframes popIn { from { opacity: 0; transform: translateY(4px) scale(0.94); } to { opacity: 1; transform: none; } }
-@keyframes modalIn { from { opacity: 0; transform: translateY(12px) scale(0.96); } to { opacity: 1; transform: none; } }
-@keyframes modalOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(8px) scale(0.97); } }
+/* Popups grow out of the point that opened them (transform-origin set by Modal). */
+@keyframes modalIn { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: none; } }
+@keyframes modalOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(6px) scale(0.98); } }
 @keyframes overlayIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes overlayOut { from { opacity: 1; } to { opacity: 0; } }
 @keyframes slideUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 
-.animate-fadeIn { animation: fadeIn 0.45s var(--ease-spring) backwards; }
+.animate-fadeIn { animation: fadeIn 0.5s var(--ease-spring) backwards; }
 .animate-fadeInDown { animation: fadeInDown 0.2s ease-out; }
 .animate-popIn { animation: popIn 0.28s var(--ease-spring); }
 /* Durations of the *Out animations match the timeout that unmounts Modal. */
@@ -136,7 +234,12 @@ body {
 .animate-slideUp { animation: slideUp 0.4s var(--ease-spring) backwards; }
 
 /* Rows come in one after the other (delay set inline, capped). */
-.stagger > * { animation: fadeIn 0.45s var(--ease-spring) backwards; }
+.stagger > * { animation: fadeIn 0.55s var(--ease-spring) backwards; }
+/* A popup's sections follow it in. */
+.stagger-children > * { animation: fadeIn 0.4s var(--ease-spring) backwards; }
+.stagger-children > :nth-child(2) { animation-delay: 0.05s; }
+.stagger-children > :nth-child(3) { animation-delay: 0.1s; }
+.stagger-children > :nth-child(n + 4) { animation-delay: 0.15s; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

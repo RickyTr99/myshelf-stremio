@@ -83,11 +83,11 @@ export function Segmented<V extends string>({ value, options, onChange }: { valu
     if (thumb && !ready) requestAnimationFrame(() => setReady(true));
   }, [thumb, ready]);
   return (
-    <div className="relative inline-flex flex-wrap p-1 rounded-full bg-gray-100 dark:bg-gray-900 border border-transparent dark:border-white/[0.07]">
+    <div className="well relative inline-flex flex-wrap p-[3px] gap-0.5 rounded-[10px]">
       {thumb && (
         <span
           aria-hidden="true"
-          className={`absolute left-0 top-0 rounded-full bg-white dark:bg-gray-700 shadow-sm ${ready ? 'spring' : ''}`}
+          className={`absolute left-0 top-0 rounded-[7px] bg-white dark:bg-gray-700 shadow-[0_1px_2px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.1)] ${ready ? 'spring' : ''}`}
           style={{ transform: `translate(${thumb.x}px, ${thumb.y}px)`, width: thumb.w, height: thumb.h }}
         />
       )}
@@ -100,7 +100,7 @@ export function Segmented<V extends string>({ value, options, onChange }: { valu
           type="button"
           aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
-          className={`relative h-8 px-3.5 rounded-full text-sm font-semibold transition-colors duration-300 ${
+          className={`relative h-7 px-3 rounded-[7px] text-[13px] font-medium transition-colors duration-300 ${
             value === o.value ? 'text-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
           }`}
         >
@@ -159,7 +159,7 @@ export function BuiltinPicker({
             type="button"
             onClick={() => setFamily(f)}
             className={`${CHIP} h-7 px-3 text-xs ${
-              family === f ? 'bg-accent-400 text-gray-950' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'
+              family === f ? 'bg-accent-400 text-accent-50' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'
             }`}
           >
             {f ? t(`family.${f}`) : t('family.all')}
@@ -415,7 +415,7 @@ export function RowEditor({
             <div className="flex-1 min-w-0 flex flex-col gap-2.5">
               <input
                 aria-label={t('editor.name')}
-                className="w-full bg-transparent font-display text-xl sm:text-2xl font-semibold tracking-tight text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-600 border-b border-gray-200 dark:border-white/10 focus:border-accent-400 focus:outline-none pb-1.5 transition-colors"
+                className="w-full bg-transparent font-display text-xl sm:text-2xl font-medium text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-600 border-b border-gray-200 dark:border-white/10 focus:border-accent-400 focus:outline-none pb-1.5 transition-colors"
                 value={f.name}
                 maxLength={80}
                 placeholder={(f.kind === 'builtin' && builtinName(f.builtinId, f.type)) || t('editor.name')}
