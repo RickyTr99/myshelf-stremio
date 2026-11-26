@@ -10,6 +10,7 @@ import { useI18n } from '../i18n';
 import { useProfiles } from '../profiles';
 import { hasUnsaved } from '../update';
 import { BTN_PRIMARY, BTN_SECONDARY, CHIP, INPUT, LABEL, H1 } from '../ui';
+import { Select } from '../components/Select';
 
 const LANGUAGES = ['it-IT', 'en-US', 'en-GB', 'es-ES', 'fr-FR', 'de-DE', 'pt-BR', 'pt-PT', 'nl-NL', 'pl-PL', 'ja-JP'];
 const REGIONS = ['IT', 'US', 'GB', 'ES', 'FR', 'DE', 'BR', 'PT', 'NL', 'PL', 'JP', 'CH', 'AT', 'BE', 'CA', 'AU', 'IE'];
@@ -95,15 +96,15 @@ function ProfileSection() {
         </label>
         <label>
           <span className={LABEL}>{t('settings.language')}</span>
-          <select className={INPUT} value={language} onChange={(e) => setLanguage(e.target.value)}>
+          <Select className={INPUT} value={language} onChange={(v) => setLanguage(v)}>
             {languages.map((l) => <option key={l} value={l}>{displayName(l, lang, 'language')}</option>)}
-          </select>
+          </Select>
         </label>
         <label>
           <span className={LABEL}>{t('settings.region')}</span>
-          <select className={INPUT} value={region} onChange={(e) => setRegion(e.target.value)}>
+          <Select className={INPUT} value={region} onChange={(v) => setRegion(v)}>
             {regions.map((r) => <option key={r} value={r}>{displayName(r, lang, 'region')}</option>)}
-          </select>
+          </Select>
         </label>
       </div>
       <div className="flex items-center justify-between gap-3">

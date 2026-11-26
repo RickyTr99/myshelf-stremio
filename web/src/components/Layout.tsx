@@ -39,20 +39,26 @@ const ROUND_BTN =
   'h-10 sm:h-11 rounded-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-white/[0.07] flex items-center justify-center text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors';
 
 /**
- * Pill of icon + label links; an accent blob sits behind the active one and springs to the next (measured, so the
- * same code serves the fixed-width desktop items and the stretching mobile ones).
+ * Pill of icon + label links; an accent blob sits behind the active one and slides to the next (measured, so the
+ * same code serves the fixed-width desktop items and the stretching mobile ones). Its leading edge moves first and
+ * the trailing one catches up, so it stretches a little on the way without overshooting past the pill.
  */
 function FloatingNav({ items, active, className, itemClass }: { items: NavItem[]; active: number; className: string; itemClass: string }) {
   const refs = useRef<(HTMLAnchorElement | null)[]>([]);
   const box = useRef<HTMLDivElement>(null);
-  const [blob, setBlob] = useState<{ x: number; w: number; h: number; y: number } | null>(null);
+  const [blob, setBlob] = useState<{ left: number; right: number; top: number; h: number; dir: number } | null>(null);
   // No animation for the first placement (it would fly in from the left edge).
   const [ready, setReady] = useState(false);
 
   useLayoutEffect(() => {
     const measure = () => {
       const el = refs.current[active];
-      setBlob(el ? { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight } : null);
+      const w = box.current?.clientWidth ?? 0;
+      setBlob((prev) => {
+        if (!el) return null;
+        const left = el.offsetLeft;
+        return { left, right: w - left - el.offsetWidth, top: el.offsetTop, h: el.offsetHeight, dir: prev ? Math.sign(left - prev.left) : 0 };
+      });
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -63,13 +69,18 @@ function FloatingNav({ items, active, className, itemClass }: { items: NavItem[]
     if (blob && !ready) requestAnimationFrame(() => setReady(true));
   }, [blob, ready]);
 
+  const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+  const fast = `0.32s ${EASE}`;
+  const slow = `0.5s ${EASE}`;
+  const transition = !ready || !blob ? 'none' : `left ${blob.dir < 0 ? fast : slow}, right ${blob.dir > 0 ? fast : slow}, top 0.3s, height 0.3s`;
+
   return (
     <div ref={box} className={`relative items-center p-1.5 gap-1 rounded-[28px] bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl border border-gray-200 dark:border-white/[0.07] shadow-[0_16px_44px_rgba(0,0,0,0.28)] ${className}`}>
       {blob && (
         <span
           aria-hidden="true"
-          className={`absolute left-0 top-0 rounded-[22px] bg-accent-400 ${ready ? 'spring' : ''}`}
-          style={{ transform: `translate(${blob.x}px, ${blob.y}px)`, width: blob.w, height: blob.h }}
+          className="absolute rounded-[22px] bg-accent-400"
+          style={{ left: blob.left, right: blob.right, top: blob.top, height: blob.h, transition }}
         />
       )}
       {items.map(({ to, label, Icon, alert }, i) => (
