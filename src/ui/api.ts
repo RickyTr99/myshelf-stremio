@@ -8,6 +8,7 @@ import { cacheDelete, forceRefresh } from '../cache.ts';
 import { getCatalog, previewCatalog } from '../addon/catalog.ts';
 import { folderCoversQuick } from '../addon/covers.ts';
 import { listBuiltins, resolveBuiltin } from '../catalogs/registry.ts';
+import { addonCatalogs } from '../sources/addon.ts';
 import { SERVICES } from '../catalogs/services.ts';
 import { MOVIE_GENRES, TV_GENRES } from '../catalogs/genres.ts';
 import { publicBase } from '../addon/routes.ts';
@@ -186,6 +187,17 @@ export function apiRoutes(app: FastifyInstance): void {
       catalogs: listBuiltins(sp.profile.language),
       services: Object.entries(SERVICES).map(([key, s]) => ({ key, label: s.label })),
     };
+  });
+
+  // Catalogs of another addon (rows with the "addon" source), read here so that the browser needs no CORS.
+  app.get<{ Querystring: { url?: string } }>('/api/addon-catalogs', async (req, reply) => {
+    const url = req.query.url ?? '';
+    if (!/^https?:\/\/[^/]+/.test(url)) return reply.code(400).send({ error: 'url' });
+    try {
+      return await addonCatalogs(url);
+    } catch (e) {
+      return reply.code(502).send({ error: (e as Error).message });
+    }
   });
 
   // Preview of a row as edited, before saving: `catalogs` is the editor's draft (merged rows may use unsaved rows).

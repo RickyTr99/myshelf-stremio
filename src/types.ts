@@ -41,6 +41,8 @@ export type SourceDef =
   | { kind: 'anime_airing'; days?: number }
   /** "Top 10" of a streaming service, approximated with TMDB (src/sources/chart.ts). */
   | { kind: 'chart'; service: string; region?: string }
+  /** A catalog of another Stremio addon (manifest URL + catalog ID); IMDb or TMDB IDs only. */
+  | { kind: 'addon'; url: string; catalog: string; maxItems?: number }
   /** Several catalogs of this profile in one row. */
   | { kind: 'merged'; members: string[]; strategy?: 'interleave' | 'sequential' }
   /** Text search (needs the `search` extra). */

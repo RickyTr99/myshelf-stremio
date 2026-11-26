@@ -79,6 +79,7 @@
     "mdblist": "MDBList",
     "anime_airing": "Airing anime",
     "chart": "Chart",
+    "addon": "Addon",
     "merged": "Merged",
     "search": "Search",
     "builtin": "Predefined"
@@ -132,6 +133,9 @@
     "max_items": "Max titles",
     "trakt_path": "Trakt endpoint",
     "mdblist_id": "MDBList list ID",
+    "addon_url": "Addon manifest",
+    "addon_catalog": "Catalog",
+    "addon_error": "unreachable",
     "collection_ids": "TMDB collection IDs",
     "days": "Days",
     "service": "Service",

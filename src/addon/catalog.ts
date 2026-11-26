@@ -8,6 +8,7 @@ import { recordCatalog, StaleData } from '../status.ts';
 import { catalogKey, typeFromId, type ResolvedCatalog } from '../profile/resolve.ts';
 import type { LoadedProfile } from '../profile/store.ts';
 import { listAnimeAiring } from '../sources/anime.ts';
+import { listAddon } from '../sources/addon.ts';
 import { listChart } from '../sources/chart.ts';
 import { listMdblist } from '../sources/mdblist.ts';
 import { listTmdb, listTmdbCollections, searchTmdb } from '../sources/tmdb.ts';
@@ -54,6 +55,7 @@ async function listSource(p: LoadedProfile, c: ResolvedCatalog, ctx: Ctx, offset
     case 'mdblist': return slice(await listMdblist(s.listId, c.type));
     case 'anime_airing': return slice(await listAnimeAiring(s.days));
     case 'chart': return slice(await listChart(s.service, s.region, c.type, ctx));
+    case 'addon': return slice(await listAddon(s, c.type));
     case 'search': return [];
     case 'merged': return slice(await mergedPool(p, c, ctx));
   }

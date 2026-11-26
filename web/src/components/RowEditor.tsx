@@ -2,7 +2,7 @@
 // Nothing is saved here: "Apply" puts the row in the page's draft, saved with the rest of the home.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronRight, Plus, Search, Trash2, X } from 'lucide-react';
-import type { Builtins, CatalogDef, Family, Kind } from '../api';
+import { api, type Builtins, type CatalogDef, type Family, type Kind } from '../api';
 import { useI18n } from '../i18n';
 import { BTN_GHOST, BTN_PRIMARY, BTN_SECONDARY, CHIP, INPUT, LABEL, pointerFine } from '../ui';
 import { ConfirmPopover } from './ConfirmPopover';
@@ -12,9 +12,11 @@ import { Modal } from './Modal';
 import { PosterStrip } from './PosterStrip';
 import { Toggle } from './Toggle';
 
+interface AddonCatalog { id: string; type: string; name: string }
+
 export const keyOf = (c: { type: string; id: string }) => `${c.type}:${c.id}`;
 
-const SOURCE_KINDS = ['builtin', 'tmdb', 'trakt', 'mdblist', 'tmdb_collections', 'anime_airing', 'chart', 'merged'] as const;
+const SOURCE_KINDS = ['builtin', 'tmdb', 'trakt', 'mdblist', 'tmdb_collections', 'anime_airing', 'chart', 'addon', 'merged'] as const;
 type SourceKind = (typeof SOURCE_KINDS)[number];
 
 const FAMILIES: Family[] = ['tmdb', 'genre', 'service', 'chart', 'studio', 'franchise', 'network', 'trakt', 'anime'];
@@ -202,6 +204,8 @@ interface Form {
   collectionIds: string;
   animeDays: string;
   service: string;
+  addonUrl: string;
+  addonCatalog: string;
   members: string[];
   strategy: 'interleave' | 'sequential';
   shuffle: '' | 'daily' | 'weekly';
@@ -227,6 +231,8 @@ function initialForm(def?: CatalogDef): Form {
     collectionIds: Array.isArray(s.ids) ? s.ids.join(', ') : '',
     animeDays: typeof s.days === 'number' ? String(s.days) : '7',
     service: typeof s.service === 'string' ? s.service : '',
+    addonUrl: kind === 'addon' && typeof s.url === 'string' ? s.url : '',
+    addonCatalog: kind === 'addon' && typeof s.catalog === 'string' ? s.catalog : '',
     members: Array.isArray(s.members) ? (s.members as string[]) : [],
     strategy: s.strategy === 'sequential' ? 'sequential' : 'interleave',
     shuffle: def?.shuffle === 'daily' || def?.shuffle === 'weekly' ? def.shuffle : '',
@@ -263,6 +269,10 @@ function buildSource(f: Form): CatalogDef['source'] | undefined {
       return { kind: 'anime_airing', days: positiveInt(f.animeDays) ?? 7 };
     case 'chart':
       return f.service ? { kind: 'chart', service: f.service } : undefined;
+    case 'addon':
+      return /^https?:\/\/[^/]+/.test(f.addonUrl.trim()) && f.addonCatalog.trim()
+        ? { kind: 'addon', url: f.addonUrl.trim(), catalog: f.addonCatalog.trim() }
+        : undefined;
     case 'merged':
       return f.members.length ? { kind: 'merged', strategy: f.strategy, members: f.members } : undefined;
   }
@@ -329,6 +339,20 @@ export function RowEditor({
     const at = editing ? catalogs.findIndex((c) => keyOf(c) === keyOf(editing)) : -1;
     return at < 0 ? [...others, previewDef] : catalogs.map((c, i) => (i === at ? previewDef : c));
   }, [catalogs, editing, others, JSON.stringify(previewDef)]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Catalogs of the addon whose manifest URL is typed (read by the server: no CORS), for the picker.
+  const [addonInfo, setAddonInfo] = useState<{ url: string; name?: string; catalogs: AddonCatalog[]; error?: boolean }>();
+  useEffect(() => {
+    const url = f.addonUrl.trim();
+    if (f.kind !== 'addon' || !/^https?:\/\/[^/]+/.test(url)) return;
+    const timer = setTimeout(() => {
+      api<{ name: string; catalogs: AddonCatalog[] }>(`/api/addon-catalogs?url=${encodeURIComponent(url)}`)
+        .then((r) => setAddonInfo({ url, ...r }))
+        .catch(() => setAddonInfo({ url, catalogs: [], error: true }));
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [f.kind, f.addonUrl]);
+  const addonChoices = addonInfo?.url === f.addonUrl.trim() ? addonInfo.catalogs.filter((c) => c.type === f.type) : [];
 
   const changeType = (type: Kind) =>
     setF((x) => ({
@@ -493,6 +517,30 @@ export function RowEditor({
                   {builtins?.services.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
                 </select>
               </label>
+            )}
+
+            {f.kind === 'addon' && (
+              <div className="flex flex-col gap-3">
+                <label>
+                  <span className={LABEL}>
+                    {t('editor.addon_url')}
+                    {addonInfo?.url === f.addonUrl.trim() && (addonInfo.error ? ` · ${t('editor.addon_error')}` : addonInfo.name ? ` · ${addonInfo.name}` : '')}
+                  </span>
+                  <input className={`${INPUT} font-mono`} inputMode="url" value={f.addonUrl} placeholder="https://…/manifest.json" onChange={(e) => set('addonUrl', e.target.value)} />
+                </label>
+                <label className="max-w-96">
+                  <span className={LABEL}>{t('editor.addon_catalog')}</span>
+                  {addonChoices.length ? (
+                    <select className={INPUT} value={f.addonCatalog} onChange={(e) => set('addonCatalog', e.target.value)}>
+                      <option value="">—</option>
+                      {f.addonCatalog && !addonChoices.some((c) => c.id === f.addonCatalog) && <option value={f.addonCatalog}>{f.addonCatalog}</option>}
+                      {addonChoices.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                  ) : (
+                    <input className={`${INPUT} font-mono`} value={f.addonCatalog} onChange={(e) => set('addonCatalog', e.target.value)} />
+                  )}
+                </label>
+              </div>
             )}
 
             {f.kind === 'merged' && (
