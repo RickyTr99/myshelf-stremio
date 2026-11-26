@@ -7,6 +7,7 @@ import { api, type Kind } from '../api';
 import { useI18n } from '../i18n';
 import { Segmented } from './RowEditor';
 import { Disclosure, FIELD_CONTROL, Field } from './Field';
+import { Select } from './Select';
 
 type Pairs = [string, string][];
 interface Options { genres: Record<Kind, Array<{ id: number; name: string }>>; services: Array<{ label: string; provider: string }> }
@@ -135,10 +136,10 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
   return (
     <>
       <Field label={t('discover.sort')}>
-        <select className={FIELD_CONTROL} value={get('sort_by')} onChange={(e) => put({ sort_by: e.target.value })}>
+        <Select className={FIELD_CONTROL} value={get('sort_by')} onChange={(v) => put({ sort_by: v })}>
           <option value="">{t('discover.sort_default')}</option>
           {SORTS[type].map((s) => <option key={s} value={s}>{t(`discover.sort_${s.split('.')[0]}`)}</option>)}
-        </select>
+        </Select>
       </Field>
 
       <Disclosure label={t('discover.genres')} hint={t('discover.genres_hint')} summary={genreSummary}>
@@ -188,11 +189,10 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
               onChange={(e) => put({ [lteKey]: /^\d{4}$/.test(e.target.value) ? `${e.target.value}-12-31` : e.target.value })} />
           </span>
         )}
-        <select
+        <Select
           className={FIELD_CONTROL}
           value={period}
-          onChange={(e) => {
-            const v = e.target.value;
+          onChange={(v) => {
             if (v === 'other') return;
             if (v === 'custom') put({ [gteKey]: `${new Date().getFullYear() - 1}-01-01`, [lteKey]: `${new Date().getFullYear()}-12-31` });
             else put({ [gteKey]: PERIODS[v]?.[0] ?? '', [lteKey]: PERIODS[v]?.[1] ?? '' });
@@ -202,7 +202,7 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
           {Object.keys(PERIODS).map((p) => <option key={p} value={p}>{t(`discover.${p}`)}</option>)}
           <option value="custom">{t('discover.years')}</option>
           {period === 'other' && <option value="other" disabled>{t('discover.other')}</option>}
-        </select>
+        </Select>
       </Field>
 
       <Disclosure label={t('discover.services')} hint={t('discover.services_hint')} summary={serviceSummary}>
@@ -231,10 +231,10 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
         <input className={`${FIELD_CONTROL} w-24`} type="number" min={0} step={50} value={get('vote_count.gte')} placeholder="—" onChange={(e) => put({ 'vote_count.gte': e.target.value })} />
       </Field>
       <Field label={t('discover.language')}>
-        <select className={FIELD_CONTROL} value={get('with_original_language')} onChange={(e) => put({ with_original_language: e.target.value })}>
+        <Select className={FIELD_CONTROL} value={get('with_original_language')} onChange={(v) => put({ with_original_language: v })}>
           <option value="">{t('discover.any')}</option>
           {LANGS.map((l) => <option key={l} value={l}>{languageName(l)}</option>)}
-        </select>
+        </Select>
       </Field>
     </>
   );

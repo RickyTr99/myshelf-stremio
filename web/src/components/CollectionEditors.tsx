@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react';
 import type { Builtins, CatalogDef, CatalogSource, Collection, Folder, Kind, TileShape, ViewMode } from '../api';
 import { useI18n } from '../i18n';
 import { BTN_GHOST, BTN_PRIMARY, BTN_SECONDARY, INPUT, LABEL } from '../ui';
+import { Select } from './Select';
 import { ConfirmPopover } from './ConfirmPopover';
 import { Modal } from './Modal';
 import { PosterStrip } from './PosterStrip';
@@ -246,9 +247,9 @@ export function FolderEditor({
               {collections.length > 1 && (
                 <label>
                   <span className={LABEL}>{t('collections.move_to')}</span>
-                  <select className={INPUT} value={target} onChange={(e) => setTarget(e.target.value)}>
+                  <Select className={INPUT} value={target} onChange={(v) => setTarget(v)}>
                     {collections.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
-                  </select>
+                  </Select>
                 </label>
               )}
             </div>

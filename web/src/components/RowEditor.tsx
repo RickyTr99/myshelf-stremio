@@ -8,6 +8,7 @@ import { BTN_GHOST, BTN_PRIMARY, BTN_SECONDARY, CHIP, INPUT, LABEL } from '../ui
 import { ConfirmPopover } from './ConfirmPopover';
 import { DiscoverBuilder, guidedKeys } from './DiscoverBuilder';
 import { Disclosure, FIELD_CONTROL, FIELD_LIST, Field, FieldList } from './Field';
+import { Select } from './Select';
 import { Modal } from './Modal';
 import { PosterStrip } from './PosterStrip';
 import { Toggle } from './Toggle';
@@ -444,9 +445,9 @@ export function RowEditor({
 
             <FieldList title={t('editor.content')}>
               <Field label={t('editor.source')}>
-                <select className={FIELD_CONTROL} value={f.kind} onChange={(e) => pickKind(e.target.value as SourceKind)}>
+                <Select className={FIELD_CONTROL} value={f.kind} onChange={(v) => pickKind(v as SourceKind)}>
                   {kinds.map((k) => <option key={k} value={k}>{t(`source.${k}`)}</option>)}
-                </select>
+                </Select>
               </Field>
 
               {editing && f.kind === 'builtin' && (
@@ -458,14 +459,14 @@ export function RowEditor({
               {f.kind === 'tmdb' && (
                 <>
                   <Field label={t('editor.list')}>
-                    <select
+                    <Select
                       className={FIELD_CONTROL}
                       value={tmdbList}
-                      onChange={(e) => set('tmdbPath', e.target.value === 'custom' ? '' : e.target.value)}
+                      onChange={(v) => set('tmdbPath', v === 'custom' ? '' : v)}
                     >
                       {tmdbLists.map((p) => <option key={p} value={p}>{t(`tmdb_list.${listKey(p)}`)}</option>)}
                       <option value="custom">{t('editor.custom')}</option>
-                    </select>
+                    </Select>
                   </Field>
                   {tmdbList === 'custom' && (
                     <Field label={t('editor.tmdb_path')} stacked>
@@ -480,10 +481,10 @@ export function RowEditor({
               {f.kind === 'trakt' && (
                 <>
                   <Field label={t('editor.list')}>
-                    <select className={FIELD_CONTROL} value={traktList} onChange={(e) => set('traktPath', e.target.value === 'custom' ? '' : e.target.value)}>
+                    <Select className={FIELD_CONTROL} value={traktList} onChange={(v) => set('traktPath', v === 'custom' ? '' : v)}>
                       {traktLists.map((p) => <option key={p} value={p}>{t(`trakt_list.${p.split('/').slice(2).join('_')}`)}</option>)}
                       <option value="custom">{t('editor.custom')}</option>
-                    </select>
+                    </Select>
                   </Field>
                   {traktList === 'custom' && (
                     <Field label={t('editor.trakt_path')} stacked>
@@ -513,10 +514,10 @@ export function RowEditor({
 
               {f.kind === 'chart' && (
                 <Field label={t('editor.service')}>
-                  <select className={FIELD_CONTROL} value={f.service} onChange={(e) => set('service', e.target.value)}>
+                  <Select className={FIELD_CONTROL} value={f.service} onChange={(v) => set('service', v)}>
                     <option value="">—</option>
                     {builtins?.services.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-                  </select>
+                  </Select>
                 </Field>
               )}
 
@@ -530,11 +531,11 @@ export function RowEditor({
                   </Field>
                   <Field label={t('editor.addon_catalog')}>
                     {addonChoices.length ? (
-                      <select className={FIELD_CONTROL} value={f.addonCatalog} onChange={(e) => set('addonCatalog', e.target.value)}>
+                      <Select className={FIELD_CONTROL} value={f.addonCatalog} onChange={(v) => set('addonCatalog', v)}>
                         <option value="">—</option>
                         {f.addonCatalog && !addonChoices.some((c) => c.id === f.addonCatalog) && <option value={f.addonCatalog}>{f.addonCatalog}</option>}
                         {addonChoices.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                      </select>
+                      </Select>
                     ) : (
                       <input className={`${FIELD_CONTROL} font-mono`} value={f.addonCatalog} onChange={(e) => set('addonCatalog', e.target.value)} />
                     )}
@@ -603,7 +604,7 @@ export function RowEditor({
                         ))}
                       </ol>
                     )}
-                    <select className={FIELD_CONTROL} value="" onChange={(e) => e.target.value && set('members', [...f.members, e.target.value])}>
+                    <Select className={FIELD_CONTROL} value="" onChange={(v) => v && set('members', [...f.members, v])}>
                       <option value="">{t('editor.add_member')}</option>
                       {memberChoices.length > 0 && (
                         <optgroup label={t('editor.profile_rows')}>
@@ -615,7 +616,7 @@ export function RowEditor({
                           {memberBuiltins.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                         </optgroup>
                       )}
-                    </select>
+                    </Select>
                   </Field>
                 </>
               )}
