@@ -152,7 +152,7 @@ export function BuiltinPicker({
           placeholder={t('editor.search')}
         />
       </div>
-      <div className="flex gap-1.5 overflow-x-auto scrollbar-none -mx-1 px-1">
+      <div className="flex gap-1.5 overflow-x-auto -mx-1 px-1">
         {['' as const, ...families].map((f) => (
           <button
             key={f || 'all'}
@@ -435,13 +435,9 @@ export function RowEditor({
           </header>
 
           <div className="flex-1 overflow-y-auto px-5 sm:px-6 pb-5 flex flex-col gap-6">
-            <div className="min-h-[90px]">
-              {draft && previewDef ? (
-                <PosterStrip slug={slug} type={previewDef.type} id={previewDef.id} version={0} draft={draft} eager delay={500} size="small" />
-              ) : (
-                <p className="text-sm text-gray-400 min-h-[90px] flex items-center">{t('editor.incomplete')}</p>
-              )}
-            </div>
+            {draft && previewDef && (
+              <PosterStrip slug={slug} type={previewDef.type} id={previewDef.id} version={0} draft={draft} eager delay={500} size="small" />
+            )}
 
             <FieldList title={t('editor.content')}>
               <Field label={t('editor.source')}>

@@ -106,7 +106,7 @@ function People({ meta }: { meta: FullMeta }) {
       {cast.length > 0 && (
         <div>
           <h2 className="font-display text-lg font-medium text-gray-900 dark:text-white mb-3">{t('details.cast')}</h2>
-          <ul className="flex gap-4 overflow-x-auto scrollbar-none -mx-2 px-2 pt-2 -mt-2 pb-1">
+          <ul className="flex gap-4 overflow-x-auto -mx-2 px-2 pt-2 -mt-2 pb-1">
             {cast.map((p) => (
               <li key={p.tmdbId} className="w-24 shrink-0 text-center">
                 {p.photo ? (
@@ -150,7 +150,7 @@ function Episodes({ meta }: { meta: FullMeta }) {
           </InfoTip>
         </h2>
         {seasons.length > 1 && (
-          <div className="max-w-full overflow-x-auto scrollbar-none">
+          <div className="max-w-full overflow-x-auto">
             <Segmented
               value={String(season)}
               onChange={(v) => setSeason(Number(v))}

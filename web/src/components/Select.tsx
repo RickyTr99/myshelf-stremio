@@ -170,7 +170,7 @@ export function Select({
               id={id}
               role="listbox"
               style={{ maxHeight: pos.maxH }}
-              className={`overflow-y-auto overscroll-contain scrollbar-none key-float p-1.5 rounded-xl ${pos.above ? 'animate-popIn' : 'animate-fadeInDown'}`}
+              className={`overflow-y-auto overscroll-contain key-float p-1.5 rounded-xl ${pos.above ? 'animate-popIn' : 'animate-fadeInDown'}`}
             >
               {all.map((e, i) => {
                 if (e.kind === 'group') {

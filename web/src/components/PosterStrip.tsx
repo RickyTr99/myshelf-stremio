@@ -61,7 +61,8 @@ export function PosterStrip({
     const timer = setTimeout(() => {
       const req = draftKey
         ? api<{ metas: PreviewItem[] }>(`/profiles/${slug}/preview`, { method: 'POST', body: { catalogs: JSON.parse(draftKey), type, id } })
-        : api<{ metas: PreviewItem[] }>(`/profiles/${slug}/preview/${type}/${encodeURIComponent(id)}`);
+        // Version and nonce in the URL: the answer is cached by the browser, a saved change or a refresh must skip it.
+        : api<{ metas: PreviewItem[] }>(`/profiles/${slug}/preview/${type}/${encodeURIComponent(id)}?v=${version}-${nonce ?? 0}`);
       req
         .then((r) => live && setItems(r.metas.slice(0, SHOWN)))
         .catch((e) => live && setError(e instanceof ApiError && e.status === 422 ? reasonText(t, e.message) : t('common.error')));
@@ -73,7 +74,7 @@ export function PosterStrip({
   }, [visible, slug, type, id, version, draftKey, delay, t, nonce]);
 
   return (
-    <div ref={ref} className={`flex overflow-x-auto scrollbar-none select-none [@media(hover:hover)]:cursor-grab data-[dragging]:cursor-grabbing data-[dragging]:*:pointer-events-none -mx-2 px-2 ${size === 'large' ? 'gap-3 pt-2 pb-4 -mt-2 -mb-4 min-h-[146px] sm:min-h-[180px] lg:min-h-[204px]' : 'gap-1.5 min-h-[90px] sm:min-h-[102px]'}`}>
+    <div ref={ref} className={`flex overflow-x-auto select-none [@media(hover:hover)]:cursor-grab data-[dragging]:cursor-grabbing data-[dragging]:*:pointer-events-none -mx-2 px-2 ${size === 'large' ? 'gap-3 pt-2 pb-4 -mt-2 -mb-4 min-h-[146px] sm:min-h-[180px] lg:min-h-[204px]' : 'gap-1.5 min-h-[90px] sm:min-h-[102px]'}`}>
       {items === null && !error &&
         Array.from({ length: 8 }, (_, i) => <div key={i} className={`${poster} bg-gray-100 dark:bg-gray-800 animate-pulse`} />)}
       {error && <p className="text-xs text-gray-400 self-center">{error}</p>}

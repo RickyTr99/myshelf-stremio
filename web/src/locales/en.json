@@ -160,7 +160,6 @@
     "dedupe_short": "no duplicates",
     "dedupe_hint": "Leaves out titles already among the first 20 of the rows above of the same type, in MyShelf's order. In Nuvio this holds with \"Follow addons order\" on, or if you never reordered the rows.",
     "preview": "Preview",
-    "incomplete": "Complete the source",
     "delete_confirm": "Delete this row?",
     "delete_used": "Used in {n} places. Delete?",
     "delete_used_one": "Used in 1 place. Delete?",
