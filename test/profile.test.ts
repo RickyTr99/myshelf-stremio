@@ -158,3 +158,21 @@ test('addon source needs a manifest URL and a catalog ID', async () => {
   assert.throws(() => validateProfile(p({ kind: 'addon', url: 'ftp://x', catalog: 'top' })), /source.url/);
   assert.throws(() => validateProfile(p({ kind: 'addon', url: 'https://x.example/manifest.json' })), /source.catalog/);
 });
+
+test('a merged row may contain a merged row declared below it', () => {
+  const r = resolveProfile(validateProfile({
+    name: 'T', language: 'it-IT', region: 'IT',
+    catalogs: [
+      { id: 'outer', type: 'movie', name: 'Outer', source: { kind: 'merged', members: ['tmdb_trending_movies', 'inner'], strategy: 'sequential' } },
+      { id: 'inner', type: 'movie', name: 'Inner', home: false, source: { kind: 'merged', members: ['chart_netflix_movies', 'chart_prime_movies'] } },
+      { id: 'loop_a', type: 'movie', name: 'A', source: { kind: 'merged', members: ['loop_b'] } },
+      { id: 'loop_b', type: 'movie', name: 'B', source: { kind: 'merged', members: ['loop_a'] } },
+    ],
+  }));
+  const outer = r.byKey.get('movie:outer');
+  assert.deepEqual(outer?.source.kind === 'merged' && outer.source.members, ['tmdb_trending_movies', 'inner']);
+  assert.ok(r.byKey.has('movie:inner'));
+  assert.equal(r.unavailable.some((u) => u.id === 'inner'), false);
+  assert.deepEqual(r.unavailable.map((u) => u.id).sort(), ['loop_a', 'loop_b']);
+  assert.deepEqual(r.catalogs.slice(0, 2).map((c) => c.id), ['outer', 'inner']);
+});

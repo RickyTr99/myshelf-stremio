@@ -81,21 +81,33 @@ export function resolveProfile(profile: Profile): ResolvedProfile {
   for (const def of declared) {
     if (def.source.kind !== 'merged') add(def, def.home !== false);
   }
+  const declaredMerged = new Map(
+    declared.filter((d) => d.source.kind === 'merged').map((d) => [catalogKey(d.type, d.id), d] as const),
+  );
+  const memberKey = (def: CatalogDef, m: string) => catalogKey(typeFromId(m) ?? def.type, m);
   for (const def of declared) {
     if (def.source.kind !== 'merged') continue;
-    for (const m of def.source.members) addReferenced(m, typeFromId(m) ?? def.type);
+    for (const m of def.source.members) if (!declaredMerged.has(memberKey(def, m))) addReferenced(m, typeFromId(m) ?? def.type);
   }
-  // Merged rows are added after their members so they can drop the unavailable ones.
+  // Merged rows are added after their members so they can drop the unavailable ones; a merged row that has merged
+  // members waits for them, wherever they are declared (a cycle leaves the rows involved unavailable).
+  const pending = [...declaredMerged.values()];
+  for (let progress = true; pending.length && progress; ) {
+    progress = false;
+    for (let i = 0; i < pending.length; i++) {
+      const def = pending[i];
+      if (def.source.kind !== 'merged') continue;
+      if (def.source.members.some((m) => pending.some((d) => catalogKey(d.type, d.id) === memberKey(def, m) && d !== def))) continue;
+      pending.splice(i--, 1);
+      progress = true;
+      const members = def.source.members.filter((m) => byKey.has(memberKey(def, m)));
+      if (members.length === 0) unavailable.push({ id: def.id, type: def.type, reason: 'no available members' });
+      else add({ ...def, source: { ...def.source, members } }, def.home !== false);
+    }
+  }
+  for (const def of pending) unavailable.push({ id: def.id, type: def.type, reason: 'no available members' });
   const ordered: ResolvedCatalog[] = [];
   for (const def of declared) {
-    if (def.source.kind === 'merged') {
-      const members = def.source.members.filter((m) => byKey.has(catalogKey(typeFromId(m) ?? def.type, m)));
-      if (members.length === 0) {
-        unavailable.push({ id: def.id, type: def.type, reason: 'no available members' });
-        continue;
-      }
-      add({ ...def, source: { ...def.source, members } }, def.home !== false);
-    }
     const c = byKey.get(catalogKey(def.type, def.id));
     if (c && !ordered.includes(c)) ordered.push(c);
   }
