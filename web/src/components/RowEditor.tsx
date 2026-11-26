@@ -421,13 +421,17 @@ export function RowEditor({
                 placeholder={(f.kind === 'builtin' && builtinName(f.builtinId, f.type)) || t('editor.name')}
                 onChange={(e) => set('name', e.target.value)}
               />
-              {editing ? (
-                <span className={`${CHIP} self-start bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300`}>{t(`type.${f.type}`)}</span>
-              ) : (
-                <div className="self-start">
+              {/* What the row shows and where it comes from, side by side: the two choices that shape the rest. */}
+              <div className="flex flex-wrap items-center gap-2">
+                {editing ? (
+                  <span className="well inline-flex items-center h-[34px] px-3 rounded-[10px] text-[13px] font-medium text-gray-500 dark:text-gray-400">{t(`type.${f.type}`)}</span>
+                ) : (
                   <Segmented value={f.type} onChange={changeType} options={[{ value: 'movie', label: t('type.movie') }, { value: 'series', label: t('type.series') }]} />
-                </div>
-              )}
+                )}
+                <Select aria-label={t('editor.source')} className={`${FIELD_CONTROL} !h-[34px]`} value={f.kind} onChange={(v) => pickKind(v as SourceKind)}>
+                  {kinds.map((k) => <option key={k} value={k}>{t(`source.${k}`)}</option>)}
+                </Select>
+              </div>
             </div>
             <button type="button" onClick={close} aria-label={t('common.close')} className={`${BTN_GHOST} -mr-2`}>
               <X size={20} />
@@ -439,12 +443,7 @@ export function RowEditor({
               <PosterStrip slug={slug} type={previewDef.type} id={previewDef.id} version={0} draft={draft} eager delay={500} size="small" />
             )}
 
-            <FieldList title={t('editor.content')}>
-              <Field label={t('editor.source')}>
-                <Select className={FIELD_CONTROL} value={f.kind} onChange={(v) => pickKind(v as SourceKind)}>
-                  {kinds.map((k) => <option key={k} value={k}>{t(`source.${k}`)}</option>)}
-                </Select>
-              </Field>
+            {(editing || f.kind !== 'builtin') && <FieldList title={t('editor.content')}>
 
               {editing && f.kind === 'builtin' && (
                 <Field label={t('editor.catalog')}>
@@ -616,7 +615,7 @@ export function RowEditor({
                   </Field>
                 </>
               )}
-            </FieldList>
+            </FieldList>}
 
             {!editing && f.kind === 'builtin' && (
               <BuiltinPicker entries={builtinsOfType} selected={f.builtinId} taken={taken} onPick={(e) => set('builtinId', e.id)} />
