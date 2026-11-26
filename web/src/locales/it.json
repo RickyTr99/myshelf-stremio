@@ -163,7 +163,13 @@
     "incomplete": "Completa la fonte",
     "delete_confirm": "Eliminare la riga?",
     "delete_used": "Usata in {n} punti. Eliminare?",
-    "delete_used_one": "Usata in 1 punto. Eliminare?"
+    "delete_used_one": "Usata in 1 punto. Eliminare?",
+    "content": "Contenuto",
+    "options": "Opzioni",
+    "advanced": "Avanzate",
+    "list": "Elenco",
+    "custom": "Personalizzato",
+    "catalog": "Catalogo"
   },
   "family": {
     "all": "Tutti",
@@ -365,5 +371,34 @@
     "advanced": "Filtri avanzati",
     "released": "Già uscito",
     "other": "Altro (vedi filtri avanzati)"
+  },
+  "source": {
+    "builtin": "Catalogo pronto",
+    "tmdb": "TMDB",
+    "trakt": "Trakt",
+    "mdblist": "Lista MDBList",
+    "tmdb_collections": "Saghe",
+    "anime_airing": "Anime in onda",
+    "chart": "Top 10 di un servizio",
+    "addon": "Altro addon",
+    "merged": "Unione di righe"
+  },
+  "tmdb_list": {
+    "discover": "Con filtri",
+    "popular": "Popolari",
+    "trending_week": "Tendenze della settimana",
+    "trending_day": "Tendenze di oggi",
+    "top_rated": "Più votati",
+    "now_playing": "Al cinema",
+    "upcoming": "In arrivo",
+    "on_the_air": "In onda",
+    "airing_today": "In onda oggi"
+  },
+  "trakt_list": {
+    "watched_weekly": "Più visti della settimana",
+    "played_weekly": "Più riprodotti della settimana",
+    "trending": "Di tendenza",
+    "popular": "Popolari",
+    "anticipated": "Più attesi"
   }
 }

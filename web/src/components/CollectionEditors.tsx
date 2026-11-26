@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react';
 import type { Builtins, CatalogDef, CatalogSource, Collection, Folder, Kind, TileShape, ViewMode } from '../api';
 import { useI18n } from '../i18n';
-import { BTN_GHOST, BTN_PRIMARY, BTN_SECONDARY, INPUT, LABEL, pointerFine } from '../ui';
+import { BTN_GHOST, BTN_PRIMARY, BTN_SECONDARY, INPUT, LABEL } from '../ui';
 import { ConfirmPopover } from './ConfirmPopover';
 import { Modal } from './Modal';
 import { PosterStrip } from './PosterStrip';
@@ -115,7 +115,7 @@ export function CollectionEditor({
           <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-4 flex flex-col gap-6">
             <label>
               <span className={LABEL}>{t('collections.name')}</span>
-              <input className={INPUT} value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} autoFocus={pointerFine()} />
+              <input className={INPUT} value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} />
             </label>
             <div>
               <span className={LABEL}>{t('collections.view')}</span>
@@ -241,7 +241,7 @@ export function FolderEditor({
             <div className="grid sm:grid-cols-2 gap-4">
               <label>
                 <span className={LABEL}>{t('collections.name')}</span>
-                <input className={INPUT} value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} autoFocus={pointerFine()} />
+                <input className={INPUT} value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} />
               </label>
               {collections.length > 1 && (
                 <label>

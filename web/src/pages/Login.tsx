@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react';
 import { ApiError } from '../api';
 import { useI18n } from '../i18n';
 import { useSession } from '../session';
-import { BTN_PRIMARY, INPUT, LABEL, pointerFine } from '../ui';
+import { BTN_PRIMARY, INPUT, LABEL } from '../ui';
 import { Logo } from '../components/Logo';
 
 export default function Login() {
@@ -39,7 +39,6 @@ export default function Login() {
               <input
                 type="password"
                 autoComplete="current-password"
-                autoFocus={pointerFine()}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className={INPUT}

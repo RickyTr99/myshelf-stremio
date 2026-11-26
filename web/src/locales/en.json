@@ -163,7 +163,13 @@
     "incomplete": "Complete the source",
     "delete_confirm": "Delete this row?",
     "delete_used": "Used in {n} places. Delete?",
-    "delete_used_one": "Used in 1 place. Delete?"
+    "delete_used_one": "Used in 1 place. Delete?",
+    "content": "Content",
+    "options": "Options",
+    "advanced": "Advanced",
+    "list": "List",
+    "custom": "Custom",
+    "catalog": "Catalog"
   },
   "family": {
     "all": "All",
@@ -365,5 +371,34 @@
     "advanced": "Advanced filters",
     "released": "Already out",
     "other": "Other (see advanced filters)"
+  },
+  "source": {
+    "builtin": "Ready-made catalog",
+    "tmdb": "TMDB",
+    "trakt": "Trakt",
+    "mdblist": "MDBList list",
+    "tmdb_collections": "Collections",
+    "anime_airing": "Airing anime",
+    "chart": "Service top 10",
+    "addon": "Another addon",
+    "merged": "Merged rows"
+  },
+  "tmdb_list": {
+    "discover": "With filters",
+    "popular": "Popular",
+    "trending_week": "Trending this week",
+    "trending_day": "Trending today",
+    "top_rated": "Top rated",
+    "now_playing": "In theaters",
+    "upcoming": "Upcoming",
+    "on_the_air": "On the air",
+    "airing_today": "Airing today"
+  },
+  "trakt_list": {
+    "watched_weekly": "Most watched this week",
+    "played_weekly": "Most played this week",
+    "trending": "Trending",
+    "popular": "Popular",
+    "anticipated": "Most anticipated"
   }
 }
