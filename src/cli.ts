@@ -68,7 +68,8 @@ switch (cmd) {
   }
   case 'collections': {
     const lp = loadProfile(need(a1).token)!;
-    const out = JSON.stringify(applyCovers(buildCollections(lp), await folderCovers(lp).catch(() => ({}))), null, 2);
+    const base = config.baseUrl || `http://localhost:${config.port}`;
+    const out = JSON.stringify(applyCovers(buildCollections(lp), await folderCovers(lp).catch(() => ({})), base), null, 2);
     if (a2) fs.writeFileSync(a2, out);
     else console.log(out);
     break;

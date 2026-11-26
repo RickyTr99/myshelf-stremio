@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { config } from '../config.ts';
+import { coversDir } from './billboard.ts';
 import { loadProfile } from '../profile/store.ts';
 import { buildCollections, buildManifest } from './manifest.ts';
 import { getCatalog, type CatalogExtra } from './catalog.ts';
@@ -59,7 +60,16 @@ export function addonRoutes(app: FastifyInstance): void {
     if (req.query.download !== undefined) reply.header('Content-Disposition', `attachment; filename="myshelf-collections-${p.slug}.json"`);
     const collections = buildCollections(p);
     recordCollectionsServed(p.slug, collectionsHash(collections));
-    return applyCovers(collections, await folderCoversQuick(p));
+    return applyCovers(collections, await folderCoversQuick(p), publicBase(req));
+  });
+
+  // Collection covers drawn by MyShelf (content-addressed: a file never changes).
+  app.get<{ Params: { file: string } }>('/covers/:file', async (req, reply) => {
+    if (!/^[a-f0-9]{20}\.jpg$/.test(req.params.file)) return notFound(reply);
+    const file = path.join(coversDir(), req.params.file);
+    if (!fs.existsSync(file)) return notFound(reply);
+    reply.header('Cache-Control', 'public, max-age=31536000, immutable');
+    return reply.type('image/jpeg').send(fs.createReadStream(file));
   });
 
   app.get<{ Params: { token: string; type: string; '*': string } }>('/:token/catalog/:type/*', async (req, reply) => {

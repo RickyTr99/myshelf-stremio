@@ -6,6 +6,7 @@ import { cacheDelete } from '../src/cache.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { applyCovers, folderCovers } from '../src/addon/covers.ts';
+import { coversDir } from '../src/addon/billboard.ts';
 import { buildCollections } from '../src/addon/manifest.ts';
 import { loadProfile, saveProfile } from '../src/profile/store.ts';
 import type { Profile } from '../src/types.ts';
@@ -141,8 +142,22 @@ test('catalog: when every source is down the last good response is served', asyn
   }
 });
 
-test('collections: folders without an image get distinct TMDB images, linked as they are', async () => {
-  const f = fakeTmdb();
+test('collections: folders without an image get distinct covers drawn by MyShelf', async () => {
+  const sharp = (await import('sharp')).default;
+  const jpeg = await sharp({ create: { width: 1280, height: 720, channels: 3, background: '#345' } }).jpeg().toBuffer();
+  // A logo with transparency (white text-like bar on a transparent canvas).
+  const logo = await sharp({ create: { width: 400, height: 120, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite([{ input: { create: { width: 300, height: 60, channels: 4, background: '#e50914' } }, left: 50, top: 30 }]).png().toBuffer();
+  // One stub serving both the fake TMDB API and the images.
+  const api = fakeTmdb();
+  const apiFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+    if (url.host === 'image.tmdb.org') return new Response(url.pathname.endsWith('.png') ? logo : jpeg);
+    if (url.pathname === '/3/network/213/images') return Response.json({ logos: [{ file_path: '/netflix.png', file_type: '.png', vote_average: 5 }] });
+    if (/\/3\/(company|network)\/\d+\/images/.test(url.pathname)) return Response.json({ logos: [] });
+    return apiFetch(input, init);
+  }) as typeof fetch;
   try {
     const src = (catalogId: string, type = 'movie') => [{ addonId: '', type, catalogId, genre: null }];
     const lp = loadProfile(saveProfile('c6', profile({
@@ -153,17 +168,23 @@ test('collections: folders without an image get distinct TMDB images, linked as 
         { id: 'd', title: 'D', catalogSources: src('pop'), coverEmoji: '🎬' },
       ] }],
     })).token)!;
-    const cols = applyCovers(buildCollections(lp), await folderCovers(lp));
+    const cols = applyCovers(buildCollections(lp), await folderCovers(lp), 'http://host:7000');
     const [a, b, c, d] = cols[0].folders;
-    assert.equal(a.coverImageUrl, 'https://image.tmdb.org/t/p/w780/b1.jpg');
+    assert.match(String(a.coverImageUrl), /^http:\/\/host:7000\/covers\/[a-f0-9]{20}\.jpg$/);
     assert.equal(a.heroBackdropUrl, 'https://image.tmdb.org/t/p/w1280/b1.jpg');
-    assert.equal(a.hideTitle, false);
-    assert.match(String(b.coverImageUrl), /\/p1\.jpg$/); // portrait: the poster
-    assert.match(String(c.coverImageUrl), /^https:\/\/image\.tmdb\.org\/t\/p\/w780\/b\d+\.jpg$/);
+    assert.equal(a.hideTitle, true);
+    assert.match(String(b.coverImageUrl), /\/p1\.jpg$/); // portrait: plain poster, title visible
+    assert.equal(b.hideTitle, false);
     assert.notEqual(c.coverImageUrl, a.coverImageUrl);
     assert.equal(d.coverImageUrl, undefined);
+    const meta = await sharp(fs.readFileSync(path.join(coversDir(), String(a.coverImageUrl).split('/').pop()!))).metadata();
+    assert.deepEqual([meta.width, meta.height, meta.format], [1280, 720, 'jpeg']);
+    // No tileShape = Nuvio's square tile: a square cover.
+    const sq = await sharp(fs.readFileSync(path.join(coversDir(), String(c.coverImageUrl).split('/').pop()!))).metadata();
+    assert.deepEqual([sq.width, sq.height], [960, 960]);
   } finally {
-    f.restore();
+    globalThis.fetch = apiFetch;
+    api.restore();
   }
 });
 

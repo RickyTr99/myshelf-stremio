@@ -179,7 +179,7 @@ export default function Collections() {
     };
   }, [slug]);
 
-  // Covers of saved folders. They are computed in the background after a change: ask again while some are missing.
+  // Covers of saved folders. They are drawn in the background after a change: ask again while some are missing.
   useEffect(() => {
     if (!slug || version === undefined) return;
     let live = true;
@@ -205,7 +205,7 @@ export default function Collections() {
 
   const folders = draft.reduce((n, c) => n + c.folders.length, 0);
   const saved = new Map((detail.profile.collections ?? []).flatMap((c) => c.folders).map((f) => [f.id, JSON.stringify(f)]));
-  // A cover picked for the saved folder no longer matches once its title, shape or catalogs change.
+  // A cover drawn for the saved folder no longer matches once its title, shape or catalogs change.
   const coverOf = (f: Folder) => (saved.get(f.id) === JSON.stringify(f) ? covers[f.id] : undefined);
   const coversFor = (col: Collection) => Object.fromEntries(col.folders.flatMap((f) => (coverOf(f) ? [[f.id, coverOf(f)!]] : [])));
 

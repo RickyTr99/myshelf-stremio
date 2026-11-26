@@ -14,3 +14,10 @@ Data sources
   downloaded at runtime by each installation, for personal and non-commercial use.
 - Episode metadata, when chosen: TheTVDB (https://thetvdb.com), with the user's own key.
 - Watch-provider data on TMDB comes from JustWatch.
+
+Bundled assets and libraries
+- Archivo Black font (assets/fonts/), Copyright 2017 The Archivo Black Project Authors, SIL Open Font License 1.1
+  (assets/fonts/OFL.txt). Used to draw collection covers.
+- sharp (Apache-2.0) with libvips (LGPL-3.0-or-later), opentype.js (MIT).
+- Collection covers are drawn by each installation, for its own personal use, from TMDB images and logos fetched
+  with the user's key; nothing is bundled. Their rights belong to their owners.
