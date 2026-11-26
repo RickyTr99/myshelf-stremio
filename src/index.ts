@@ -1,6 +1,5 @@
 // Entry point: open the database, load profile files, start the server, prune the cache daily.
-import { cachePrune, MAX_KEEP_DAYS } from './cache.ts';
-import { pruneCovers } from './addon/billboard.ts';
+import { cachePrune } from './cache.ts';
 import { config } from './config.ts';
 import { keys } from './secrets.ts';
 import { openDb } from './db.ts';
@@ -8,7 +7,7 @@ import { startAnimeList } from './anime/mapping.ts';
 import { startImdbEpisodes } from './imdb/episodes.ts';
 import { log } from './log.ts';
 import { getCatalog } from './addon/catalog.ts';
-import { folderCovers } from './addon/covers.ts';
+import { folderCovers, removeDrawnCovers } from './addon/covers.ts';
 import { installUrl, listProfiles, loadProfile, loadProfilesDir } from './profile/store.ts';
 import { buildServer } from './server.ts';
 
@@ -16,6 +15,7 @@ openDb();
 loadProfilesDir();
 startAnimeList();
 startImdbEpisodes();
+removeDrawnCovers();
 
 if (!keys.tmdb()) log.warn('no TMDB key (editor → Settings, or TMDB_TOKEN): catalogs cannot be built');
 if (!keys.trakt()) log.info('no Trakt key: Trakt catalogs are disabled');
@@ -51,8 +51,7 @@ if (config.warmup) {
 
 function prune(): void {
   const n = cachePrune();
-  const c = pruneCovers(MAX_KEEP_DAYS);
-  if (n || c) log.info(`cache: pruned ${n} old entries, ${c} old covers`);
+  if (n) log.info(`cache: pruned ${n} old entries`);
 }
 setTimeout(prune, 60_000).unref();
 setInterval(prune, 24 * 3600_000).unref();
