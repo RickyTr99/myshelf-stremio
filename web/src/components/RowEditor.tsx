@@ -1,13 +1,13 @@
 // Popup to create a row or edit one: source, name, options, and a live preview of the row as edited.
 // Nothing is saved here: "Apply" puts the row in the page's draft, saved with the rest of the home.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronRight, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { api, type Builtins, type CatalogDef, type Family, type Kind } from '../api';
 import { useI18n } from '../i18n';
-import { BTN_GHOST, BTN_PRIMARY, BTN_SECONDARY, CHIP, INPUT, LABEL, pointerFine } from '../ui';
+import { BTN_GHOST, BTN_PRIMARY, BTN_SECONDARY, CHIP, INPUT, LABEL } from '../ui';
 import { ConfirmPopover } from './ConfirmPopover';
 import { DiscoverBuilder, guidedKeys } from './DiscoverBuilder';
-import { InfoTip } from './InfoTip';
+import { Disclosure, FIELD_CONTROL, FIELD_LIST, Field, FieldList } from './Field';
 import { Modal } from './Modal';
 import { PosterStrip } from './PosterStrip';
 import { Toggle } from './Toggle';
@@ -32,10 +32,20 @@ const TMDB_PARAMS = [
   'primary_release_date.gte', 'primary_release_date.lte', 'first_air_date.gte', 'first_air_date.lte', 'with_release_type',
   'region', 'with_runtime.gte',
 ];
-const TRAKT_PATHS = [
-  '/movies/watched/weekly', '/shows/watched/weekly', '/movies/played/weekly', '/shows/played/weekly', '/movies/trending',
-  '/shows/trending', '/movies/popular', '/shows/popular', '/movies/anticipated', '/shows/anticipated',
-];
+/** TMDB lists offered by name; any other path is "custom". */
+const TMDB_LISTS: Record<Kind, string[]> = {
+  movie: ['/discover/movie', '/movie/popular', '/trending/movie/week', '/trending/movie/day', '/movie/top_rated', '/movie/now_playing', '/movie/upcoming'],
+  series: ['/discover/tv', '/tv/popular', '/trending/tv/week', '/trending/tv/day', '/tv/top_rated', '/tv/on_the_air', '/tv/airing_today'],
+};
+/** Translation key of a TMDB list: /trending/tv/week → trending_week, /movie/popular → popular. */
+const listKey = (path: string) => {
+  const parts = path.split('/').filter(Boolean);
+  return parts[0] === 'discover' ? 'discover' : parts[0] === 'trending' ? `trending_${parts[2]}` : parts[1]!;
+};
+const TRAKT_LISTS: Record<Kind, string[]> = {
+  movie: ['/movies/watched/weekly', '/movies/played/weekly', '/movies/trending', '/movies/popular', '/movies/anticipated'],
+  series: ['/shows/watched/weekly', '/shows/played/weekly', '/shows/trending', '/shows/popular', '/shows/anticipated'],
+};
 
 const suffix = (type: Kind) => (type === 'movie' ? 'movies' : 'series');
 
@@ -139,7 +149,6 @@ export function BuiltinPicker({
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder={t('editor.search')}
-          autoFocus={pointerFine()}
         />
       </div>
       <div className="flex gap-1.5 overflow-x-auto scrollbar-none -mx-1 px-1">
@@ -166,14 +175,11 @@ export function BuiltinPicker({
                 type="button"
                 disabled={isTaken}
                 onClick={() => onPick(e)}
-                className={`w-full text-left px-3 py-2 flex items-center gap-2 transition-colors disabled:opacity-40 ${
+                className={`w-full text-left px-3 py-2.5 flex items-center gap-2 transition-colors disabled:opacity-40 ${
                   e.id === selected ? 'bg-accent-100 dark:bg-accent-400/15' : 'hover:bg-gray-50 dark:hover:bg-gray-800/60'
                 }`}
               >
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium text-gray-800 dark:text-gray-100 truncate">{e.name}</span>
-                  <span className="block text-[11px] font-mono text-gray-400 truncate">{e.id}</span>
-                </span>
+                <span className="min-w-0 flex-1 text-sm font-medium text-gray-800 dark:text-gray-100 truncate">{e.name}</span>
                 {isTaken ? (
                   <span className="text-[11px] text-gray-400 shrink-0">{takenLabel ?? t('editor.in_profile')}</span>
                 ) : (
@@ -394,286 +400,240 @@ export function RowEditor({
   const memberChoices = others.filter((c) => c.type === f.type && !f.members.includes(c.id));
   const memberBuiltins = builtinsOfType.filter((b) => !f.members.includes(b.id) && !taken.has(keyOf(b)));
 
+  const tmdbLists = TMDB_LISTS[f.type];
+  const tmdbList = tmdbLists.includes(f.tmdbPath.trim()) ? f.tmdbPath.trim() : 'custom';
+  const traktLists = TRAKT_LISTS[f.type];
+  const traktList = traktLists.includes(f.traktPath.trim()) ? f.traktPath.trim() : 'custom';
+  const hasAdvanced = Boolean(editing) || f.kind === 'tmdb';
+
   return (
     <Modal size="xl" onClose={onClose}>
       {({ close }) => (
         <>
-          <header className="flex items-center gap-3 px-5 sm:px-6 pt-5 pb-3">
-            <h2 className="flex-1 min-w-0 font-display text-xl font-semibold tracking-tight text-gray-900 dark:text-white truncate">
-              {editing ? t('editor.edit_title') : t('editor.new_title')}
-            </h2>
+          <header className="flex items-start gap-3 px-5 sm:px-6 pt-5 pb-3">
+            <div className="flex-1 min-w-0 flex flex-col gap-2.5">
+              <input
+                aria-label={t('editor.name')}
+                className="w-full bg-transparent font-display text-xl sm:text-2xl font-semibold tracking-tight text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-600 border-b border-gray-200 dark:border-white/10 focus:border-accent-400 focus:outline-none pb-1.5 transition-colors"
+                value={f.name}
+                maxLength={80}
+                placeholder={(f.kind === 'builtin' && builtinName(f.builtinId, f.type)) || t('editor.name')}
+                onChange={(e) => set('name', e.target.value)}
+              />
+              {editing ? (
+                <span className={`${CHIP} self-start bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300`}>{t(`type.${f.type}`)}</span>
+              ) : (
+                <div className="self-start">
+                  <Segmented value={f.type} onChange={changeType} options={[{ value: 'movie', label: t('type.movie') }, { value: 'series', label: t('type.series') }]} />
+                </div>
+              )}
+            </div>
             <button type="button" onClick={close} aria-label={t('common.close')} className={`${BTN_GHOST} -mr-2`}>
               <X size={20} />
             </button>
           </header>
 
-          <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-4 flex flex-col gap-6">
-            {/* Source and type are fixed once the row exists: collections refer to it by type and ID. */}
-            {editing ? (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className={`${CHIP} bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300`}>{t(`type.${f.type}`)}</span>
-                <span className="text-xs font-mono text-gray-400 break-all">{editing.id}</span>
-              </div>
-            ) : (
-              <div>
-                <span className={LABEL}>{t('editor.type')}</span>
-                <Segmented value={f.type} onChange={changeType} options={[{ value: 'movie', label: t('type.movie') }, { value: 'series', label: t('type.series') }]} />
-              </div>
-            )}
-            <div>
-              <span className={LABEL}>{t('editor.source')}</span>
-              <div className="flex flex-wrap gap-1.5">
-                {kinds.map((k) => (
-                  <button
-                    key={k}
-                    type="button"
-                    aria-pressed={f.kind === k}
-                    onClick={() => pickKind(k)}
-                    className={`h-8 px-3 rounded-lg text-sm font-medium border transition-colors ${
-                      f.kind === k
-                        ? 'bg-accent-400 border-accent-400 text-gray-950'
-                        : 'border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-black/5 dark:hover:bg-white/5'
-                    }`}
-                  >
-                    {t(`kind.${k}`)}
-                  </button>
-                ))}
-              </div>
+          <div className="flex-1 overflow-y-auto px-5 sm:px-6 pb-5 flex flex-col gap-6">
+            <div className="min-h-[90px]">
+              {draft && previewDef ? (
+                <PosterStrip slug={slug} type={previewDef.type} id={previewDef.id} version={0} draft={draft} eager delay={500} size="small" />
+              ) : (
+                <p className="text-sm text-gray-400 min-h-[90px] flex items-center">{t('editor.incomplete')}</p>
+              )}
             </div>
 
-            {!editing && f.kind === 'builtin' && (
-              <BuiltinPicker
-                entries={builtinsOfType}
-                selected={f.builtinId}
-                taken={taken}
-                onPick={(e) => set('builtinId', e.id)}
-              />
-            )}
-
-            {f.kind === 'tmdb' && (
-              <div className="flex flex-col gap-3">
-                <label>
-                  <span className={LABEL}>{t('editor.tmdb_path')}</span>
-                  <input className={`${INPUT} font-mono`} list="tmdb-paths" value={f.tmdbPath} onChange={(e) => set('tmdbPath', e.target.value)} />
-                  <datalist id="tmdb-paths">{TMDB_PATHS.map((p) => <option key={p} value={p} />)}</datalist>
-                </label>
-                {discover && <DiscoverBuilder slug={slug} type={f.type} params={f.tmdbParams} onChange={(p) => set('tmdbParams', p)} />}
-                <details className="group" open={!discover}>
-                  <summary className={`${LABEL} cursor-pointer select-none list-none flex items-center gap-1 [&::-webkit-details-marker]:hidden ${discover ? '' : 'pointer-events-none'}`}>
-                    {discover && <ChevronRight size={14} className="transition-transform group-open:rotate-90" />}
-                    {t(discover ? 'discover.advanced' : 'editor.filters')}
-                  </summary>
-                  <div className="flex flex-col gap-2">
-                    {f.tmdbParams.map(([k, v], i) => (discover && guided.has(k.trim()) ? null : (
-                      <div key={i} className="flex gap-2">
-                        <input
-                          className={`${INPUT} min-w-0 flex-1 px-3`}
-                          list="tmdb-params"
-                          value={k}
-                          placeholder={t('editor.param')}
-                          onChange={(e) => set('tmdbParams', f.tmdbParams.map((p, j) => (j === i ? [e.target.value, p[1]] : p)))}
-                        />
-                        <input
-                          className={`${INPUT} min-w-0 flex-1 px-3`}
-                          value={v}
-                          placeholder={t('editor.value')}
-                          onChange={(e) => set('tmdbParams', f.tmdbParams.map((p, j) => (j === i ? [p[0], e.target.value] : p)))}
-                        />
-                        <button
-                          type="button"
-                          aria-label={t('common.remove')}
-                          onClick={() => set('tmdbParams', f.tmdbParams.filter((_, j) => j !== i))}
-                          className="shrink-0 w-10 rounded-lg text-gray-400 hover:text-red-500 hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-center"
-                        >
-                          <X size={18} />
-                        </button>
-                      </div>
-                    )))}
-                    <datalist id="tmdb-params">{TMDB_PARAMS.map((p) => <option key={p} value={p} />)}</datalist>
-                    <div className="flex flex-wrap items-center gap-3">
-                      <button type="button" className={`${BTN_SECONDARY} h-9`} onClick={() => set('tmdbParams', [...f.tmdbParams, ['', '']])}>
-                        <Plus size={16} /> {t('editor.add_filter')}
-                      </button>
-                      <span className="text-xs text-gray-400 font-mono">$today-90d · $region</span>
-                    </div>
-                  </div>
-                </details>
-                <label className="max-w-40">
-                  <span className={LABEL}>{t('editor.max_items')}</span>
-                  <input className={INPUT} inputMode="numeric" value={f.maxItems} placeholder="—" onChange={(e) => set('maxItems', e.target.value)} />
-                </label>
-              </div>
-            )}
-
-            {f.kind === 'trakt' && (
-              <label>
-                <span className={LABEL}>{t('editor.trakt_path')}</span>
-                <input className={`${INPUT} font-mono`} list="trakt-paths" value={f.traktPath} placeholder="/movies/trending" onChange={(e) => set('traktPath', e.target.value)} />
-                <datalist id="trakt-paths">{TRAKT_PATHS.map((p) => <option key={p} value={p} />)}</datalist>
-              </label>
-            )}
-
-            {f.kind === 'mdblist' && (
-              <label className="max-w-60">
-                <span className={LABEL}>{t('editor.mdblist_id')}</span>
-                <input className={INPUT} inputMode="numeric" value={f.mdblistId} onChange={(e) => set('mdblistId', e.target.value)} />
-              </label>
-            )}
-
-            {f.kind === 'tmdb_collections' && (
-              <label>
-                <span className={LABEL}>{t('editor.collection_ids')}</span>
-                <input className={`${INPUT} font-mono`} value={f.collectionIds} placeholder="556, 125574" onChange={(e) => set('collectionIds', e.target.value)} />
-              </label>
-            )}
-
-            {f.kind === 'anime_airing' && (
-              <label className="max-w-40">
-                <span className={LABEL}>{t('editor.days')}</span>
-                <input className={INPUT} inputMode="numeric" value={f.animeDays} onChange={(e) => set('animeDays', e.target.value)} />
-              </label>
-            )}
-
-            {f.kind === 'chart' && (
-              <label className="max-w-60">
-                <span className={LABEL}>{t('editor.service')}</span>
-                <select className={INPUT} value={f.service} onChange={(e) => set('service', e.target.value)}>
-                  <option value="">—</option>
-                  {builtins?.services.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+            <FieldList title={t('editor.content')}>
+              <Field label={t('editor.source')}>
+                <select className={FIELD_CONTROL} value={f.kind} onChange={(e) => pickKind(e.target.value as SourceKind)}>
+                  {kinds.map((k) => <option key={k} value={k}>{t(`source.${k}`)}</option>)}
                 </select>
-              </label>
-            )}
+              </Field>
 
-            {f.kind === 'addon' && (
-              <div className="flex flex-col gap-3">
-                <label>
-                  <span className={LABEL}>
-                    {t('editor.addon_url')}
-                    {addonInfo?.url === f.addonUrl.trim() && (addonInfo.error ? ` · ${t('editor.addon_error')}` : addonInfo.name ? ` · ${addonInfo.name}` : '')}
-                  </span>
-                  <input className={`${INPUT} font-mono`} inputMode="url" value={f.addonUrl} placeholder="https://…/manifest.json" onChange={(e) => set('addonUrl', e.target.value)} />
-                </label>
-                <label className="max-w-96">
-                  <span className={LABEL}>{t('editor.addon_catalog')}</span>
-                  {addonChoices.length ? (
-                    <select className={INPUT} value={f.addonCatalog} onChange={(e) => set('addonCatalog', e.target.value)}>
-                      <option value="">—</option>
-                      {f.addonCatalog && !addonChoices.some((c) => c.id === f.addonCatalog) && <option value={f.addonCatalog}>{f.addonCatalog}</option>}
-                      {addonChoices.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              {editing && f.kind === 'builtin' && (
+                <Field label={t('editor.catalog')}>
+                  <span className="text-sm text-gray-500 dark:text-gray-400">{builtinName(f.builtinId, f.type)}</span>
+                </Field>
+              )}
+
+              {f.kind === 'tmdb' && (
+                <>
+                  <Field label={t('editor.list')}>
+                    <select
+                      className={FIELD_CONTROL}
+                      value={tmdbList}
+                      onChange={(e) => set('tmdbPath', e.target.value === 'custom' ? '' : e.target.value)}
+                    >
+                      {tmdbLists.map((p) => <option key={p} value={p}>{t(`tmdb_list.${listKey(p)}`)}</option>)}
+                      <option value="custom">{t('editor.custom')}</option>
                     </select>
-                  ) : (
-                    <input className={`${INPUT} font-mono`} value={f.addonCatalog} onChange={(e) => set('addonCatalog', e.target.value)} />
+                  </Field>
+                  {tmdbList === 'custom' && (
+                    <Field label={t('editor.tmdb_path')} stacked>
+                      <input className={`${INPUT} font-mono`} list="tmdb-paths" value={f.tmdbPath} placeholder="/discover/movie" onChange={(e) => set('tmdbPath', e.target.value)} />
+                      <datalist id="tmdb-paths">{TMDB_PATHS.map((p) => <option key={p} value={p} />)}</datalist>
+                    </Field>
                   )}
-                </label>
-              </div>
-            )}
+                  {discover && <DiscoverBuilder slug={slug} type={f.type} params={f.tmdbParams} onChange={(p) => set('tmdbParams', p)} />}
+                </>
+              )}
 
-            {f.kind === 'merged' && (
-              <div className="flex flex-col gap-3">
-                <div>
-                  <span className={LABEL}>{t('editor.strategy')}</span>
-                  <Segmented
-                    value={f.strategy}
-                    onChange={(v) => set('strategy', v)}
-                    options={[{ value: 'interleave', label: t('editor.interleave') }, { value: 'sequential', label: t('editor.sequential') }]}
-                  />
-                </div>
-                <div>
-                  <span className={LABEL}>{t('editor.members')}</span>
-                  {f.members.length > 0 && (
-                    <ol className="mb-2 rounded-xl border border-gray-200 dark:border-gray-800 divide-y divide-gray-100 dark:divide-gray-800">
-                      {f.members.map((m, i) => (
-                        <li key={m} className="flex items-center gap-1 pl-3 pr-1 py-1">
-                          <span className="min-w-0 flex-1 flex flex-col">
-                            <span className="text-sm text-gray-700 dark:text-gray-200 truncate">{nameOf(m)}</span>
-                            <span className="text-xs text-gray-400 truncate">{memberDetail(memberDef(m))}</span>
-                          </span>
-                          {onEditMember && memberDef(m) && (
-                            <button
-                              type="button"
-                              aria-label={t('common.edit')}
-                              title={t('common.edit')}
-                              onClick={() => onEditMember(memberDef(m)!)}
-                              className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
-                            >
-                              <Pencil size={16} />
-                            </button>
-                          )}
-                          {[
-                            { icon: ArrowUp, label: t('editor.up'), to: i - 1 },
-                            { icon: ArrowDown, label: t('editor.down'), to: i + 1 },
-                          ].map(({ icon: Icon, label, to }) => (
-                            <button
-                              key={label}
-                              type="button"
-                              aria-label={label}
-                              disabled={to < 0 || to >= f.members.length}
-                              onClick={() => {
-                                const next = [...f.members];
-                                [next[i], next[to]] = [next[to]!, next[i]!];
-                                set('members', next);
-                              }}
-                              className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 disabled:opacity-30"
-                            >
-                              <Icon size={16} />
-                            </button>
-                          ))}
-                          <button
-                            type="button"
-                            aria-label={t('common.remove')}
-                            onClick={() => set('members', f.members.filter((x) => x !== m))}
-                            className="p-1.5 rounded-lg text-gray-400 hover:text-red-500"
-                          >
-                            <X size={16} />
-                          </button>
-                        </li>
-                      ))}
-                    </ol>
+              {f.kind === 'trakt' && (
+                <>
+                  <Field label={t('editor.list')}>
+                    <select className={FIELD_CONTROL} value={traktList} onChange={(e) => set('traktPath', e.target.value === 'custom' ? '' : e.target.value)}>
+                      {traktLists.map((p) => <option key={p} value={p}>{t(`trakt_list.${p.split('/').slice(2).join('_')}`)}</option>)}
+                      <option value="custom">{t('editor.custom')}</option>
+                    </select>
+                  </Field>
+                  {traktList === 'custom' && (
+                    <Field label={t('editor.trakt_path')} stacked>
+                      <input className={`${INPUT} font-mono`} value={f.traktPath} placeholder="/users/…/lists/…/items" onChange={(e) => set('traktPath', e.target.value)} />
+                    </Field>
                   )}
-                  <select
-                    className={INPUT}
-                    value=""
-                    onChange={(e) => e.target.value && set('members', [...f.members, e.target.value])}
-                  >
-                    <option value="">{t('editor.add_member')}</option>
-                    {memberChoices.length > 0 && (
-                      <optgroup label={t('editor.profile_rows')}>
-                        {memberChoices.map((c) => <option key={c.id} value={c.id}>{c.name || builtinName(c.id, c.type) || c.id}</option>)}
-                      </optgroup>
-                    )}
-                    {memberBuiltins.length > 0 && (
-                      <optgroup label={t('kind.builtin')}>
-                        {memberBuiltins.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-                      </optgroup>
-                    )}
+                </>
+              )}
+
+              {f.kind === 'mdblist' && (
+                <Field label={t('editor.mdblist_id')}>
+                  <input className={`${FIELD_CONTROL} w-32`} inputMode="numeric" value={f.mdblistId} onChange={(e) => set('mdblistId', e.target.value)} />
+                </Field>
+              )}
+
+              {f.kind === 'tmdb_collections' && (
+                <Field label={t('editor.collection_ids')} stacked>
+                  <input className={`${INPUT} font-mono`} value={f.collectionIds} placeholder="556, 125574" onChange={(e) => set('collectionIds', e.target.value)} />
+                </Field>
+              )}
+
+              {f.kind === 'anime_airing' && (
+                <Field label={t('editor.days')}>
+                  <input className={`${FIELD_CONTROL} w-20`} inputMode="numeric" value={f.animeDays} onChange={(e) => set('animeDays', e.target.value)} />
+                </Field>
+              )}
+
+              {f.kind === 'chart' && (
+                <Field label={t('editor.service')}>
+                  <select className={FIELD_CONTROL} value={f.service} onChange={(e) => set('service', e.target.value)}>
+                    <option value="">—</option>
+                    {builtins?.services.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
                   </select>
-                </div>
-              </div>
+                </Field>
+              )}
+
+              {f.kind === 'addon' && (
+                <>
+                  <Field label={t('editor.addon_url')} stacked>
+                    <input className={`${INPUT} font-mono`} inputMode="url" value={f.addonUrl} placeholder="https://…/manifest.json" onChange={(e) => set('addonUrl', e.target.value)} />
+                    {addonInfo?.url === f.addonUrl.trim() && (
+                      <span className={`text-xs ${addonInfo.error ? 'text-red-500' : 'text-gray-400'}`}>{addonInfo.error ? t('editor.addon_error') : addonInfo.name}</span>
+                    )}
+                  </Field>
+                  <Field label={t('editor.addon_catalog')}>
+                    {addonChoices.length ? (
+                      <select className={FIELD_CONTROL} value={f.addonCatalog} onChange={(e) => set('addonCatalog', e.target.value)}>
+                        <option value="">—</option>
+                        {f.addonCatalog && !addonChoices.some((c) => c.id === f.addonCatalog) && <option value={f.addonCatalog}>{f.addonCatalog}</option>}
+                        {addonChoices.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                      </select>
+                    ) : (
+                      <input className={`${FIELD_CONTROL} font-mono`} value={f.addonCatalog} onChange={(e) => set('addonCatalog', e.target.value)} />
+                    )}
+                  </Field>
+                </>
+              )}
+
+              {f.kind === 'merged' && (
+                <>
+                  <Field label={t('editor.strategy')}>
+                    <Segmented
+                      value={f.strategy}
+                      onChange={(v) => set('strategy', v)}
+                      options={[{ value: 'interleave', label: t('editor.interleave') }, { value: 'sequential', label: t('editor.sequential') }]}
+                    />
+                  </Field>
+                  <Field label={t('editor.members')} stacked>
+                    {f.members.length > 0 && (
+                      <ol className="flex flex-col divide-y divide-gray-100 dark:divide-white/[0.06]">
+                        {f.members.map((m, i) => (
+                          <li key={m} className="flex items-center gap-1 py-1.5">
+                            <span className="w-5 shrink-0 text-xs tabular-nums text-gray-400">{i + 1}</span>
+                            <span className="min-w-0 flex-1 flex flex-col">
+                              <span className="text-sm text-gray-700 dark:text-gray-200 truncate">{nameOf(m)}</span>
+                              <span className="text-xs text-gray-400 truncate">{memberDetail(memberDef(m))}</span>
+                            </span>
+                            {onEditMember && memberDef(m) && (
+                              <button
+                                type="button"
+                                aria-label={t('common.edit')}
+                                title={t('common.edit')}
+                                onClick={() => onEditMember(memberDef(m)!)}
+                                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+                              >
+                                <Pencil size={16} />
+                              </button>
+                            )}
+                            {[
+                              { icon: ArrowUp, label: t('editor.up'), to: i - 1 },
+                              { icon: ArrowDown, label: t('editor.down'), to: i + 1 },
+                            ].map(({ icon: Icon, label, to }) => (
+                              <button
+                                key={label}
+                                type="button"
+                                aria-label={label}
+                                disabled={to < 0 || to >= f.members.length}
+                                onClick={() => {
+                                  const next = [...f.members];
+                                  [next[i], next[to]] = [next[to]!, next[i]!];
+                                  set('members', next);
+                                }}
+                                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 disabled:opacity-30"
+                              >
+                                <Icon size={16} />
+                              </button>
+                            ))}
+                            <button
+                              type="button"
+                              aria-label={t('common.remove')}
+                              onClick={() => set('members', f.members.filter((x) => x !== m))}
+                              className="p-1.5 rounded-lg text-gray-400 hover:text-red-500"
+                            >
+                              <X size={16} />
+                            </button>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                    <select className={FIELD_CONTROL} value="" onChange={(e) => e.target.value && set('members', [...f.members, e.target.value])}>
+                      <option value="">{t('editor.add_member')}</option>
+                      {memberChoices.length > 0 && (
+                        <optgroup label={t('editor.profile_rows')}>
+                          {memberChoices.map((c) => <option key={c.id} value={c.id}>{c.name || builtinName(c.id, c.type) || c.id}</option>)}
+                        </optgroup>
+                      )}
+                      {memberBuiltins.length > 0 && (
+                        <optgroup label={t('kind.builtin')}>
+                          {memberBuiltins.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                        </optgroup>
+                      )}
+                    </select>
+                  </Field>
+                </>
+              )}
+            </FieldList>
+
+            {!editing && f.kind === 'builtin' && (
+              <BuiltinPicker entries={builtinsOfType} selected={f.builtinId} taken={taken} onPick={(e) => set('builtinId', e.id)} />
             )}
 
-            <label>
-              <span className={LABEL}>{t('editor.name')}</span>
-              <input
-                className={INPUT}
-                value={f.name}
-                maxLength={80}
-                placeholder={f.kind === 'builtin' ? builtinName(f.builtinId, f.type) ?? '' : ''}
-                onChange={(e) => set('name', e.target.value)}
-                autoFocus={Boolean(editing) && pointerFine()}
-              />
-            </label>
-
-            <div className="flex flex-col gap-3">
-              <div>
-                <span className={LABEL}>{t('editor.shuffle')}</span>
+            <FieldList title={t('editor.options')}>
+              <Field label={t('editor.shuffle')}>
                 <Segmented
                   value={f.shuffle}
                   onChange={(v) => set('shuffle', v)}
                   options={[{ value: '', label: t('editor.shuffle_off') }, { value: 'daily', label: t('editor.daily') }, { value: 'weekly', label: t('editor.weekly') }]}
                 />
-              </div>
-              <div>
-                <span className={LABEL}>{t('editor.poster_shape')}</span>
+              </Field>
+              <Field label={t('editor.poster_shape')}>
                 <Segmented
                   value={f.posterShape}
                   onChange={(v) => set('posterShape', v)}
@@ -683,29 +643,82 @@ export function RowEditor({
                     { value: 'square', label: t('editor.shape_square') },
                   ]}
                 />
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-sm font-medium text-gray-700 dark:text-gray-200">{t('editor.hide_unreleased')}</span>
+              </Field>
+              <Field label={t('editor.hide_unreleased')}>
                 <Toggle checked={f.hideUnreleased} onChange={(v) => set('hideUnreleased', v)} label={t('editor.hide_unreleased')} />
-              </div>
+              </Field>
               {editing?.home !== false && (
-                <div className="flex items-center justify-between gap-3">
-                  <span className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-200">
-                    {t('editor.dedupe')} <InfoTip label={t('editor.dedupe')}>{t('editor.dedupe_hint')}</InfoTip>
-                  </span>
+                <Field label={t('editor.dedupe')} hint={t('editor.dedupe_hint')}>
                   <Toggle checked={f.dedupe} onChange={(v) => set('dedupe', v)} label={t('editor.dedupe')} />
-                </div>
+                </Field>
               )}
-            </div>
+            </FieldList>
 
-            <div>
-              <span className={LABEL}>{t('editor.preview')}</span>
-              {draft && previewDef ? (
-                <PosterStrip slug={slug} type={previewDef.type} id={previewDef.id} version={0} draft={draft} eager delay={500} size="small" />
-              ) : (
-                <p className="text-sm text-gray-400 min-h-[90px] flex items-center">{t('editor.incomplete')}</p>
-              )}
-            </div>
+            {hasAdvanced && (
+              <div className={FIELD_LIST}>
+                <Disclosure label={t('editor.advanced')}>
+                  <div className="flex flex-col gap-4">
+                    {editing && (
+                      <div>
+                        <span className={LABEL}>ID</span>
+                        <span className="text-xs font-mono text-gray-500 dark:text-gray-400 break-all">{editing.id}</span>
+                      </div>
+                    )}
+                    {f.kind === 'tmdb' && (
+                      <>
+                        {tmdbList !== 'custom' && (
+                          <div>
+                            <span className={LABEL}>{t('editor.tmdb_path')}</span>
+                            <span className="text-xs font-mono text-gray-500 dark:text-gray-400">{f.tmdbPath}</span>
+                          </div>
+                        )}
+                        <div>
+                          <span className={LABEL}>{t(discover ? 'discover.advanced' : 'editor.filters')}</span>
+                          <div className="flex flex-col gap-2">
+                            {f.tmdbParams.map(([k, v], i) => (discover && guided.has(k.trim()) ? null : (
+                              <div key={i} className="flex gap-2">
+                                <input
+                                  className={`${INPUT} min-w-0 flex-1 px-3 font-mono`}
+                                  list="tmdb-params"
+                                  value={k}
+                                  placeholder={t('editor.param')}
+                                  onChange={(e) => set('tmdbParams', f.tmdbParams.map((p, j) => (j === i ? [e.target.value, p[1]] : p)))}
+                                />
+                                <input
+                                  className={`${INPUT} min-w-0 flex-1 px-3 font-mono`}
+                                  value={v}
+                                  placeholder={t('editor.value')}
+                                  onChange={(e) => set('tmdbParams', f.tmdbParams.map((p, j) => (j === i ? [p[0], e.target.value] : p)))}
+                                />
+                                <button
+                                  type="button"
+                                  aria-label={t('common.remove')}
+                                  onClick={() => set('tmdbParams', f.tmdbParams.filter((_, j) => j !== i))}
+                                  className="shrink-0 w-10 rounded-lg text-gray-400 hover:text-red-500 hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-center"
+                                >
+                                  <X size={18} />
+                                </button>
+                              </div>
+                            )))}
+                            <datalist id="tmdb-params">{TMDB_PARAMS.map((p) => <option key={p} value={p} />)}</datalist>
+                            <div className="flex flex-wrap items-center gap-3">
+                              <button type="button" className={`${BTN_SECONDARY} h-9`} onClick={() => set('tmdbParams', [...f.tmdbParams, ['', '']])}>
+                                <Plus size={16} /> {t('editor.add_filter')}
+                              </button>
+                              <span className="text-xs text-gray-400 font-mono">$today-90d · $region</span>
+                            </div>
+                          </div>
+                        </div>
+                        <label className="max-w-40">
+                          <span className={LABEL}>{t('editor.max_items')}</span>
+                          <input className={INPUT} inputMode="numeric" value={f.maxItems} placeholder="—" onChange={(e) => set('maxItems', e.target.value)} />
+                        </label>
+                      </>
+                    )}
+                  </div>
+                </Disclosure>
+              </div>
+            )}
           </div>
 
           <footer className="flex items-center gap-2 px-5 sm:px-6 py-4 border-t border-gray-200 dark:border-white/[0.07]">

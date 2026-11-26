@@ -22,9 +22,6 @@ export const H1 = 'font-display text-3xl sm:text-4xl font-semibold tracking-tigh
 
 export const CHIP = 'inline-flex items-center h-5 px-2 rounded-full text-[11px] font-semibold leading-none whitespace-nowrap';
 
-/** Autofocus only with a precise pointer: on touch it would open the keyboard over half the screen. */
-export const pointerFine = () => window.matchMedia('(pointer: fine)').matches;
-
 /**
  * navigator.clipboard is missing in old webviews and on pages not served over https (a LAN address): fall back to
  * an off-screen field. Returns false when nothing was copied, so the caller doesn't claim "copied".

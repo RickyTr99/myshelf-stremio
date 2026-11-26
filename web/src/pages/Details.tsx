@@ -6,7 +6,7 @@ import { Check, Copy, Loader2, Play, Search, Star, X } from 'lucide-react';
 import { ApiError, api, type FindResult, type FullMeta, type Kind, type MetaVideo } from '../api';
 import { useI18n } from '../i18n';
 import { useProfiles } from '../profiles';
-import { BTN_PRIMARY, H1, INPUT, copyToClipboard, pointerFine } from '../ui';
+import { BTN_PRIMARY, H1, INPUT, copyToClipboard } from '../ui';
 import { Segmented } from '../components/RowEditor';
 import { InfoTip } from '../components/InfoTip';
 
@@ -200,10 +200,6 @@ export default function Details() {
   const [state, setState] = useState<'idle' | 'loading' | 'missing' | 'error'>('idle');
   const input = useRef<HTMLInputElement>(null);
   const isId = ID_RE.test(query.trim());
-
-  useEffect(() => {
-    if (pointerFine() && !id) input.current?.focus();
-  }, [id]);
 
   // Search by name while typing (not for IDs).
   useEffect(() => {

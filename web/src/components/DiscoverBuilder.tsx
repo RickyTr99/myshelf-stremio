@@ -5,9 +5,8 @@ import { useEffect, useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { api, type Kind } from '../api';
 import { useI18n } from '../i18n';
-import { INPUT, LABEL } from '../ui';
 import { Segmented } from './RowEditor';
-import { InfoTip } from './InfoTip';
+import { Disclosure, FIELD_CONTROL, Field } from './Field';
 
 type Pairs = [string, string][];
 interface Options { genres: Record<Kind, Array<{ id: number; name: string }>>; services: Array<{ label: string; provider: string }> }
@@ -126,36 +125,32 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
     }
   };
 
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="grid sm:grid-cols-2 gap-3">
-        <label>
-          <span className={LABEL}>{t('discover.sort')}</span>
-          <select className={INPUT} value={get('sort_by')} onChange={(e) => put({ sort_by: e.target.value })}>
-            <option value="">{t('discover.sort_default')}</option>
-            {SORTS[type].map((s) => <option key={s} value={s}>{t(`discover.sort_${s.split('.')[0]}`)}</option>)}
-          </select>
-        </label>
-        <label>
-          <span className={LABEL}>{t('discover.language')}</span>
-          <select className={INPUT} value={get('with_original_language')} onChange={(e) => put({ with_original_language: e.target.value })}>
-            <option value="">{t('discover.any')}</option>
-            {LANGS.map((l) => <option key={l} value={l}>{languageName(l)}</option>)}
-          </select>
-        </label>
-      </div>
+  const genreName = (id: string) => options?.genres[type].find((g) => String(g.id) === id)?.name ?? id;
+  const genreSummary = [...included.map(genreName), ...excluded.map((id) => `−${genreName(id)}`)].join(', ') || t('discover.any');
+  const serviceSummary =
+    (options?.services ?? []).filter((s) => s.provider.split('|').every((id) => providers.includes(id))).map((s) => s.label).join(', ') ||
+    t('discover.any');
+  const chipOff = 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700';
 
-      <div>
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-          <span className={`${LABEL} !mb-0 flex items-center gap-2`}>{t('discover.genres')} <InfoTip label={t('discover.genres')}>{t('discover.genres_hint')}</InfoTip></span>
-          {included.length > 1 && (
+  return (
+    <>
+      <Field label={t('discover.sort')}>
+        <select className={FIELD_CONTROL} value={get('sort_by')} onChange={(e) => put({ sort_by: e.target.value })}>
+          <option value="">{t('discover.sort_default')}</option>
+          {SORTS[type].map((s) => <option key={s} value={s}>{t(`discover.sort_${s.split('.')[0]}`)}</option>)}
+        </select>
+      </Field>
+
+      <Disclosure label={t('discover.genres')} hint={t('discover.genres_hint')} summary={genreSummary}>
+        {included.length > 1 && (
+          <div className="mb-3">
             <Segmented
               value={any ? 'any' : 'all'}
               onChange={(v) => put({ with_genres: included.join(v === 'any' ? '|' : ',') })}
               options={[{ value: 'all', label: t('discover.all') }, { value: 'any', label: t('discover.any_of') }]}
             />
-          )}
-        </div>
+          </div>
+        )}
         <div className="flex flex-wrap gap-1.5">
           {(options?.genres[type] ?? []).map((g) => {
             const id = String(g.id);
@@ -171,7 +166,7 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
                     ? 'bg-accent-400 text-gray-950'
                     : state === 'out'
                       ? 'bg-red-100 dark:bg-red-400/15 text-red-700 dark:text-red-300 line-through'
-                      : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
+                      : chipOff
                 }`}
               >
                 {state === 'in' && <Plus size={13} />}
@@ -181,51 +176,36 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
             );
           })}
         </div>
-      </div>
+      </Disclosure>
 
-      <div className="grid sm:grid-cols-[1fr_auto] gap-3 items-end">
-        <label>
-          <span className={LABEL}>{t('discover.period')}</span>
-          <select
-            className={INPUT}
-            value={period}
-            onChange={(e) => {
-              const v = e.target.value;
-              if (v === 'other') return;
-              if (v === 'custom') put({ [gteKey]: `${new Date().getFullYear() - 1}-01-01`, [lteKey]: `${new Date().getFullYear()}-12-31` });
-              else put({ [gteKey]: PERIODS[v]?.[0] ?? '', [lteKey]: PERIODS[v]?.[1] ?? '' });
-            }}
-          >
-            <option value="">{t('discover.any')}</option>
-            {Object.keys(PERIODS).map((p) => <option key={p} value={p}>{t(`discover.${p}`)}</option>)}
-            <option value="custom">{t('discover.years')}</option>
-            {period === 'other' && <option value="other" disabled>{t('discover.other')}</option>}
-          </select>
-        </label>
+      <Field label={t('discover.period')}>
         {period === 'custom' && (
-          <div className="flex items-center gap-2">
-            <input className={`${INPUT} w-24`} inputMode="numeric" value={year(gte)} placeholder={t('discover.from')} aria-label={t('discover.from')}
+          <span className="flex items-center gap-1.5">
+            <input className={`${FIELD_CONTROL} w-20`} inputMode="numeric" value={year(gte)} placeholder={t('discover.from')} aria-label={t('discover.from')}
               onChange={(e) => put({ [gteKey]: /^\d{4}$/.test(e.target.value) ? `${e.target.value}-01-01` : e.target.value })} />
             <span className="text-gray-400">–</span>
-            <input className={`${INPUT} w-24`} inputMode="numeric" value={year(lte)} placeholder={t('discover.to')} aria-label={t('discover.to')}
+            <input className={`${FIELD_CONTROL} w-20`} inputMode="numeric" value={year(lte)} placeholder={t('discover.to')} aria-label={t('discover.to')}
               onChange={(e) => put({ [lteKey]: /^\d{4}$/.test(e.target.value) ? `${e.target.value}-12-31` : e.target.value })} />
-          </div>
+          </span>
         )}
-      </div>
+        <select
+          className={FIELD_CONTROL}
+          value={period}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (v === 'other') return;
+            if (v === 'custom') put({ [gteKey]: `${new Date().getFullYear() - 1}-01-01`, [lteKey]: `${new Date().getFullYear()}-12-31` });
+            else put({ [gteKey]: PERIODS[v]?.[0] ?? '', [lteKey]: PERIODS[v]?.[1] ?? '' });
+          }}
+        >
+          <option value="">{t('discover.any')}</option>
+          {Object.keys(PERIODS).map((p) => <option key={p} value={p}>{t(`discover.${p}`)}</option>)}
+          <option value="custom">{t('discover.years')}</option>
+          {period === 'other' && <option value="other" disabled>{t('discover.other')}</option>}
+        </select>
+      </Field>
 
-      <div className="grid grid-cols-2 gap-3">
-        <label>
-          <span className={LABEL}>{t('discover.min_rating')}</span>
-          <input className={INPUT} type="number" min={0} max={10} step={0.5} value={get('vote_average.gte')} placeholder="—" onChange={(e) => put({ 'vote_average.gte': e.target.value })} />
-        </label>
-        <label>
-          <span className={LABEL}>{t('discover.min_votes')}</span>
-          <input className={INPUT} type="number" min={0} step={50} value={get('vote_count.gte')} placeholder="—" onChange={(e) => put({ 'vote_count.gte': e.target.value })} />
-        </label>
-      </div>
-
-      <div>
-        <span className={`${LABEL} flex items-center gap-2`}>{t('discover.services')} <InfoTip label={t('discover.services')}>{t('discover.services_hint')}</InfoTip></span>
+      <Disclosure label={t('discover.services')} hint={t('discover.services_hint')} summary={serviceSummary}>
         <div className="flex flex-wrap gap-1.5">
           {(options?.services ?? []).map((s) => {
             const on = s.provider.split('|').every((id) => providers.includes(id));
@@ -235,14 +215,27 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
                 type="button"
                 aria-pressed={on}
                 onClick={() => toggleService(s.provider)}
-                className={`${chip} ${on ? 'bg-accent-400 text-gray-950' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'}`}
+                className={`${chip} ${on ? 'bg-accent-400 text-gray-950' : chipOff}`}
               >
                 {s.label}
               </button>
             );
           })}
         </div>
-      </div>
-    </div>
+      </Disclosure>
+
+      <Field label={t('discover.min_rating')}>
+        <input className={`${FIELD_CONTROL} w-24`} type="number" min={0} max={10} step={0.5} value={get('vote_average.gte')} placeholder="—" onChange={(e) => put({ 'vote_average.gte': e.target.value })} />
+      </Field>
+      <Field label={t('discover.min_votes')}>
+        <input className={`${FIELD_CONTROL} w-24`} type="number" min={0} step={50} value={get('vote_count.gte')} placeholder="—" onChange={(e) => put({ 'vote_count.gte': e.target.value })} />
+      </Field>
+      <Field label={t('discover.language')}>
+        <select className={FIELD_CONTROL} value={get('with_original_language')} onChange={(e) => put({ with_original_language: e.target.value })}>
+          <option value="">{t('discover.any')}</option>
+          {LANGS.map((l) => <option key={l} value={l}>{languageName(l)}</option>)}
+        </select>
+      </Field>
+    </>
   );
 }
