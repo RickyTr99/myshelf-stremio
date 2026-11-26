@@ -19,7 +19,7 @@ function CopyField({ value }: { value: string }) {
   return (
     <div className="flex gap-2 items-stretch">
       {/* Selectable on its own: if copying fails the address can still be copied by hand. */}
-      <input readOnly value={value} onFocus={(e) => e.target.select()} className="min-w-0 flex-1 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg px-3 text-sm font-mono text-gray-700 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-accent-600" />
+      <input readOnly value={value} onFocus={(e) => e.target.select()} className="min-w-0 flex-1 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg px-3 text-sm font-mono text-gray-700 dark:text-gray-200" />
       <button onClick={copy} className={BTN_SECONDARY} title={t('common.copy')}>
         {copied ? <Check size={16} /> : <Copy size={16} />}
         <span className="hidden sm:inline">{copied ? t('common.copied') : t('common.copy')}</span>

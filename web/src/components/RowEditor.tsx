@@ -415,7 +415,7 @@ export function RowEditor({
             <div className="flex-1 min-w-0 flex flex-col gap-2.5">
               <input
                 aria-label={t('editor.name')}
-                className="w-full bg-transparent font-display text-xl sm:text-2xl font-medium text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-600 border-b border-gray-200 dark:border-white/10 focus:border-accent-400 focus:outline-none pb-1.5 transition-colors"
+                className="w-full bg-transparent font-display text-xl sm:text-2xl font-medium text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-600 border-b border-gray-200 dark:border-white/10 pb-1.5 transition-colors"
                 value={f.name}
                 maxLength={80}
                 placeholder={(f.kind === 'builtin' && builtinName(f.builtinId, f.type)) || t('editor.name')}

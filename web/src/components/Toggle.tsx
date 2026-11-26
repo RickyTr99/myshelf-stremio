@@ -8,7 +8,7 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
       aria-label={label}
       title={label}
       onClick={() => onChange(!checked)}
-      className={`group relative shrink-0 w-[38px] h-[22px] rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-accent-400 ${
+      className={`group relative shrink-0 w-[38px] h-[22px] rounded-full transition-colors ${
         checked ? 'bg-accent-400 shadow-[inset_0_1px_2px_rgba(0,0,0,0.25)]' : 'well'
       }`}
     >
