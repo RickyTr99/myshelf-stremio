@@ -1,7 +1,7 @@
 // Popup to create a row or edit one: source, name, options, and a live preview of the row as edited.
 // Nothing is saved here: "Apply" puts the row in the page's draft, saved with the rest of the home.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronRight, Plus, Search, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronRight, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { api, type Builtins, type CatalogDef, type Family, type Kind } from '../api';
 import { useI18n } from '../i18n';
 import { BTN_GHOST, BTN_PRIMARY, BTN_SECONDARY, CHIP, INPUT, LABEL, pointerFine } from '../ui';
@@ -287,6 +287,7 @@ export function RowEditor({
   onApply,
   onDelete,
   onClose,
+  onEditMember,
 }: {
   slug: string;
   /** The profile's catalogs as currently edited. */
@@ -299,6 +300,8 @@ export function RowEditor({
   onApply: (def: CatalogDef) => void;
   onDelete?: () => void;
   onClose: () => void;
+  /** Opens the editor of a row a merged row is made of, above this one. */
+  onEditMember?: (def: CatalogDef) => void;
 }) {
   const { t } = useI18n();
   const [f, setF] = useState<Form>(() => initialForm(editing));
@@ -363,6 +366,31 @@ export function RowEditor({
       tmdbPath: x.tmdbPath === '/discover/movie' || x.tmdbPath === '/discover/tv' ? (type === 'movie' ? '/discover/movie' : '/discover/tv') : x.tmdbPath,
     }));
 
+  // An existing row keeps its type and ID (collections and merged rows refer to it by them) but may change source;
+  // "predefined" stays possible only when its ID is a predefined catalog.
+  const editingBuiltin = editing ? builtinName(editing.id, editing.type) : undefined;
+  const kinds = SOURCE_KINDS.filter((k) => !(k === 'anime_airing' && f.type === 'movie') && !(editing && k === 'builtin' && !editingBuiltin));
+  const pickKind = (k: SourceKind) =>
+    setF((x) => ({
+      ...x,
+      kind: k,
+      ...(editing && k === 'builtin' ? { builtinId: editing.id } : {}),
+      // A predefined row has no name of its own: the new source starts from the predefined one.
+      ...(k !== 'builtin' && !x.name.trim() && editingBuiltin ? { name: editingBuiltin } : {}),
+    }));
+  const memberDef = (id: string): CatalogDef | undefined =>
+    others.find((c) => c.id === id && c.type === f.type) ??
+    (builtinName(id, f.type) !== undefined ? { id, type: f.type, name: '', home: false, source: { kind: 'builtin' } } : undefined);
+
+  /** Where a member's titles come from, in a few words: kind, and the addon's host or the TMDB path. */
+  const memberDetail = (d?: CatalogDef) => {
+    if (!d) return '';
+    const s = d.source as Record<string, unknown>;
+    const host = typeof s.url === 'string' ? (/^https?:\/\/([^/]+)/.exec(s.url)?.[1] ?? '') : '';
+    const extra = d.source.kind === 'addon' ? host : d.source.kind === 'tmdb' || d.source.kind === 'trakt' ? String(s.path ?? '') : '';
+    return [t(`kind.${d.source.kind}`), extra].filter(Boolean).join(' · ');
+  };
+
   const memberChoices = others.filter((c) => c.type === f.type && !f.members.includes(c.id));
   const memberBuiltins = builtinsOfType.filter((b) => !f.members.includes(b.id) && !taken.has(keyOf(b)));
 
@@ -384,37 +412,34 @@ export function RowEditor({
             {editing ? (
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className={`${CHIP} bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300`}>{t(`type.${f.type}`)}</span>
-                <span className={`${CHIP} bg-accent-100 dark:bg-accent-400/20 text-accent-700 dark:text-accent-300`}>{t(`kind.${f.kind}`)}</span>
                 <span className="text-xs font-mono text-gray-400 break-all">{editing.id}</span>
               </div>
             ) : (
-              <>
-                <div>
-                  <span className={LABEL}>{t('editor.type')}</span>
-                  <Segmented value={f.type} onChange={changeType} options={[{ value: 'movie', label: t('type.movie') }, { value: 'series', label: t('type.series') }]} />
-                </div>
-                <div>
-                  <span className={LABEL}>{t('editor.source')}</span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {SOURCE_KINDS.filter((k) => !(k === 'anime_airing' && f.type === 'movie')).map((k) => (
-                      <button
-                        key={k}
-                        type="button"
-                        aria-pressed={f.kind === k}
-                        onClick={() => set('kind', k)}
-                        className={`h-8 px-3 rounded-lg text-sm font-medium border transition-colors ${
-                          f.kind === k
-                            ? 'bg-accent-400 border-accent-400 text-gray-950'
-                            : 'border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-black/5 dark:hover:bg-white/5'
-                        }`}
-                      >
-                        {t(`kind.${k}`)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </>
+              <div>
+                <span className={LABEL}>{t('editor.type')}</span>
+                <Segmented value={f.type} onChange={changeType} options={[{ value: 'movie', label: t('type.movie') }, { value: 'series', label: t('type.series') }]} />
+              </div>
             )}
+            <div>
+              <span className={LABEL}>{t('editor.source')}</span>
+              <div className="flex flex-wrap gap-1.5">
+                {kinds.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    aria-pressed={f.kind === k}
+                    onClick={() => pickKind(k)}
+                    className={`h-8 px-3 rounded-lg text-sm font-medium border transition-colors ${
+                      f.kind === k
+                        ? 'bg-accent-400 border-accent-400 text-gray-950'
+                        : 'border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-black/5 dark:hover:bg-white/5'
+                    }`}
+                  >
+                    {t(`kind.${k}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             {!editing && f.kind === 'builtin' && (
               <BuiltinPicker
@@ -559,7 +584,21 @@ export function RowEditor({
                     <ol className="mb-2 rounded-xl border border-gray-200 dark:border-gray-800 divide-y divide-gray-100 dark:divide-gray-800">
                       {f.members.map((m, i) => (
                         <li key={m} className="flex items-center gap-1 pl-3 pr-1 py-1">
-                          <span className="min-w-0 flex-1 text-sm text-gray-700 dark:text-gray-200 truncate">{nameOf(m)}</span>
+                          <span className="min-w-0 flex-1 flex flex-col">
+                            <span className="text-sm text-gray-700 dark:text-gray-200 truncate">{nameOf(m)}</span>
+                            <span className="text-xs text-gray-400 truncate">{memberDetail(memberDef(m))}</span>
+                          </span>
+                          {onEditMember && memberDef(m) && (
+                            <button
+                              type="button"
+                              aria-label={t('common.edit')}
+                              title={t('common.edit')}
+                              onClick={() => onEditMember(memberDef(m)!)}
+                              className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+                            >
+                              <Pencil size={16} />
+                            </button>
+                          )}
                           {[
                             { icon: ArrowUp, label: t('editor.up'), to: i - 1 },
                             { icon: ArrowDown, label: t('editor.down'), to: i + 1 },

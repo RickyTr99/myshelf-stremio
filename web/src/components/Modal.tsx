@@ -6,6 +6,8 @@ import { Portal } from './Portal';
 import { useCloseOnBack } from './useCloseOnBack';
 
 const WIDTHS = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-2xl' };
+// Open popups, innermost last: Esc closes only the one on top.
+const open: object[] = [];
 
 export function Modal({
   size = 'md',
@@ -28,9 +30,17 @@ export function Modal({
 
   useCloseOnBack(close);
 
+  const [self] = useState(() => ({}));
+  useEffect(() => {
+    open.push(self);
+    return () => {
+      open.splice(open.indexOf(self), 1);
+    };
+  }, [self]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
+      if (e.key === 'Escape' && open[open.length - 1] === self) close();
     };
     document.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
@@ -39,7 +49,7 @@ export function Modal({
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = prev;
     };
-  }, [close]);
+  }, [close, self]);
 
   return (
     <Portal>
