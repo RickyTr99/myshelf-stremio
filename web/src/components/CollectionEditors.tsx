@@ -25,7 +25,7 @@ function Header({ title, close }: { title: string; close: () => void }) {
   const { t } = useI18n();
   return (
     <header className="flex items-center gap-3 px-5 sm:px-6 pt-5 pb-3">
-      <h2 className="flex-1 min-w-0 font-display text-xl font-semibold tracking-tight text-gray-900 dark:text-white truncate">{title}</h2>
+      <h2 className="flex-1 min-w-0 font-display text-xl font-medium text-gray-900 dark:text-white truncate">{title}</h2>
       <button type="button" onClick={close} aria-label={t('common.close')} className={`${BTN_GHOST} -mr-2`}>
         <X size={20} />
       </button>

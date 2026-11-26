@@ -117,7 +117,7 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
     });
   };
 
-  const chip = 'h-8 px-3 rounded-full text-sm font-medium transition-colors inline-flex items-center gap-1';
+  const chip = 'press h-7 px-2.5 rounded-md text-[13px] inline-flex items-center gap-1';
   const languageName = (code: string) => {
     try {
       return new Intl.DisplayNames([lang], { type: 'language' }).of(code) ?? code;
@@ -131,7 +131,7 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
   const serviceSummary =
     (options?.services ?? []).filter((s) => s.provider.split('|').every((id) => providers.includes(id))).map((s) => s.label).join(', ') ||
     t('discover.any');
-  const chipOff = 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700';
+  const chipOff = 'text-gray-600 dark:text-gray-400 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.1)] dark:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)] hover:text-gray-900 dark:hover:text-white dark:hover:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.2)]';
 
   return (
     <>
@@ -164,9 +164,9 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
                 aria-pressed={state !== 'off'}
                 className={`${chip} ${
                   state === 'in'
-                    ? 'bg-accent-400 text-gray-950'
+                    ? 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white shadow-[inset_0_0_0_1px_var(--color-accent-400)] [&>svg]:text-accent-500 dark:[&>svg]:text-accent-300'
                     : state === 'out'
-                      ? 'bg-red-100 dark:bg-red-400/15 text-red-700 dark:text-red-300 line-through'
+                      ? 'text-red-600 dark:text-red-300 line-through shadow-[inset_0_0_0_1px_rgba(248,113,113,0.35)]'
                       : chipOff
                 }`}
               >
@@ -215,7 +215,7 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
                 type="button"
                 aria-pressed={on}
                 onClick={() => toggleService(s.provider)}
-                className={`${chip} ${on ? 'bg-accent-400 text-gray-950' : chipOff}`}
+                className={`${chip} ${on ? 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white shadow-[inset_0_0_0_1px_var(--color-accent-400)]' : chipOff}`}
               >
                 {s.label}
               </button>

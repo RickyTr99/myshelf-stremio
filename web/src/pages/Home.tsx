@@ -78,7 +78,7 @@ function RowCard({ def, row, fallbackName, slug, version, draft, onToggle, onEdi
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition, animationDelay: `${Math.min(index, 8) * 45}ms` }}
-      className={`group relative py-6 sm:py-7 border-t border-gray-200 dark:border-white/[0.07] ${isDragging ? 'z-10 bg-page rounded-3xl shadow-2xl ring-1 ring-accent-400/40 px-4 -mx-4' : ''}`}
+      className={`key key-hover torch group rounded-2xl pl-3 pr-4 sm:pr-5 pt-4 pb-5 ${isDragging ? 'z-10 !shadow-[0_0_0_1px_var(--color-accent-400),0_24px_60px_rgba(0,0,0,0.5)]' : ''}`}
     >
       <div className="flex items-start gap-x-2">
         {/* Drag only from the handle: the rest of the row scrolls the page on touch screens. */}
@@ -92,10 +92,10 @@ function RowCard({ def, row, fallbackName, slug, version, draft, onToggle, onEdi
           <GripVertical size={18} />
         </button>
         <div className="min-w-0 flex-1 pt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <button type="button" onClick={onEdit} className="text-left font-display text-lg sm:text-xl font-semibold tracking-tight text-gray-900 dark:text-white leading-snug break-words">
+        <button type="button" onClick={onEdit} className="text-left font-display text-lg sm:text-xl font-medium text-gray-900 dark:text-white leading-snug break-words">
           {name}
         </button>
-        <span className="text-[13px] text-gray-500 dark:text-gray-400 tabular-nums">{meta(t, lang, def, draft ? undefined : row, draft ? undefined : status)}</span>
+        <span className="font-mono text-[12px] text-gray-500 tabular-nums">{meta(t, lang, def, draft ? undefined : row, draft ? undefined : status)}</span>
         {draft && <span className="text-[13px] font-semibold text-accent-700 dark:text-accent-300">{t('home.edited')}</span>}
         {!available && row?.reason && (
           <span className="inline-flex items-center gap-1.5 text-[13px] text-amber-700 dark:text-amber-300">
@@ -295,7 +295,7 @@ export default function Home() {
 
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={shown.filter(byType).map(keyOf)} strategy={verticalListSortingStrategy}>
-          <ul className="mt-6 stagger">
+          <ul className="mt-6 stagger flex flex-col gap-3">
             {shown.filter(byType).map((c, i) => (
               <RowCard
                 key={keyOf(c)}

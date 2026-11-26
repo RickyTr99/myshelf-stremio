@@ -45,7 +45,7 @@ function health(s: SourceState | undefined, hasKey: boolean): Health {
 function Section({ title, tip, aside, children, className = '' }: { title: string; tip?: string; aside?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
     <section className={`flex flex-col ${className}`}>
-      <h2 className="flex items-center gap-2 pb-3 border-b border-gray-200 dark:border-white/[0.07] font-display text-lg font-semibold tracking-tight text-gray-900 dark:text-white">
+      <h2 className="flex items-center gap-2 pb-3 border-b border-gray-200 dark:border-white/[0.07] font-display text-lg font-medium text-gray-900 dark:text-white">
         {title}
         {tip && <InfoTip label={title}>{tip}</InfoTip>}
         {aside && <span className="ml-auto font-sans text-[13px] font-normal tracking-normal text-gray-500 dark:text-gray-400">{aside}</span>}
@@ -72,10 +72,10 @@ function SetupSteps({ status, profile }: { status: ServerStatus; profile?: Profi
           {i > 0 && <span aria-hidden="true" className="w-6 h-px bg-gray-300 dark:bg-gray-700" />}
           <Link
             to={s.to}
-            className={`inline-flex items-center gap-2 h-10 px-4 rounded-full text-sm font-semibold transition-colors ${
+            className={`press inline-flex items-center gap-2 h-9 px-3.5 rounded-lg text-[13.5px] font-medium ${
               s.done
                 ? 'text-gray-400 dark:text-gray-500'
-                : 'bg-accent-400 text-gray-950 hover:bg-accent-300'
+                : 'bg-accent-400 text-accent-50 hover:bg-accent-500'
             }`}
           >
             {s.done ? <Check size={16} className="text-emerald-500" /> : <span className="tabular-nums">{i + 1}</span>}
@@ -176,7 +176,7 @@ export default function Status() {
                   {(['manifest', 'catalog', 'meta'] as const).map((k, i) => (
                     <div key={k} className={`py-4 ${i > 0 ? 'pl-5 border-l border-gray-200 dark:border-white/[0.07]' : ''}`}>
                       <dt className="text-[13px] text-gray-500 dark:text-gray-400">{t(`status.req_${k}`)}</dt>
-                      <dd className="mt-1 font-display text-3xl font-semibold tracking-tight text-gray-900 dark:text-white tabular-nums">{profile?.counts[k] ?? 0}</dd>
+                      <dd className="mt-1 font-display text-3xl font-medium text-gray-900 dark:text-white tabular-nums">{profile?.counts[k] ?? 0}</dd>
                       <dd className="text-[12px] text-gray-500 dark:text-gray-400">{seen[k] ? ago(seen[k]!.at, lang) : '—'}</dd>
                     </div>
                   ))}

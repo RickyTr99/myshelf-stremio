@@ -16,7 +16,7 @@ export function Logo() {
   return (
     <span className="flex items-center gap-2.5">
       <LogoMark size={36} />
-      <span className="font-display font-bold text-xl tracking-tight text-gray-900 dark:text-white">MyShelf</span>
+      <span className="font-display font-semibold text-xl text-gray-900 dark:text-white">MyShelf</span>
     </span>
   );
 }

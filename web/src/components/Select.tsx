@@ -154,7 +154,7 @@ export function Select({
             show();
           }
         }}
-        className={`${className} inline-flex items-center justify-between gap-2 text-left cursor-pointer ${open ? 'ring-2 ring-accent-400' : ''}`}
+        className={`${className} btn-key inline-flex items-center justify-between gap-2 text-left cursor-pointer active:translate-y-px transition-[box-shadow,transform] ${open ? 'ring-[1.5px] ring-accent-400' : ''}`}
       >
         <span className="truncate">{current?.label ?? ''}</span>
         <ChevronDown size={16} className={`shrink-0 text-gray-400 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
@@ -170,7 +170,7 @@ export function Select({
               id={id}
               role="listbox"
               style={{ maxHeight: pos.maxH }}
-              className={`overflow-y-auto overscroll-contain scrollbar-none p-1.5 rounded-2xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-white/[0.08] shadow-[0_16px_40px_rgba(0,0,0,0.35)] ${pos.above ? 'animate-popIn' : 'animate-fadeInDown'}`}
+              className={`overflow-y-auto overscroll-contain scrollbar-none key-float p-1.5 rounded-xl ${pos.above ? 'animate-popIn' : 'animate-fadeInDown'}`}
             >
               {all.map((e, i) => {
                 if (e.kind === 'group') {
@@ -191,16 +191,16 @@ export function Select({
                     aria-disabled={e.disabled || undefined}
                     onPointerEnter={() => !e.disabled && setActive(idx)}
                     onClick={() => pick(e)}
-                    className={`flex items-center gap-2 px-3 py-2 rounded-xl text-sm select-none ${
+                    className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm select-none ${
                       e.disabled
                         ? 'text-gray-400 dark:text-gray-500 cursor-default'
-                        : `cursor-pointer ${selected ? 'text-gray-900 dark:text-white font-semibold' : 'text-gray-700 dark:text-gray-300'} ${
-                            idx === active ? 'bg-gray-100 dark:bg-white/[0.07]' : ''
+                        : `cursor-pointer ${selected ? 'text-gray-900 dark:text-white font-medium' : 'text-gray-700 dark:text-gray-300'} ${
+                            idx === active ? 'bg-gray-100 dark:bg-white/[0.06]' : ''
                           }`
                     }`}
                   >
                     <span className="min-w-0 flex-1 truncate">{e.label}</span>
-                    {selected && <Check size={15} className="shrink-0 text-accent-500 dark:text-accent-400" />}
+                    {selected && <Check size={15} className="shrink-0 text-accent-500 dark:text-accent-300" />}
                   </div>
                 );
               })}

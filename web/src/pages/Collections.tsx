@@ -103,7 +103,7 @@ function CollectionCard({
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={`group relative py-6 flex flex-col gap-4 border-t border-gray-200 dark:border-white/[0.07] ${isDragging ? 'z-10 bg-page rounded-3xl shadow-2xl ring-1 ring-accent-400/40 px-4 -mx-4' : ''}`}
+      className={`key key-hover torch group rounded-2xl px-4 sm:px-5 py-5 flex flex-col gap-4 ${isDragging ? 'z-10 !shadow-[0_0_0_1px_var(--color-accent-400),0_24px_60px_rgba(0,0,0,0.5)]' : ''}`}
     >
       <div className="flex items-center gap-2">
         <button
@@ -116,10 +116,10 @@ function CollectionCard({
           <GripVertical size={20} />
         </button>
         <button type="button" onClick={onEdit} className="min-w-0 flex-1 text-left">
-          <span className="font-display text-lg font-semibold tracking-tight text-gray-900 dark:text-white break-words hover:underline decoration-gray-300 underline-offset-2">{col.title}</span>
+          <span className="font-display text-lg font-medium text-gray-900 dark:text-white break-words hover:underline decoration-gray-500 underline-offset-4">{col.title}</span>
           <span className="ml-2 text-sm text-gray-400">{col.folders.length}</span>
         </button>
-        {col.pinToTop && <Pin size={15} className="shrink-0 text-accent-600 dark:text-accent-400" aria-label={t('collections.pin')} />}
+        {col.pinToTop && <Pin size={15} className="shrink-0 text-accent-600 dark:text-accent-300" aria-label={t('collections.pin')} />}
         <button
           type="button"
           onClick={onEdit}
@@ -279,7 +279,7 @@ export default function Collections() {
 
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={draft.map((c) => c.id)} strategy={verticalListSortingStrategy}>
-          <ul className="flex flex-col stagger">
+          <ul className="flex flex-col gap-3 stagger">
             {draft.map((col) => (
               <CollectionCard
                 key={col.id}
