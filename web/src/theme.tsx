@@ -2,7 +2,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 const KEY = 'myshelf.theme';
-const BG = { light: '#f3f3f6', dark: '#0c0c10' };
+const BG = { light: '#f4f4f5', dark: '#050607' };
 
 function initial(): boolean {
   try {
