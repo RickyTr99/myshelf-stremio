@@ -96,3 +96,14 @@ test('cachePrune: last good answers kept up to 6 months, other entries 30 days',
   assert.ok(cacheGet('lg:p:recent'));
   assert.equal(cacheGet('x:old'), undefined);
 });
+
+test('charts skip Japanese anime and kids/talk shows except on anime services', async () => {
+  const { chartable } = await import('../src/sources/chart.ts');
+  const anime = { id: 1, genre_ids: [16, 10759], original_language: 'ja', origin_country: ['JP'] };
+  assert.equal(chartable(anime, 'series', false), false);
+  assert.equal(chartable(anime, 'series', true), true);
+  assert.equal(chartable({ id: 2, genre_ids: [16, 35], original_language: 'en' }, 'series', false), true);
+  assert.equal(chartable({ id: 3, genre_ids: [10762] }, 'series', false), false);
+  assert.equal(chartable({ id: 3, genre_ids: [10762] }, 'movie', false), true);
+  assert.equal(chartable({ id: 4, genre_ids: [18] }, 'series', false), true);
+});
