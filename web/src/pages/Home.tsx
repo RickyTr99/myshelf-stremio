@@ -159,8 +159,9 @@ export default function Home() {
   const { t } = useI18n();
   const { slug, detail, draft, setDraft, placeholder, saveBar } = useProfileDraft('catalogs');
   const [builtins, setBuiltins] = useState<Builtins | null>(null);
-  // Open row editor: the row as it was when opened, null for a new row (kept while the popup animates out).
-  const [editor, setEditor] = useState<{ editing: CatalogDef | null } | null>(null);
+  // Open row editors, innermost last: the row as it was when opened, null for a new row (kept while the popup animates out).
+  const [editors, setEditors] = useState<{ editing: CatalogDef | null }[]>([]);
+  const setEditor = (e: { editing: CatalogDef | null } | null) => setEditors(e ? [e] : []);
   // Health of each saved row (titles, last update, last failure) and rows being refreshed.
   const [health, setHealth] = useState<Map<string, RowStatus>>(new Map());
   const [refreshing, setRefreshing] = useState<Set<string>>(new Set());
@@ -237,9 +238,9 @@ export default function Home() {
     });
 
   // A new row goes at the end of the home; an edited one stays where it is.
-  const apply = (def: CatalogDef) =>
+  const apply = (editing: CatalogDef | null, def: CatalogDef) =>
     setDraft((d) => {
-      const i = editor?.editing ? d.findIndex((c) => keyOf(c) === keyOf(editor.editing!)) : -1;
+      const i = editing ? d.findIndex((c) => keyOf(c) === keyOf(editing)) : -1;
       if (i >= 0) return d.map((c, j) => (j === i ? def : c));
       const lastShown = d.findLastIndex((c) => c.home !== false);
       return [...d.slice(0, lastShown + 1), def, ...d.slice(lastShown + 1)];
@@ -339,18 +340,20 @@ export default function Home() {
         </details>
       )}
 
-      {editor && (
+      {editors.map((editor, level) => (
         <RowEditor
+          key={level}
           slug={slug}
           catalogs={draft}
           builtins={builtins}
           editing={editor.editing ?? undefined}
           usedBy={editor.editing ? usedBy(editor.editing) : 0}
-          onApply={apply}
-          onDelete={editor.editing ? () => remove(keyOf(editor.editing!)) : undefined}
-          onClose={() => setEditor(null)}
+          onApply={(def) => apply(editor.editing, def)}
+          onDelete={editor.editing && draft.some((c) => keyOf(c) === keyOf(editor.editing!)) ? () => remove(keyOf(editor.editing!)) : undefined}
+          onClose={() => setEditors((e) => e.slice(0, level))}
+          onEditMember={(def) => setEditors((e) => [...e.slice(0, level + 1), { editing: def }])}
         />
-      )}
+      ))}
 
       {saveBar}
     </div>
