@@ -28,7 +28,7 @@ function entries(children: ReactNode, out: Entry[] = []): Entry[] {
   return out;
 }
 
-const MAX_H = 320;
+const MAX_H = 420;
 const GAP = 6;
 
 export function Select({
@@ -170,7 +170,7 @@ export function Select({
               id={id}
               role="listbox"
               style={{ maxHeight: pos.maxH }}
-              className={`overflow-y-auto overscroll-contain p-1.5 rounded-2xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-white/[0.08] shadow-[0_16px_40px_rgba(0,0,0,0.35)] ${pos.above ? 'animate-popIn' : 'animate-fadeInDown'}`}
+              className={`overflow-y-auto overscroll-contain scrollbar-none p-1.5 rounded-2xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-white/[0.08] shadow-[0_16px_40px_rgba(0,0,0,0.35)] ${pos.above ? 'animate-popIn' : 'animate-fadeInDown'}`}
             >
               {all.map((e, i) => {
                 if (e.kind === 'group') {
