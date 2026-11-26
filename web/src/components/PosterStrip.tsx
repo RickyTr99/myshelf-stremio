@@ -73,7 +73,7 @@ export function PosterStrip({
   }, [visible, slug, type, id, version, draftKey, delay, t, nonce]);
 
   return (
-    <div ref={ref} className={`flex overflow-x-auto scrollbar-none [@media(hover:hover)]:cursor-grab -mx-2 px-2 ${size === 'large' ? 'gap-3 pt-2 pb-4 -mt-2 -mb-4 min-h-[146px] sm:min-h-[180px] lg:min-h-[204px]' : 'gap-1.5 min-h-[90px] sm:min-h-[102px]'}`}>
+    <div ref={ref} className={`flex overflow-x-auto scrollbar-none select-none [@media(hover:hover)]:cursor-grab data-[dragging]:cursor-grabbing data-[dragging]:*:pointer-events-none -mx-2 px-2 ${size === 'large' ? 'gap-3 pt-2 pb-4 -mt-2 -mb-4 min-h-[146px] sm:min-h-[180px] lg:min-h-[204px]' : 'gap-1.5 min-h-[90px] sm:min-h-[102px]'}`}>
       {items === null && !error &&
         Array.from({ length: 8 }, (_, i) => <div key={i} className={`${poster} bg-gray-100 dark:bg-gray-800 animate-pulse`} />)}
       {error && <p className="text-xs text-gray-400 self-center">{error}</p>}
@@ -93,34 +93,57 @@ export function PosterStrip({
 }
 
 /**
- * A mouse has no horizontal swipe and the strip has no scrollbar: drag it sideways (a drag doesn't open the poster
- * under it), and in popups (`wheel`) the vertical wheel scrolls it too until it reaches an end.
+ * A mouse has no horizontal swipe and the strip has no scrollbar: drag it sideways (it glides on after a flick, a drag
+ * doesn't select text or open the poster under it), and in popups (`wheel`) the vertical wheel scrolls it too, eased,
+ * until it reaches an end.
  */
 function useDragScroll(ref: React.RefObject<HTMLDivElement | null>, wheel: boolean) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    let start: { x: number; left: number } | null = null;
+    let raf = 0;
+    let drag: { x: number; left: number; lastX: number; lastT: number; v: number } | null = null;
     let moved = false;
+    let target = 0; // wheel: where the eased scroll is heading
+    const stop = () => cancelAnimationFrame(raf);
+    const max = () => el.scrollWidth - el.clientWidth;
+
     const down = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse' || e.button !== 0) return;
-      start = { x: e.clientX, left: el.scrollLeft };
+      e.preventDefault(); // no text/image selection, no native image drag
+      stop();
+      drag = { x: e.clientX, left: el.scrollLeft, lastX: e.clientX, lastT: e.timeStamp, v: 0 };
       moved = false;
     };
     const move = (e: PointerEvent) => {
-      if (!start) return;
-      const dx = e.clientX - start.x;
-      if (!moved && Math.abs(dx) < 5) return;
+      if (!drag) return;
+      const dx = e.clientX - drag.x;
+      if (!moved && Math.abs(dx) < 4) return;
       if (!moved) {
         moved = true;
-        el.style.cursor = 'grabbing';
-        el.style.scrollBehavior = 'auto';
+        el.dataset.dragging = '';
       }
-      el.scrollLeft = start.left - dx;
+      const dt = Math.max(1, e.timeStamp - drag.lastT);
+      drag.v = 0.8 * ((drag.lastX - e.clientX) / dt) + 0.2 * drag.v; // px/ms, smoothed
+      drag.lastX = e.clientX;
+      drag.lastT = e.timeStamp;
+      el.scrollLeft = drag.left - dx;
     };
-    const up = () => {
-      start = null;
-      el.style.cursor = '';
+    const up = (e: PointerEvent) => {
+      if (!drag) return;
+      let v = e.timeStamp - drag.lastT > 80 ? 0 : drag.v;
+      drag = null;
+      delete el.dataset.dragging;
+      // Glide on, slowing down.
+      let last = performance.now();
+      const glide = (now: number) => {
+        const dt = now - last;
+        last = now;
+        el.scrollLeft += v * dt;
+        v *= Math.pow(0.995, dt);
+        if (Math.abs(v) > 0.02 && el.scrollLeft > 0 && el.scrollLeft < max()) raf = requestAnimationFrame(glide);
+      };
+      if (Math.abs(v) > 0.1) raf = requestAnimationFrame(glide);
     };
     // A click that ends a drag isn't a click on the poster.
     const click = (e: MouseEvent) => {
@@ -131,10 +154,24 @@ function useDragScroll(ref: React.RefObject<HTMLDivElement | null>, wheel: boole
     };
     const onWheel = (e: WheelEvent) => {
       if (e.shiftKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
-      const max = el.scrollWidth - el.clientWidth;
-      if (max <= 0 || (e.deltaY < 0 && el.scrollLeft <= 0) || (e.deltaY > 0 && el.scrollLeft >= max - 1)) return;
+      const m = max();
+      const from = raf ? target : el.scrollLeft;
+      if (m <= 0 || (e.deltaY < 0 && from <= 0) || (e.deltaY > 0 && from >= m - 1)) return;
       e.preventDefault();
-      el.scrollLeft += e.deltaY;
+      const step = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY;
+      target = Math.min(m, Math.max(0, from + step));
+      stop();
+      const ease = () => {
+        const d = target - el.scrollLeft;
+        if (Math.abs(d) < 0.5) {
+          el.scrollLeft = target;
+          raf = 0;
+          return;
+        }
+        el.scrollLeft += d * 0.2;
+        raf = requestAnimationFrame(ease);
+      };
+      raf = requestAnimationFrame(ease);
     };
     el.addEventListener('pointerdown', down);
     window.addEventListener('pointermove', move);
@@ -142,6 +179,7 @@ function useDragScroll(ref: React.RefObject<HTMLDivElement | null>, wheel: boole
     el.addEventListener('click', click, true);
     if (wheel) el.addEventListener('wheel', onWheel, { passive: false });
     return () => {
+      stop();
       el.removeEventListener('pointerdown', down);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
