@@ -220,7 +220,7 @@ export function apiRoutes(app: FastifyInstance): void {
     if (!lp) return reply.code(404).send({ error: 'not found' });
     const covers = await folderCoversQuick(lp, 8000);
     const out: Record<string, string> = {};
-    for (const [id, c] of Object.entries(covers)) out[id] = /^https?:/.test(c.cover) ? smallBackdrop(c.cover) : `/covers/${c.cover}`;
+    for (const [id, c] of Object.entries(covers)) out[id] = smallBackdrop(c.cover);
     const pending = (lp.profile.collections ?? []).some((col) =>
       col.folders.some((f) => !(f.coverImageUrl || f.customCoverImageUrl || f.coverEmoji) && f.catalogSources.length > 0 && !out[f.id]),
     );

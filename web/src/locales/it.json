@@ -195,7 +195,7 @@
     "view_grid": "Griglia a schede",
     "shape": "Riquadro",
     "cover": "Immagine di copertina",
-    "cover_hint": "Vuota: la disegna MyShelf",
+    "cover_hint": "Vuota: immagine da TMDB",
     "hide_title": "Nascondi titolo",
     "catalogs": "Cataloghi",
     "add_catalog": "Catalogo",

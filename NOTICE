@@ -10,9 +10,7 @@ Data sources
 - Trakt, MDBList and AniList data are fetched with the user's own keys, under their respective terms.
 - Anime ID mappings: ARM (https://arm.haglund.dev) and Fribb's anime-lists (https://github.com/Fribb/anime-lists),
   downloaded at runtime, not distributed with MyShelf. Episode counts: Kitsu API (https://kitsu.io).
-
-Bundled assets and libraries
-- Archivo Black font (assets/fonts/), Copyright 2017 The Archivo Black Project Authors, SIL Open Font License 1.1
-  (assets/fonts/OFL.txt). Used to draw collection covers.
-- sharp (Apache-2.0) with libvips (LGPL-3.0-or-later), opentype.js (MIT).
-- Collection covers combine TMDB images and logos; their rights belong to their owners.
+- IMDb episode numbering: IMDb Non-Commercial Datasets (https://developer.imdb.com/non-commercial-datasets/),
+  downloaded at runtime by each installation, for personal and non-commercial use.
+- Episode metadata, when chosen: TheTVDB (https://thetvdb.com), with the user's own key.
+- Watch-provider data on TMDB comes from JustWatch.

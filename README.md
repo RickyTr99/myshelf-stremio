@@ -29,8 +29,8 @@ One container, SQLite, no other services. Free software (AGPL-3.0-or-later), **b
   - **Install**: links, QR code, step-by-step guide for Nuvio and Stremio. **Settings**: profile, details pages,
     API keys (checked with the service before saving), new profiles (empty or imported from a file), deleting a
     profile.
-- **Collection covers**: folders without an image get one drawn by MyShelf: a backdrop from their catalogs with the
-  studio/network logo or the folder title, 16:9 or square like the tile.
+- **Collection covers**: folders without an image of their own get a backdrop (or poster) of a title from their
+  catalogs, a different one per folder, linked from TMDB as it is.
 - **Profiles**: one profile = one home, each with its own secret install URL.
 - **Import** of a profile exported from Xperience: rows, merged rows and collections are translated into MyShelf's own format and catalog IDs.
 - **Details pages** (`meta`): movies and series from TMDB in the profile's language (English where a translation is
