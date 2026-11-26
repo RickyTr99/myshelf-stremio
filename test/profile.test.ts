@@ -150,3 +150,11 @@ test('collections: IDs, sources and Nuvio enum values are checked, other fields 
   bad([{ id: 'c1', title: 'C', folders: [folder, folder] }], /unique/);
   bad([{ id: 'c1', title: 'C', folders: [{ ...folder, catalogSources: [{ type: 'anime', catalogId: 'x' }] }] }], /catalogSources\[0\]/);
 });
+
+test('addon source needs a manifest URL and a catalog ID', async () => {
+  const { validateProfile } = await import('../src/profile/validate.ts');
+  const p = (source: unknown) => ({ name: 'T', catalogs: [{ id: 'a', type: 'movie', name: 'A', source }] });
+  assert.doesNotThrow(() => validateProfile(p({ kind: 'addon', url: 'https://x.example/manifest.json', catalog: 'top' })));
+  assert.throws(() => validateProfile(p({ kind: 'addon', url: 'ftp://x', catalog: 'top' })), /source.url/);
+  assert.throws(() => validateProfile(p({ kind: 'addon', url: 'https://x.example/manifest.json' })), /source.catalog/);
+});

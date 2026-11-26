@@ -222,3 +222,26 @@ test('catalog: dedupe leaves out the top titles of the rows above, without enric
     f.restore();
   }
 });
+
+test('addon source reads another addon\'s catalog, keeps IMDb/TMDB IDs and order', async () => {
+  const { listAddon, addonCatalogs } = await import('../src/sources/addon.ts');
+  const stub = stubFetch((url) => {
+    if (url.pathname === '/x/manifest.json') {
+      return { name: 'Other', catalogs: [
+        { id: 'top', type: 'movie', name: 'Top' },
+        { id: 'find', type: 'movie', extra: [{ name: 'search', isRequired: true }] },
+        { id: 'chan', type: 'tv' },
+      ] };
+    }
+    if (url.pathname === '/x/catalog/movie/top.json') return { metas: [{ id: 'tt0000002' }, { id: 'kitsu:1' }, { id: 'tmdb:55' }, { id: 'tt0000002' }] };
+    throw new Error('unexpected ' + url.pathname);
+  });
+  try {
+    const refs = await listAddon({ url: 'https://other.example/x/manifest.json', catalog: 'top' }, 'movie');
+    assert.deepEqual(refs, [{ type: 'movie', imdb: 'tt0000002' }, { type: 'movie', tmdb: 55 }]);
+    const info = await addonCatalogs('https://other.example/x/manifest.json');
+    assert.deepEqual(info, { name: 'Other', catalogs: [{ id: 'top', type: 'movie', name: 'Top' }] });
+  } finally {
+    stub.restore();
+  }
+});

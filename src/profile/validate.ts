@@ -1,7 +1,7 @@
 // Structural validation of a profile, with messages that point to the faulty field.
 import type { CatalogDef, NuvioCollection, Profile } from '../types.ts';
 
-const SOURCE_KINDS = new Set(['tmdb', 'tmdb_collections', 'trakt', 'mdblist', 'anime_airing', 'chart', 'merged', 'search', 'builtin']);
+const SOURCE_KINDS = new Set(['tmdb', 'tmdb_collections', 'trakt', 'mdblist', 'anime_airing', 'chart', 'addon', 'merged', 'search', 'builtin']);
 
 export class ProfileError extends Error {}
 
@@ -73,6 +73,10 @@ export function validateProfile(input: unknown): Profile {
     if (s.kind === 'mdblist' && !Number.isInteger(s.listId)) fail(`${at}.source.listId: number`);
     if (s.kind === 'tmdb_collections' && !Array.isArray(s.ids)) fail(`${at}.source.ids: array of TMDB collection IDs`);
     if (s.kind === 'chart' && typeof s.service !== 'string') fail(`${at}.source.service: e.g. "netflix"`);
+    if (s.kind === 'addon') {
+      if (typeof s.url !== 'string' || !/^https?:\/\/[^/]+/.test(s.url)) fail(`${at}.source.url: manifest URL (http/https)`);
+      if (!nonEmpty(s.catalog)) fail(`${at}.source.catalog: catalog ID from the addon's manifest`);
+    }
     if (s.kind === 'merged') {
       if (!Array.isArray(s.members) || s.members.length === 0) fail(`${at}.source.members: non-empty array of catalog IDs`);
       if (s.strategy && s.strategy !== 'interleave' && s.strategy !== 'sequential') fail(`${at}.source.strategy: interleave or sequential`);

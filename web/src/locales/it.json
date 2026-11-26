@@ -79,6 +79,7 @@
     "mdblist": "MDBList",
     "anime_airing": "Anime in onda",
     "chart": "Classifica",
+    "addon": "Addon",
     "merged": "Unione",
     "search": "Ricerca",
     "builtin": "Predefinito"
@@ -132,6 +133,9 @@
     "max_items": "Titoli max",
     "trakt_path": "Endpoint Trakt",
     "mdblist_id": "ID lista MDBList",
+    "addon_url": "Manifest dell'addon",
+    "addon_catalog": "Catalogo",
+    "addon_error": "non raggiungibile",
     "collection_ids": "ID raccolte TMDB",
     "days": "Giorni",
     "service": "Servizio",

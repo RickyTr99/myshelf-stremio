@@ -10,7 +10,7 @@ One container, SQLite, no other services. Free software (AGPL-3.0-or-later), **b
 
 - **Rows from many sources**: TMDB (trending, popular, any `discover` query with rolling dates like `$today-90d`),
   Trakt (most watched, trending, anticipated…), MDBList lists, anime with a new episode this week (AniList),
-  top 10 of streaming services.
+  top 10 of streaming services, catalogs of other Stremio addons.
 - **Merged rows**: several catalogs in one row, interleaved or one after the other.
 - **Daily or weekly shuffle**: static lists feel new every day.
 - **Never an empty home**: every catalog keeps its last good response and serves it when a source is down.
@@ -117,6 +117,7 @@ were never reordered there, or with "Follow addons order".
 | `mdblist` | `listId` | needs `MDBLIST_API_KEY` |
 | `anime_airing` | `days` | anime with an episode aired in the last N days |
 | `chart` | `service`, `region` | top 10 of a service (see below) |
+| `addon` | `url`, `catalog`, `maxItems` | a catalog of another Stremio addon: its `manifest.json` URL and the catalog ID; titles with IMDb (`tt…`) or TMDB (`tmdb:…`) IDs, enriched by MyShelf |
 | `merged` | `members`, `strategy` | `interleave` (default) or `sequential`; members are catalog IDs |
 
 Predefined IDs, `<family>_<key>[_<variant>]_<type>` (`<type>` is `movies` or `series`):
@@ -139,7 +140,10 @@ The full list of genres, studios and services is in `src/catalogs/registry.ts` a
 
 Real per-country charts have no free source whose terms allow automated use, so the "top 10" is approximated with
 TMDB: titles trending on TMDB this week that the service offers by subscription in your region, in trending order,
-filled up with the service's most popular recent titles when there are fewer than ten.
+filled up with the service's most popular recent titles (Japanese anime, kids and talk shows left out, except on
+anime services) when there are fewer than ten. If another addon you use serves real charts, a row with the `addon`
+source can read them instead: keep the row ID (e.g. `chart_netflix_movies`) and change its source, so merged rows
+and collections keep working.
 
 ## Configuration
 
