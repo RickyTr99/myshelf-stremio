@@ -274,6 +274,12 @@ export function apiRoutes(app: FastifyInstance): void {
     return { check: value ? await checkKey(name, value) : 'missing' };
   });
 
+  // Rows of the starter example, shown by the setup wizard.
+  app.get('/api/example', async () => {
+    const ex = JSON.parse(fs.readFileSync(EXAMPLE, 'utf8')) as { catalogs?: Array<{ name?: string; type?: string; home?: boolean }> };
+    return { rows: (ex.catalogs ?? []).filter((c) => c.home !== false).map((c) => ({ name: c.name ?? '', type: c.type ?? '' })) };
+  });
+
   // New profile: empty, the starter example, or from a JSON file (our format or an Xperience export). An existing
   // slug is replaced only when asked (its token, and so its install URL, stays the same).
   app.post<{ Body: { name?: unknown; language?: unknown; region?: unknown; data?: unknown; example?: unknown; replace?: unknown } }>(

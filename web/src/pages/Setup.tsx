@@ -8,7 +8,7 @@ import { InfoTip } from '../components/InfoTip';
 import { KeyRow, type KeyName, type KeyStatus } from '../components/KeyRow';
 import { Segmented } from '../components/RowEditor';
 import { Select } from '../components/Select';
-import { Field, FieldList, FIELD_CONTROL } from '../components/Field';
+import { Disclosure, Field, FieldList, FIELD_CONTROL } from '../components/Field';
 import { useI18n } from '../i18n';
 import { rememberProfile } from '../profiles';
 import { LANGUAGES, REGIONS, browserLocale, displayName } from '../regions';
@@ -149,6 +149,10 @@ function ProfileStep({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+  const [example, setExample] = useState<Array<{ name: string; type: string }>>([]);
+  useEffect(() => {
+    api<{ rows: Array<{ name: string; type: string }> }>('/example').then((r) => setExample(r.rows), () => {});
+  }, []);
 
   const onFile = async (f: File) => {
     setError('');
@@ -197,6 +201,18 @@ function ProfileStep({ onDone }: { onDone: () => void }) {
         ]}
       />
       <FieldList>
+        {start === 'example' && (
+          <Disclosure label={t('setup.rows')} summary={String(example.length || '')}>
+            <ul className="flex flex-col gap-1.5 text-sm">
+              {example.map((r, i) => (
+                <li key={i} className="flex justify-between gap-4">
+                  <span className="text-gray-800 dark:text-gray-100 truncate">{r.name}</span>
+                  <span className="text-gray-500 dark:text-gray-400 shrink-0">{t(`type.${r.type}`)}</span>
+                </li>
+              ))}
+            </ul>
+          </Disclosure>
+        )}
         {start === 'file' ? (
           <Field label={t('settings.import')} hint={t('settings.import_hint')}>
             <button type="button" className={BTN_SECONDARY} onClick={() => fileRef.current?.click()}>
