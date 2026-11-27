@@ -49,6 +49,7 @@ function Steps({ step, skipProfile }: { step: Step; skipProfile: boolean }) {
 function AccountStep({ onStart, onDone }: { onStart: (on: boolean) => void; onDone: () => void }) {
   const { t } = useI18n();
   const { createAccount } = useSession();
+  const [code, setCode] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [repeat, setRepeat] = useState('');
@@ -57,7 +58,7 @@ function AccountStep({ onStart, onDone }: { onStart: (on: boolean) => void; onDo
 
   const short = password.length > 0 && password.length < MIN_PASSWORD;
   const mismatch = repeat.length > 0 && repeat !== password;
-  const valid = username.trim() && password.length >= MIN_PASSWORD && repeat === password;
+  const valid = code.trim() && username.trim() && password.length >= MIN_PASSWORD && repeat === password;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -66,17 +67,25 @@ function AccountStep({ onStart, onDone }: { onStart: (on: boolean) => void; onDo
     setError('');
     try {
       onStart(true);
-      await createAccount(username.trim(), password);
+      await createAccount(code.trim(), username.trim(), password);
       onDone();
     } catch (err) {
       onStart(false);
-      setError(err instanceof ApiError && err.status === 409 ? t('setup.taken') : t('common.error'));
+      const status = err instanceof ApiError ? err.status : 0;
+      setError(t(status === 409 ? 'setup.taken' : status === 403 ? 'setup.wrong_code' : status === 429 ? 'login.locked' : 'common.error'));
       setBusy(false);
     }
   };
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
+      <div>
+        <div className={`${LABEL} flex items-center gap-1.5`}>
+          <label htmlFor="setup-code">{t('setup.code')}</label>
+          <InfoTip label={t('setup.code')}>{t('setup.code_info')}</InfoTip>
+        </div>
+        <input id="setup-code" name="setup-code" autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} maxLength={32} value={code} onChange={(e) => setCode(e.target.value)} className={`${INPUT} font-mono uppercase`} />
+      </div>
       <label>
         <span className={LABEL}>{t('login.username')}</span>
         <input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={128} value={username} onChange={(e) => setUsername(e.target.value)} className={INPUT} />

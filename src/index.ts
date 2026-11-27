@@ -11,7 +11,7 @@ import { getCatalog } from './addon/catalog.ts';
 import { folderCovers } from './addon/covers.ts';
 import { installUrl, listProfiles, loadProfile, loadProfilesDir } from './profile/store.ts';
 import { buildServer } from './server.ts';
-import { getAccount } from './ui/auth.ts';
+import { announceSetupCode, getAccount } from './ui/auth.ts';
 
 openDb();
 loadProfilesDir();
@@ -23,7 +23,7 @@ if (!keys.trakt()) log.info('no Trakt key: Trakt catalogs are disabled');
 if (!keys.mdblist()) log.info('no MDBList key: MDBList catalogs are disabled');
 
 if (process.env.UI_PASSWORD) log.warn('UI_PASSWORD is no longer used: the editor account is created on first visit (setup wizard)');
-if (!getAccount()) log.warn(`no editor account yet: open ${config.baseUrl || `http://localhost:${config.port}`}/ to create it`);
+if (!getAccount()) announceSetupCode(`${config.baseUrl || `http://localhost:${config.port}`}/`);
 
 const profiles = listProfiles();
 if (profiles.length === 0) log.warn(`no profiles: create one in the editor, put one in ${config.dataDir}/profiles/ or run the "import" command`);

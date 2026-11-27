@@ -9,7 +9,7 @@ interface Session {
   setup: boolean;
   authenticated: boolean;
   username: string;
-  createAccount: (username: string, password: string) => Promise<void>;
+  createAccount: (code: string, username: string, password: string) => Promise<void>;
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   setUsername: (username: string) => void;
@@ -28,8 +28,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return onUnauthorized(() => setState((s) => ({ ...s, authenticated: false })));
   }, []);
 
-  const createAccount = useCallback(async (username: string, password: string) => {
-    await api('/setup', { method: 'POST', body: { username, password } });
+  const createAccount = useCallback(async (code: string, username: string, password: string) => {
+    await api('/setup', { method: 'POST', body: { code, username, password } });
     setState((s) => ({ ...s, setup: false, authenticated: true, username }));
   }, []);
   const login = useCallback(async (username: string, password: string) => {

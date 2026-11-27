@@ -41,7 +41,10 @@
     "start_file": "Da file",
     "choose_file": "Scegli file",
     "region_file": "Per i profili di Xperience",
-    "ready": "Profilo pronto da installare"
+    "ready": "Profilo pronto da installare",
+    "code": "Codice di setup",
+    "code_info": "Nei log del container (docker compose logs myshelf) o con il comando: node dist/cli.js setup-code",
+    "wrong_code": "Codice errato"
   },
   "common": {
     "save": "Salva",
@@ -277,7 +280,11 @@
     "session": "Sessione",
     "account": "Account",
     "new_password": "Nuova password",
-    "current_password": "Password attuale"
+    "current_password": "Password attuale",
+    "other_sessions": "Altri dispositivi",
+    "other_sessions_info": "Chiude tutte le sessioni tranne questa.",
+    "logout_others": "Esci dagli altri",
+    "other_sessions_done": "Fatto"
   },
   "keys": {
     "tmdb": "TMDB",

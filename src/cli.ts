@@ -6,7 +6,8 @@
 //   collections <slug> [out]   Nuvio collections file (with folder covers from TMDB)
 //   token <slug> [--new]       print (or regenerate) the profile token
 //   delete <slug>
-//   reset-login                forget the editor account: the next visit opens the setup wizard
+//   reset-login                forget the editor account: the next visit opens the setup wizard (prints its code)
+//   setup-code                 code asked by the setup wizard, while there is no account
 import fs from 'node:fs';
 import { cacheDelete } from './cache.ts';
 import { openDb } from './db.ts';
@@ -15,7 +16,7 @@ import { applyCovers, folderCovers } from './addon/covers.ts';
 import { deleteProfile, getProfileBySlug, installUrl, listProfiles, loadProfile, parseProfile, saveProfile, slugify } from './profile/store.ts';
 import crypto from 'node:crypto';
 import { config } from './config.ts';
-import { resetAccount } from './ui/auth.ts';
+import { getAccount, resetAccount, setupCode } from './ui/auth.ts';
 
 const args = process.argv.slice(2);
 const flag = (name: string) => {
@@ -87,8 +88,11 @@ switch (cmd) {
     break;
   case 'reset-login':
     resetAccount();
-    console.log('editor account removed: open the editor to create a new one');
+    console.log(`editor account removed: open the editor to create a new one, setup code ${setupCode()}`);
+    break;
+  case 'setup-code':
+    console.log(getAccount() ? 'the editor account exists already' : setupCode());
     break;
   default:
-    console.log('commands: import <file> [--name N] [--slug S] [--region XX] | list | show <slug> | catalogs <slug> | collections <slug> [out.json] | token <slug> [--new] | delete <slug> | reset-login');
+    console.log('commands: import <file> [--name N] [--slug S] [--region XX] | list | show <slug> | catalogs <slug> | collections <slug> [out.json] | token <slug> [--new] | delete <slug> | reset-login | setup-code');
 }

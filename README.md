@@ -59,11 +59,15 @@ amd64 and arm64.
 
 Open `http://<server>:7000/`: on first start a short wizard creates the editor's account (username and password,
 stored hashed in the database), asks for the TMDB key and creates a first profile (starter rows, empty, or imported
-from a file). Open it as soon as the container is up: until the account exists, anyone reaching the server can
-create it. Forgot the password? `docker compose exec myshelf node dist/cli.js reset-login` and open the editor again.
+from a file). The wizard asks for a one-time setup code, printed in the log (`docker compose logs myshelf`) or by
+`docker compose exec myshelf node dist/cli.js setup-code`: nobody else reaching the server first can claim it.
+Forgot the password? `docker compose exec myshelf node dist/cli.js reset-login` (it prints a new setup code) and open
+the editor again.
 The **Status** page lists what is left to do.
 Install the `…/manifest.json` URL shown in **Install** in Stremio or Nuvio. Behind a reverse proxy, set `BASE_URL` so the
-printed links use your domain (clients need HTTPS, except on localhost).
+printed links use your domain (clients need HTTPS, except on localhost). Client addresses (for the login lockout) and
+the original scheme and host are taken from `X-Forwarded-*` headers only when they come from a private network,
+where a proxy usually sits; set `TRUST_PROXY` if yours is elsewhere (see `.env.example`).
 
 Keys (TMDB required; Trakt, MDBList and TVDB optional), profiles and the account can be changed later in
 **Settings**. Keys are stored in the
