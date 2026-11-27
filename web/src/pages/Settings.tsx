@@ -2,7 +2,7 @@
 // the API keys, profiles (new, import, delete) and the app itself (theme, interface language, log out, account).
 // A menu on the left from md up, a row of tabs above the section below.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, Clapperboard, FileUp, KeyRound, Loader2, LogOut, MonitorSmartphone, Plus, Trash2, User, Users, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, Check, Clapperboard, FileUp, KeyRound, Loader2, LogOut, MonitorSmartphone, MonitorX, Plus, Trash2, User, Users, type LucideIcon } from 'lucide-react';
 import { Navigate, NavLink, useParams } from 'react-router-dom';
 import { ApiError, api, type ProfileDetail } from '../api';
 import { ConfirmPopover } from '../components/ConfirmPopover';
@@ -337,6 +337,29 @@ function AccountSection() {
   );
 }
 
+function LogoutOthers() {
+  const { t } = useI18n();
+  const [state, setState] = useState<'idle' | 'busy' | 'done' | 'error'>('idle');
+  const run = async () => {
+    setState('busy');
+    try {
+      await api('/logout-others', { method: 'POST', body: {} });
+      setState('done');
+    } catch {
+      setState('error');
+    }
+  };
+  if (state === 'done') return <span className="flex items-center gap-1.5 text-sm text-green-700 dark:text-green-400"><Check size={16} /> {t('settings.other_sessions_done')}</span>;
+  return (
+    <div className="flex items-center gap-3">
+      {state === 'error' && <span className="text-sm text-red-600 dark:text-red-400">{t('common.error')}</span>}
+      <button type="button" className={BTN_SECONDARY} disabled={state === 'busy'} onClick={() => void run()}>
+        {state === 'busy' ? <Loader2 size={16} className="animate-spin" /> : <MonitorX size={16} />} {t('settings.logout_others')}
+      </button>
+    </div>
+  );
+}
+
 function AppSection() {
   const { t, lang, setLang } = useI18n();
   const { isDark, toggle } = useTheme();
@@ -358,6 +381,9 @@ function AppSection() {
           <button type="button" className={`${BTN_SECONDARY} text-red-600 dark:text-red-400`} onClick={() => void logout()}>
             <LogOut size={16} /> {t('menu.logout')}
           </button>
+        </Field>
+        <Field label={t('settings.other_sessions')} hint={t('settings.other_sessions_info')}>
+          <LogoutOthers />
         </Field>
       </FieldList>
     </Section>

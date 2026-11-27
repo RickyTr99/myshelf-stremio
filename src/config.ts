@@ -6,10 +6,27 @@ function num(name: string, fallback: number): number {
   return Number.isFinite(v) && v > 0 ? v : fallback;
 }
 
+/**
+ * Which peers may set X-Forwarded-For/-Proto/-Host (Fastify's trustProxy): "true", "false", a hop count, or a list of
+ * addresses, CIDR ranges and the names loopback, linklocal, uniquelocal. Default: private networks only, where a
+ * reverse proxy usually sits; a client from the internet then cannot pick its own address.
+ */
+function trustProxy(v = process.env.TRUST_PROXY?.trim()): boolean | string | ((addr: string, hop: number) => boolean) {
+  if (!v) return 'loopback,linklocal,uniquelocal';
+  if (/^(true|yes|on)$/i.test(v)) return true;
+  if (/^(false|no|off|0)$/i.test(v)) return false;
+  if (/^\d+$/.test(v)) {
+    const hops = Number(v);
+    return (_addr, hop) => hop < hops;
+  }
+  return v;
+}
+
 export const config = {
   port: num('PORT', 7000),
   /** Not HOST: some shells export HOST with the machine name. */
   host: process.env.LISTEN_HOST || '0.0.0.0',
+  trustProxy: trustProxy(),
   /** Public URL of this server, used only to print install links. */
   baseUrl: (process.env.BASE_URL || '').replace(/\/+$/, ''),
   dataDir: path.resolve(process.env.DATA_DIR || 'data'),

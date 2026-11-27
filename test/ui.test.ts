@@ -8,6 +8,7 @@ import { getDb } from '../src/db.ts';
 import { getProfileBySlug, loadProfile, saveProfile } from '../src/profile/store.ts';
 import { getKey, seedKeysFromEnv, setKey } from '../src/secrets.ts';
 import { buildServer } from '../src/server.ts';
+import { setupCode } from '../src/ui/auth.ts';
 import type { Profile } from '../src/types.ts';
 
 const profile: Profile = {
@@ -24,7 +25,7 @@ const profile: Profile = {
 // The account is created once, by the first test that logs in (as the setup wizard does).
 let account: Promise<unknown> | undefined;
 async function login(app: ReturnType<typeof buildServer>, password = 'test-password', username = 'Admin') {
-  account ??= app.inject({ method: 'POST', url: '/api/setup', payload: { username: 'admin', password: 'test-password' } });
+  account ??= app.inject({ method: 'POST', url: '/api/setup', payload: { code: setupCode().toLowerCase(), username: 'admin', password: 'test-password' } });
   await account;
   return app.inject({ method: 'POST', url: '/api/login', payload: { username, password } });
 }
@@ -35,7 +36,10 @@ test('setup wizard creates the account once, then login needs username and passw
   assert.deepEqual((await app.inject('/api/session')).json(), { setup: true, authenticated: false });
   assert.equal((await app.inject({ method: 'POST', url: '/api/login', payload: { username: 'a', password: 'b' } })).statusCode, 409);
   // Too short a password is refused, nothing is created.
-  assert.equal((await app.inject({ method: 'POST', url: '/api/setup', payload: { username: 'admin', password: 'short' } })).statusCode, 400);
+  assert.equal((await app.inject({ method: 'POST', url: '/api/setup', payload: { code: setupCode(), username: 'admin', password: 'short' } })).statusCode, 400);
+  // Without the setup code from the log, nobody can claim the server.
+  assert.equal((await app.inject({ method: 'POST', url: '/api/setup', payload: { username: 'admin', password: 'test-password' } })).statusCode, 403);
+  assert.equal((await app.inject({ method: 'POST', url: '/api/setup', payload: { code: 'AAAA-AAAA-AAAA', username: 'admin', password: 'test-password' } })).statusCode, 403);
   assert.equal((await app.inject('/api/session')).json().setup, true);
 
   const setup = await login(app);
@@ -177,6 +181,45 @@ test('changing the account needs the current password and ends the other session
   // Back to the password the other tests use.
   const back = await app.inject({ method: 'PUT', url: '/api/account', headers: { cookie: renewed }, payload: { current: 'new-password', password: 'test-password' } });
   assert.equal(back.statusCode, 200);
+});
+
+test('API changes only from the editor itself: cross-site requests and plain-text bodies are refused', async () => {
+  const app = buildServer();
+  const cookie = String((await login(app)).headers['set-cookie']).split(';')[0]!;
+  const post = (headers: Record<string, string>, payload: unknown = { value: '' }) =>
+    app.inject({ method: 'PUT', url: '/api/keys/trakt', headers: { cookie, ...headers }, payload: payload as object });
+  assert.equal((await post({ 'sec-fetch-site': 'same-site' })).statusCode, 403);
+  assert.equal((await post({ 'sec-fetch-site': 'cross-site' })).statusCode, 403);
+  assert.equal((await post({ origin: 'https://evil.example' })).statusCode, 403);
+  assert.equal((await app.inject({ method: 'POST', url: '/api/login', headers: { 'sec-fetch-site': 'cross-site' }, payload: {} })).statusCode, 403);
+  const text = await app.inject({ method: 'POST', url: '/api/logout-others', headers: { cookie, 'content-type': 'text/plain' }, payload: 'x' });
+  assert.equal(text.statusCode, 415);
+  assert.equal((await post({ 'sec-fetch-site': 'same-origin' })).statusCode, 200);
+  assert.equal((await post({ origin: 'http://localhost:80' })).statusCode, 200);
+  // Reading stays possible from anywhere the cookie goes (it is SameSite=Strict).
+  assert.equal((await app.inject({ url: '/api/keys', headers: { cookie, 'sec-fetch-site': 'same-site' } })).statusCode, 200);
+});
+
+test('log out the other devices: old cookies stop working, this one is renewed', async () => {
+  const app = buildServer();
+  const cookie = String((await login(app)).headers['set-cookie']).split(';')[0]!;
+  const other = String((await login(app)).headers['set-cookie']).split(';')[0]!;
+  const r = await app.inject({ method: 'POST', url: '/api/logout-others', headers: { cookie } });
+  assert.equal(r.statusCode, 200);
+  const renewed = String(r.headers['set-cookie']).split(';')[0]!;
+  assert.equal((await app.inject({ url: '/api/profiles', headers: { cookie: renewed } })).statusCode, 200);
+  assert.equal((await app.inject({ url: '/api/profiles', headers: { cookie } })).statusCode, 401);
+  assert.equal((await app.inject({ url: '/api/profiles', headers: { cookie: other } })).statusCode, 401);
+});
+
+test('X-Forwarded-For is believed only from private networks (a reverse proxy), not from the internet', async () => {
+  const app = buildServer();
+  app.get('/test/ip', async (req) => ({ ip: req.ip, host: req.host }));
+  const ip = async (remoteAddress: string) =>
+    (await app.inject({ url: '/test/ip', remoteAddress, headers: { 'x-forwarded-for': '6.6.6.6, 203.0.113.9', 'x-forwarded-host': 'evil.example' } })).json();
+  assert.deepEqual(await ip('203.0.113.5'), { ip: '203.0.113.5', host: 'localhost:80' });
+  // Behind a proxy on the LAN: the address the proxy saw, not the one the client wrote.
+  assert.equal((await ip('172.18.0.2')).ip, '203.0.113.9');
 });
 
 test('editor at the root: pages fall back to index.html, /ui redirects, unknown files are 404', async () => {

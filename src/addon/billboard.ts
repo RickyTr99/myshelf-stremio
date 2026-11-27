@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import opentype from 'opentype.js';
 import sharp from 'sharp';
 import { config } from '../config.ts';
+import { readBody } from '../http.ts';
 import type { Brand } from '../catalogs/registry.ts';
 import { IMG, tmdbGet } from '../sources/tmdb.ts';
 
@@ -26,7 +27,7 @@ export const coversDir = () => path.join(config.dataDir, 'covers');
 async function download(url: string): Promise<Buffer> {
   const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
   if (!res.ok) throw new Error(`image ${res.status}`);
-  return Buffer.from(await res.arrayBuffer());
+  return readBody(res);
 }
 
 interface TmdbLogo { file_path: string; file_type?: string; vote_average?: number; aspect_ratio?: number }
@@ -175,7 +176,7 @@ export async function billboard(input: BillboardInput): Promise<string> {
   const c = input.square ? SQUARE : LANDSCAPE;
   const backdrop = await download(input.backdrop.replace(/\/w\d+\//, '/w1280/'));
   let mark = input.logoPath
-    ? await whiteLogo(await download(`${IMG}/w500${input.logoPath}`), c).catch(() => undefined)
+    ? await download(`${IMG}/w500${input.logoPath}`).then((b) => whiteLogo(b, c)).catch(() => undefined)
     : undefined;
   mark ??= await titleText(input.title, c);
 

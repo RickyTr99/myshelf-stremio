@@ -27,6 +27,25 @@ export interface FetchOptions {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Largest response body read (JSON from APIs and other addons, images): a bigger one is an error, not a memory spike. */
+export const MAX_BODY = 20 * 1024 * 1024;
+
+/** The body of a response, refused past `max` bytes (by Content-Length, or while reading). */
+export async function readBody(res: Response, max = MAX_BODY): Promise<Buffer> {
+  if (Number(res.headers.get('content-length')) > max) {
+    await res.body?.cancel();
+    throw new Error(`response larger than ${max} bytes`);
+  }
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of res.body ?? []) {
+    size += chunk.byteLength;
+    if (size > max) throw new Error(`response larger than ${max} bytes`);
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
 export async function fetchJson<T>(url: string, opts: FetchOptions = {}): Promise<T> {
   const label = opts.label ?? new URL(url).host;
   for (let attempt = 0; ; attempt++) {
@@ -51,7 +70,7 @@ export async function fetchJson<T>(url: string, opts: FetchOptions = {}): Promis
     }
     if (res.ok) {
       recordRequest(url, true, undefined, res.headers);
-      return (await res.json()) as T;
+      return JSON.parse((await readBody(res)).toString('utf8')) as T;
     }
     if ((res.status === 429 && attempt < 4) || (res.status >= 500 && attempt < 2)) {
       const wait = Number(res.headers.get('retry-after')) * 1000 || 1000 * (attempt + 1);
