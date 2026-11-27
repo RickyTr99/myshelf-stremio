@@ -1,7 +1,7 @@
 // Settings, one section at a time (/settings/<section>): the profile (name, language, country), its title details,
 // the API keys, profiles (new, import, delete) and the app itself (theme, interface language, log out).
 // A menu on the left from md up, a row of tabs above the section below.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, Clapperboard, ExternalLink, FileUp, KeyRound, Loader2, LogOut, MonitorSmartphone, Plus, Trash2, User, Users, type LucideIcon } from 'lucide-react';
 import { Navigate, NavLink, useParams } from 'react-router-dom';
 import { ApiError, api, type ProfileDetail } from '../api';
@@ -442,16 +442,32 @@ const MENU_ITEM = 'press shrink-0 flex items-center gap-2.5 h-9 px-3 rounded-lg 
 export default function Settings() {
   const { t } = useI18n();
   const { section } = useParams();
-  const current = SECTIONS.find((s) => s.id === section);
+  const index = SECTIONS.findIndex((s) => s.id === section);
+  // Direction of the last move in the menu: the new section slides in from that side.
+  const prev = useRef(index);
+  const dir = useRef(0);
+  if (index !== prev.current) {
+    dir.current = Math.sign(index - prev.current);
+    prev.current = index;
+  }
+  // Mobile tabs: bring the active one into view without jumping back to the start.
+  const tabs = useRef<(HTMLAnchorElement | null)[]>([]);
+  useLayoutEffect(() => {
+    tabs.current[index]?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  }, [index]);
+  const current = SECTIONS[index];
   if (!current) return <Navigate to="/settings/profile" replace />;
   return (
     <div className="flex flex-col gap-8 md:gap-10 stagger">
       <h1 className={H1}>{t('settings.title')}</h1>
       <div className="flex flex-col md:flex-row gap-6 md:gap-10">
         <nav className="flex md:flex-col gap-1 md:w-48 shrink-0 overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0 md:sticky md:top-28 md:self-start">
-          {SECTIONS.map(({ id, Icon }) => (
+          {SECTIONS.map(({ id, Icon }, i) => (
             <NavLink
               key={id}
+              ref={(el) => {
+                tabs.current[i] = el;
+              }}
               to={`/settings/${id}`}
               replace
               className={({ isActive }) =>
@@ -469,18 +485,20 @@ export default function Settings() {
             </NavLink>
           ))}
         </nav>
-        <div key={current.id} className="flex-1 min-w-0 flex flex-col gap-10 animate-fadeIn">
-          <h2 className="font-display text-2xl font-normal text-gray-900 dark:text-white">{t(`settings.section_${current.id}`)}</h2>
-          {current.id === 'profile' && <ProfileForm part="profile" />}
-          {current.id === 'details' && <ProfileForm part="details" />}
-          {current.id === 'keys' && <KeysSection />}
-          {current.id === 'profiles' && (
-            <>
-              <NewProfileSection />
-              <DeleteProfileSection />
-            </>
-          )}
-          {current.id === 'app' && <AppSection />}
+        <div className="flex-1 min-w-0 overflow-x-clip">
+          <div key={current.id} className={`flex flex-col gap-10 ${dir.current > 0 ? 'animate-slideFromRight' : dir.current < 0 ? 'animate-slideFromLeft' : 'animate-fadeIn'}`}>
+            <h2 className="font-display text-2xl font-normal text-gray-900 dark:text-white">{t(`settings.section_${current.id}`)}</h2>
+            {current.id === 'profile' && <ProfileForm part="profile" />}
+            {current.id === 'details' && <ProfileForm part="details" />}
+            {current.id === 'keys' && <KeysSection />}
+            {current.id === 'profiles' && (
+              <>
+                <NewProfileSection />
+                <DeleteProfileSection />
+              </>
+            )}
+            {current.id === 'app' && <AppSection />}
+          </div>
         </div>
       </div>
     </div>
