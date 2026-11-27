@@ -12,6 +12,8 @@ export function openDb(file = path.join(config.dataDir, 'myshelf.db')): Database
   db = new Database(file);
   db.pragma('journal_mode = WAL');
   db.pragma('synchronous = NORMAL');
+  // The WAL file is cut back to this size after checkpoints (otherwise it keeps its largest size, e.g. after a VACUUM).
+  db.pragma('journal_size_limit = 16777216');
   db.exec(`
     CREATE TABLE IF NOT EXISTS profiles (
       slug TEXT PRIMARY KEY,
