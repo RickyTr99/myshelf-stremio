@@ -60,7 +60,7 @@ function SetupSteps({ status, profile }: { status: ServerStatus; profile?: Profi
   const { t } = useI18n();
   const { current } = useProfiles();
   const steps = [
-    { done: status.keys.tmdb, label: t('status.step_key'), to: '/settings' },
+    { done: status.keys.tmdb, label: t('status.step_key'), to: '/settings/keys' },
     { done: (current?.catalogs ?? 0) > 0, label: t('status.step_rows'), to: '/home' },
     { done: Boolean(profile?.seen.manifest), label: t('status.step_install'), to: '/install' },
   ];
@@ -104,7 +104,7 @@ function SourceRow({ name, state, hasKey, t, lang }: { name: SourceName; state?:
           <span className="text-[13px] text-gray-500 dark:text-gray-400">{t(`status.use_${name}`)}</span>
         </div>
         <p className={`mt-0.5 text-[13px] ${h === 'error' ? 'text-red-600 dark:text-red-400' : h === 'warn' ? 'text-amber-700 dark:text-amber-400' : 'text-gray-500 dark:text-gray-400'}`}>
-          {h === 'off' ? <Link to="/settings" className="underline underline-offset-2">{detail}</Link> : detail}
+          {h === 'off' ? <Link to="/settings/keys" className="underline underline-offset-2">{detail}</Link> : detail}
         </p>
         {q && (
           <div className="mt-1.5 flex items-center gap-2">
@@ -197,7 +197,7 @@ export default function Status() {
           <Section
             title={t('status.rows')}
             aside={profile && profile.unavailable > 0 ? (
-              <Link to="/settings" className="hover:text-gray-900 dark:hover:text-white">{t('status.unavailable', { n: profile.unavailable })}</Link>
+              <Link to="/settings/keys" className="hover:text-gray-900 dark:hover:text-white">{t('status.unavailable', { n: profile.unavailable })}</Link>
             ) : undefined}
           >
             {!profile || profile.failing.length === 0 ? (

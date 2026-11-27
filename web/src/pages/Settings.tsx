@@ -1,6 +1,9 @@
-// Settings: the profile (name, language, country), the API keys, new profiles (empty or from a JSON file).
+// Settings, one section at a time (/settings/<section>): the profile (name, language, country), its title details,
+// the API keys, profiles (new, import, delete) and the app itself (theme, interface language, log out).
+// A menu on the left from md up, a row of tabs above the section below.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, ExternalLink, FileUp, KeyRound, Loader2, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, Check, Clapperboard, ExternalLink, FileUp, KeyRound, Loader2, LogOut, MonitorSmartphone, Plus, Trash2, User, Users, type LucideIcon } from 'lucide-react';
+import { Navigate, NavLink, useParams } from 'react-router-dom';
 import { ApiError, api, type ProfileDetail } from '../api';
 import { ConfirmPopover } from '../components/ConfirmPopover';
 import { InfoTip } from '../components/InfoTip';
@@ -9,7 +12,10 @@ import { Segmented } from '../components/RowEditor';
 import { useI18n } from '../i18n';
 import { useProfiles } from '../profiles';
 import { hasUnsaved } from '../update';
-import { BTN_PRIMARY, BTN_SECONDARY, CHIP, INPUT, LABEL, H1 } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, CHIP, INPUT, H1 } from '../ui';
+import { Field, FieldList, FIELD_CONTROL } from '../components/Field';
+import { useSession } from '../session';
+import { useTheme } from '../theme';
 import { Select } from '../components/Select';
 
 const LANGUAGES = ['it-IT', 'en-US', 'en-GB', 'es-ES', 'fr-FR', 'de-DE', 'pt-BR', 'pt-PT', 'nl-NL', 'pl-PL', 'ja-JP'];
@@ -24,10 +30,10 @@ const KEY_LINKS: Record<KeyName, string> = {
   tvdb: 'https://thetvdb.com/api-information',
 };
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, children }: { title?: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-5">
-      <h2 className="pb-3 border-b border-gray-200 dark:border-white/[0.07] font-display text-lg font-medium text-gray-900 dark:text-white">{title}</h2>
+      {title && <h2 className="font-mono text-[10.5px] font-medium uppercase tracking-[0.07em] text-gray-400 dark:text-gray-500 -mb-3">{title}</h2>}
       {children}
     </section>
   );
@@ -41,7 +47,8 @@ const displayName = (code: string, lang: string, type: 'language' | 'region') =>
   }
 };
 
-function ProfileSection() {
+/** The profile's own fields: `profile` (name, language, country) or `details` (title details, episode source). */
+function ProfileForm({ part }: { part: 'profile' | 'details' }) {
   const { t, lang } = useI18n();
   const { current, reload } = useProfiles();
   const [detail, setDetail] = useState<ProfileDetail | null>(null);
@@ -88,40 +95,34 @@ function ProfileSection() {
   const languages = LANGUAGES.includes(language) ? LANGUAGES : [language, ...LANGUAGES];
   const regions = REGIONS.includes(region) ? REGIONS : [region, ...REGIONS];
   return (
-    <Section title={t('settings.profile')}>
-      <div className="grid sm:grid-cols-3 gap-4">
-        <label>
-          <span className={LABEL}>{t('settings.name')}</span>
-          <input className={INPUT} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <label>
-          <span className={LABEL}>{t('settings.language')}</span>
-          <Select className={INPUT} value={language} onChange={(v) => setLanguage(v)}>
-            {languages.map((l) => <option key={l} value={l}>{displayName(l, lang, 'language')}</option>)}
-          </Select>
-        </label>
-        <label>
-          <span className={LABEL}>{t('settings.region')}</span>
-          <Select className={INPUT} value={region} onChange={(v) => setRegion(v)}>
-            {regions.map((r) => <option key={r} value={r}>{displayName(r, lang, 'region')}</option>)}
-          </Select>
-        </label>
-      </div>
-      <div className="flex items-center justify-between gap-3">
-        <span className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-200">
-          {t('settings.meta')}
-          <InfoTip label={t('settings.meta')}>{t(meta ? 'settings.meta_on' : 'settings.meta_off')}</InfoTip>
-        </span>
-        <Toggle checked={meta} onChange={setMeta} label={t('settings.meta')} />
-      </div>
-      {meta && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-200">
-            {t('settings.episodes')}
-            <InfoTip label={t('settings.episodes')}>{t(`settings.episodes_${episodes}`)}</InfoTip>
-          </span>
-          <Segmented value={episodes} onChange={setEpisodes} options={[{ value: 'tmdb', label: 'TMDB' }, { value: 'tvdb', label: 'TVDB' }]} />
-        </div>
+    <Section>
+      {part === 'profile' ? (
+        <FieldList>
+          <Field label={t('settings.name')}>
+            <input className={`${FIELD_CONTROL} w-56`} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+          </Field>
+          <Field label={t('settings.language')}>
+            <Select className={`${FIELD_CONTROL} w-56`} value={language} onChange={(v) => setLanguage(v)}>
+              {languages.map((l) => <option key={l} value={l}>{displayName(l, lang, 'language')}</option>)}
+            </Select>
+          </Field>
+          <Field label={t('settings.region')}>
+            <Select className={`${FIELD_CONTROL} w-56`} value={region} onChange={(v) => setRegion(v)}>
+              {regions.map((r) => <option key={r} value={r}>{displayName(r, lang, 'region')}</option>)}
+            </Select>
+          </Field>
+        </FieldList>
+      ) : (
+        <FieldList>
+          <Field label={t('settings.meta')} hint={t(meta ? 'settings.meta_on' : 'settings.meta_off')}>
+            <Toggle checked={meta} onChange={setMeta} label={t('settings.meta')} />
+          </Field>
+          {meta && (
+            <Field label={t('settings.episodes')} hint={t(`settings.episodes_${episodes}`)}>
+              <Segmented value={episodes} onChange={setEpisodes} options={[{ value: 'tmdb', label: 'TMDB' }, { value: 'tvdb', label: 'TVDB' }]} />
+            </Field>
+          )}
+        </FieldList>
       )}
       <div className="flex flex-wrap items-center gap-3">
         <button className={BTN_PRIMARY} disabled={!dirty || !name.trim() || state === 'saving'} onClick={save}>
@@ -249,14 +250,13 @@ function KeyRow({ name, status, onChange }: { name: KeyName; status: KeyStatus; 
 }
 
 function KeysSection() {
-  const { t } = useI18n();
   const [keys, setKeys] = useState<Record<KeyName, KeyStatus> | null>(null);
   useEffect(() => {
     api<Record<KeyName, KeyStatus>>('/keys').then(setKeys).catch(() => setKeys(null));
   }, []);
   if (!keys) return null;
   return (
-    <Section title={t('settings.keys')}>
+    <Section>
       <div className="flex flex-col divide-y divide-gray-100 dark:divide-gray-800">
         {(['tmdb', 'trakt', 'mdblist', 'tvdb'] as const).map((n) => (
           <KeyRow key={n} name={n} status={keys[n]} onChange={(s) => setKeys({ ...keys, [n]: s })} />
@@ -401,15 +401,88 @@ function DeleteProfileSection() {
   );
 }
 
+function AppSection() {
+  const { t, lang, setLang } = useI18n();
+  const { isDark, toggle } = useTheme();
+  const { logout } = useSession();
+  return (
+    <Section>
+      <FieldList>
+        <Field label={t('settings.theme')}>
+          <Segmented
+            value={isDark ? 'dark' : 'light'}
+            onChange={(v) => (v === 'dark') !== isDark && toggle()}
+            options={[{ value: 'dark', label: t('settings.theme_dark') }, { value: 'light', label: t('settings.theme_light') }]}
+          />
+        </Field>
+        <Field label={t('settings.ui_language')}>
+          <Segmented value={lang} onChange={setLang} options={[{ value: 'it', label: 'Italiano' }, { value: 'en', label: 'English' }]} />
+        </Field>
+        <Field label={t('settings.session')}>
+          <button type="button" className={`${BTN_SECONDARY} text-red-600 dark:text-red-400`} onClick={() => void logout()}>
+            <LogOut size={16} /> {t('menu.logout')}
+          </button>
+        </Field>
+      </FieldList>
+    </Section>
+  );
+}
+
+type SectionId = 'profile' | 'details' | 'keys' | 'profiles' | 'app';
+const SECTIONS: { id: SectionId; Icon: LucideIcon }[] = [
+  { id: 'profile', Icon: User },
+  { id: 'details', Icon: Clapperboard },
+  { id: 'keys', Icon: KeyRound },
+  { id: 'profiles', Icon: Users },
+  { id: 'app', Icon: MonitorSmartphone },
+];
+
+const MENU_ITEM = 'press shrink-0 flex items-center gap-2.5 h-9 px-3 rounded-lg text-sm font-medium whitespace-nowrap transition-colors';
+
 export default function Settings() {
   const { t } = useI18n();
+  const { section } = useParams();
+  const current = SECTIONS.find((s) => s.id === section);
+  if (!current) return <Navigate to="/settings/profile" replace />;
   return (
-    <div className="flex flex-col gap-12 stagger">
+    <div className="flex flex-col gap-8 md:gap-10 stagger">
       <h1 className={H1}>{t('settings.title')}</h1>
-      <ProfileSection />
-      <KeysSection />
-      <NewProfileSection />
-      <DeleteProfileSection />
+      <div className="flex flex-col md:flex-row gap-6 md:gap-10">
+        <nav className="flex md:flex-col gap-1 md:w-48 shrink-0 overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0 md:sticky md:top-28 md:self-start">
+          {SECTIONS.map(({ id, Icon }) => (
+            <NavLink
+              key={id}
+              to={`/settings/${id}`}
+              replace
+              className={({ isActive }) =>
+                `${MENU_ITEM} ${isActive
+                  ? 'key bg-white dark:bg-white/[0.06] text-gray-900 dark:text-white'
+                  : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/[0.04]'}`
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  <Icon size={16} className={isActive ? 'text-accent-400 dark:text-accent-300' : ''} />
+                  {t(`settings.section_${id}`)}
+                </>
+              )}
+            </NavLink>
+          ))}
+        </nav>
+        <div key={current.id} className="flex-1 min-w-0 flex flex-col gap-10 animate-fadeIn">
+          <h2 className="font-display text-2xl font-normal text-gray-900 dark:text-white">{t(`settings.section_${current.id}`)}</h2>
+          {current.id === 'profile' && <ProfileForm part="profile" />}
+          {current.id === 'details' && <ProfileForm part="details" />}
+          {current.id === 'keys' && <KeysSection />}
+          {current.id === 'profiles' && (
+            <>
+              <NewProfileSection />
+              <DeleteProfileSection />
+            </>
+          )}
+          {current.id === 'app' && <AppSection />}
+        </div>
+      </div>
     </div>
   );
 }

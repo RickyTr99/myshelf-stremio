@@ -5,13 +5,9 @@
     "collections": "Collection",
     "settings": "Impostazioni",
     "details": "Schede",
-    "status": "Stato",
-    "settings_short": "Opzioni"
+    "status": "Stato"
   },
   "menu": {
-    "theme_dark": "Tema scuro",
-    "theme_light": "Tema chiaro",
-    "language": "English",
     "logout": "Esci",
     "profile": "Profilo"
   },
@@ -245,7 +241,17 @@
     "delete_profile": "Elimina profilo",
     "delete_hint": "Toglie \"{x}\" e il suo indirizzo smette di funzionare. Il file resta sul server in profiles/deleted.",
     "delete_last": "È l'unico profilo: creane un altro prima di eliminarlo.",
-    "delete_confirm": "Eliminare \"{x}\"? I client che lo usano non vedranno più le righe."
+    "delete_confirm": "Eliminare \"{x}\"? I client che lo usano non vedranno più le righe.",
+    "section_profile": "Profilo",
+    "section_details": "Schede",
+    "section_keys": "Chiavi API",
+    "section_profiles": "Profili",
+    "section_app": "App",
+    "theme": "Tema",
+    "theme_dark": "Scuro",
+    "theme_light": "Chiaro",
+    "ui_language": "Lingua dell'app",
+    "session": "Sessione"
   },
   "keys": {
     "tmdb": "TMDB",
