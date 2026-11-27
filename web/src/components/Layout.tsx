@@ -7,6 +7,7 @@ import { api } from '../api';
 import tmdbLogo from '../assets/tmdb.svg';
 import { useI18n } from '../i18n';
 import { Logo } from './Logo';
+import { Stage } from './Stage';
 import { useProfiles } from '../profiles';
 import { hasUnsaved } from '../update';
 import { pageScrollTop } from '../ui';
@@ -194,7 +195,7 @@ export default function Layout() {
 
   return (
     <div className="relative isolate min-h-screen bg-page flex flex-col">
-      <div className="stage-light" aria-hidden="true"><i /></div>
+      <Stage section={location.pathname.split('/')[1]} />
       <header className="px-4 sm:px-10 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 sm:pt-[calc(1.25rem+env(safe-area-inset-top))] sm:pb-6 flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] sticky top-0 z-40 pointer-events-none">
         {/* Hides what scrolls under the bar; absent at the top, where it would cover the room's light. */}
         <div aria-hidden="true" className="absolute inset-0 -z-10 fade-top-nav" style={{ opacity: 1 - logoOpacity }} />
