@@ -165,12 +165,15 @@ export function Select({
             style={{ left: pos.left, top: pos.top, width: pos.width, transform: pos.above ? 'translateY(-100%)' : undefined }}
             className="fixed z-[70]"
           >
+            {/* The surface and the animation sit on a wrapper, not on the scrolling list: Chrome on Android paints a
+                scroller's content layer before its background, so for a moment the options floated over the page. */}
+            <div className={`key-float rounded-xl overflow-hidden ${pos.above ? 'animate-popIn' : 'animate-fadeInDown'}`}>
             <div
               ref={list}
               id={id}
               role="listbox"
               style={{ maxHeight: pos.maxH }}
-              className={`overflow-y-auto overscroll-contain key-float p-1.5 rounded-xl ${pos.above ? 'animate-popIn' : 'animate-fadeInDown'}`}
+              className="overflow-y-auto overscroll-contain p-1.5"
             >
               {all.map((e, i) => {
                 if (e.kind === 'group') {
@@ -204,6 +207,7 @@ export function Select({
                   </div>
                 );
               })}
+            </div>
             </div>
           </div>,
           document.body,
