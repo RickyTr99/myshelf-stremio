@@ -26,6 +26,4 @@ export const config = {
   /** Keep home rows warm in the background (WARMUP=0 turns it off, e.g. on a standby copy). */
   warmup: !['0', 'false', 'no', 'off'].includes((process.env.WARMUP || '').toLowerCase()),
   logLevel: process.env.LOG_LEVEL || 'info',
-  /** Password of the web editor (/ui). Empty: the editor is disabled. */
-  uiPassword: process.env.UI_PASSWORD || '',
 };

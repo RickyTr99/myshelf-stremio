@@ -24,7 +24,8 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   });
   const data = (await res.json().catch(() => ({}))) as { error?: string };
   if (!res.ok) {
-    if (res.status === 401 && !path.startsWith('/login')) listeners.forEach((fn) => fn());
+    // A wrong password at login, or when changing the account, is not an expired session.
+    if (res.status === 401 && !path.startsWith('/login') && !path.startsWith('/account')) listeners.forEach((fn) => fn());
     throw new ApiError(res.status, data.error ?? res.statusText);
   }
   return data as T;

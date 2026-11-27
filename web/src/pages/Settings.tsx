@@ -1,8 +1,8 @@
 // Settings, one section at a time (/settings/<section>): the profile (name, language, country), its title details,
-// the API keys, profiles (new, import, delete) and the app itself (theme, interface language, log out).
+// the API keys, profiles (new, import, delete) and the app itself (theme, interface language, log out, account).
 // A menu on the left from md up, a row of tabs above the section below.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, Clapperboard, ExternalLink, FileUp, KeyRound, Loader2, LogOut, MonitorSmartphone, Plus, Trash2, User, Users, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, Check, Clapperboard, FileUp, KeyRound, Loader2, LogOut, MonitorSmartphone, Plus, Trash2, User, Users, type LucideIcon } from 'lucide-react';
 import { Navigate, NavLink, useParams } from 'react-router-dom';
 import { ApiError, api, type ProfileDetail } from '../api';
 import { ConfirmPopover } from '../components/ConfirmPopover';
@@ -12,23 +12,14 @@ import { Segmented } from '../components/RowEditor';
 import { useI18n } from '../i18n';
 import { useProfiles } from '../profiles';
 import { hasUnsaved } from '../update';
-import { BTN_PRIMARY, BTN_SECONDARY, CHIP, INPUT, H1 } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, INPUT, H1 } from '../ui';
 import { Field, FieldList, FIELD_CONTROL } from '../components/Field';
 import { useSession } from '../session';
 import { useTheme } from '../theme';
 import { Select } from '../components/Select';
+import { LANGUAGES, REGIONS, browserLocale, displayName } from '../regions';
+import { KeyRow, type KeyName, type KeyStatus } from '../components/KeyRow';
 
-const LANGUAGES = ['it-IT', 'en-US', 'en-GB', 'es-ES', 'fr-FR', 'de-DE', 'pt-BR', 'pt-PT', 'nl-NL', 'pl-PL', 'ja-JP'];
-const REGIONS = ['IT', 'US', 'GB', 'ES', 'FR', 'DE', 'BR', 'PT', 'NL', 'PL', 'JP', 'CH', 'AT', 'BE', 'CA', 'AU', 'IE'];
-
-type KeyName = 'tmdb' | 'trakt' | 'mdblist' | 'tvdb';
-interface KeyStatus { set: boolean; hint: string; check?: 'ok' | 'unreachable' }
-const KEY_LINKS: Record<KeyName, string> = {
-  tmdb: 'https://www.themoviedb.org/settings/api',
-  trakt: 'https://trakt.tv/oauth/applications',
-  mdblist: 'https://mdblist.com/preferences/',
-  tvdb: 'https://thetvdb.com/api-information',
-};
 
 function Section({ title, children }: { title?: string; children: React.ReactNode }) {
   return (
@@ -39,13 +30,6 @@ function Section({ title, children }: { title?: string; children: React.ReactNod
   );
 }
 
-const displayName = (code: string, lang: string, type: 'language' | 'region') => {
-  try {
-    return new Intl.DisplayNames([lang], { type }).of(code) ?? code;
-  } catch {
-    return code;
-  }
-};
 
 /** The profile's own fields: `profile` (name, language, country) or `details` (title details, episode source). */
 function ProfileForm({ part }: { part: 'profile' | 'details' }) {
@@ -140,115 +124,6 @@ function ProfileForm({ part }: { part: 'profile' | 'details' }) {
   );
 }
 
-function KeyRow({ name, status, onChange }: { name: KeyName; status: KeyStatus; onChange: (s: KeyStatus) => void }) {
-  const { t } = useI18n();
-  const [value, setValue] = useState('');
-  const [busy, setBusy] = useState<'save' | 'check' | null>(null);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  const [confirmClear, setConfirmClear] = useState(false);
-
-  const put = async (v: string) => {
-    setBusy('save');
-    setMessage(null);
-    try {
-      const r = await api<KeyStatus>(`/keys/${name}`, { method: 'PUT', body: { value: v } });
-      onChange(r);
-      setValue('');
-      if (r.check === 'unreachable') setMessage({ ok: false, text: t('keys.saved_unverified') });
-      else if (v) setMessage({ ok: true, text: t('keys.valid') });
-    } catch (e) {
-      setMessage({ ok: false, text: e instanceof ApiError && e.status === 422 ? t('keys.invalid') : t('common.error') });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const check = async () => {
-    setBusy('check');
-    setMessage(null);
-    try {
-      const r = await api<{ check: string }>(`/keys/${name}/check`, { method: 'POST' });
-      setMessage(
-        r.check === 'ok' ? { ok: true, text: t('keys.valid') } : { ok: false, text: t(r.check === 'invalid' ? 'keys.invalid' : 'keys.unreachable') },
-      );
-    } catch {
-      setMessage({ ok: false, text: t('common.error') });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  return (
-    <div className="flex flex-col gap-2.5 py-4 first:pt-0 last:pb-0">
-      <div className="flex flex-wrap items-center gap-2">
-        <KeyRound size={16} className="text-gray-400" />
-        <span className="font-medium text-gray-800 dark:text-gray-100">{t(`keys.${name}`)}</span>
-        <InfoTip label={t(`keys.${name}`)}>{t(`keys.${name}_hint`)}</InfoTip>
-        {status.set ? (
-          <span className={`${CHIP} bg-green-100 dark:bg-green-400/15 text-green-800 dark:text-green-300`}>
-            {t('keys.set')} {status.hint}
-          </span>
-        ) : (
-          <span className={`${CHIP} bg-amber-100 dark:bg-amber-400/15 text-amber-800 dark:text-amber-300`}>
-            {t(name === 'tmdb' ? 'keys.required' : 'keys.missing')}
-          </span>
-        )}
-        <a href={KEY_LINKS[name]} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-xs text-gray-500 hover:text-accent-700 dark:hover:text-accent-300">
-          {t('keys.get')} <ExternalLink size={12} />
-        </a>
-      </div>
-      <form
-        className="flex flex-wrap gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (value.trim()) void put(value.trim());
-        }}
-      >
-        <input
-          className={`${INPUT} min-w-0 flex-1 basis-48 font-mono`}
-          type="password"
-          autoComplete="off"
-          spellCheck={false}
-          value={value}
-          placeholder={status.set ? t('keys.replace') : t('keys.paste')}
-          onChange={(e) => setValue(e.target.value)}
-        />
-        <button type="submit" className={BTN_PRIMARY} disabled={!value.trim() || busy !== null}>
-          {busy === 'save' && <Loader2 size={16} className="animate-spin" />} {t('common.save')}
-        </button>
-        {status.set && (
-          <button type="button" className={BTN_SECONDARY} disabled={busy !== null} onClick={check}>
-            {busy === 'check' && <Loader2 size={16} className="animate-spin" />} {t('keys.check')}
-          </button>
-        )}
-        {status.set && (
-          <div className="relative">
-            <button type="button" className={BTN_SECONDARY} disabled={busy !== null} onClick={() => setConfirmClear((v) => !v)} aria-label={t('common.delete')} title={t('common.delete')}>
-              <Trash2 size={16} />
-            </button>
-            <ConfirmPopover
-              open={confirmClear}
-              align="right"
-              message={t('keys.clear_confirm')}
-              confirmLabel={t('common.delete')}
-              onCancel={() => setConfirmClear(false)}
-              onConfirm={() => {
-                setConfirmClear(false);
-                void put('');
-              }}
-            />
-          </div>
-        )}
-      </form>
-      {message && (
-        <p className={`text-sm flex items-center gap-1.5 ${message.ok ? 'text-green-700 dark:text-green-400' : 'text-amber-700 dark:text-amber-400'}`}>
-          {message.ok ? <Check size={15} /> : <AlertTriangle size={15} />} {message.text}
-        </p>
-      )}
-    </div>
-  );
-}
-
 function KeysSection() {
   const [keys, setKeys] = useState<Record<KeyName, KeyStatus> | null>(null);
   useEffect(() => {
@@ -267,7 +142,7 @@ function KeysSection() {
 }
 
 function NewProfileSection() {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const { reload, select } = useProfiles();
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -319,7 +194,7 @@ function NewProfileSection() {
         className="flex flex-wrap gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          if (name.trim()) void create({ name: name.trim(), language: lang === 'it' ? 'it-IT' : 'en-US', region: lang === 'it' ? 'IT' : 'US' });
+          if (name.trim()) void create({ name: name.trim(), ...browserLocale() });
         }}
       >
         <input className={`${INPUT} min-w-0 flex-1 basis-48`} value={name} maxLength={60} placeholder={t('settings.name')} onChange={(e) => setName(e.target.value)} />
@@ -397,6 +272,67 @@ function DeleteProfileSection() {
         </div>
       </div>
       {error && <p className="text-sm text-red-600 dark:text-red-400">{t('common.error')}</p>}
+    </Section>
+  );
+}
+
+function AccountSection() {
+  const { t } = useI18n();
+  const { username, setUsername } = useSession();
+  const [name, setName] = useState(username);
+  const [current, setCurrent] = useState('');
+  const [password, setPassword] = useState('');
+  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'wrong' | 'short' | 'locked' | 'error'>('idle');
+  const dirty = (name.trim() && name.trim() !== username) || password.length > 0;
+
+  const save = async () => {
+    if (password && password.length < 8) return setState('short');
+    setState('saving');
+    try {
+      const r = await api<{ username: string }>('/account', { method: 'PUT', body: { current, ...(name.trim() ? { username: name.trim() } : {}), ...(password ? { password } : {}) } });
+      setUsername(r.username);
+      setCurrent('');
+      setPassword('');
+      setState('saved');
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : 0;
+      setState(status === 401 ? 'wrong' : status === 429 ? 'locked' : status === 400 ? 'short' : 'error');
+    }
+  };
+
+  return (
+    <Section title={t('settings.account')}>
+      <form
+        className="flex flex-col gap-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (dirty && current) void save();
+        }}
+      >
+        <FieldList>
+          <Field label={t('login.username')}>
+            <input className={`${FIELD_CONTROL} w-56`} name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={128} value={name} onChange={(e) => setName(e.target.value)} />
+          </Field>
+          <Field label={t('settings.new_password')}>
+            <input className={`${FIELD_CONTROL} w-56`} type="password" name="new-password" autoComplete="new-password" maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} />
+          </Field>
+          {dirty && (
+            <Field label={t('settings.current_password')}>
+              <input className={`${FIELD_CONTROL} w-56`} type="password" name="current-password" autoComplete="current-password" maxLength={128} value={current} onChange={(e) => setCurrent(e.target.value)} />
+            </Field>
+          )}
+        </FieldList>
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="submit" className={BTN_PRIMARY} disabled={!dirty || !current || state === 'saving'}>
+            {state === 'saving' && <Loader2 size={16} className="animate-spin" />} {t('common.save')}
+          </button>
+          {state === 'saved' && !dirty && <span className="flex items-center gap-1.5 text-sm text-green-700 dark:text-green-400"><Check size={16} /> {t('common.saved')}</span>}
+          {state === 'wrong' && <span className="text-sm text-red-600 dark:text-red-400">{t('login.wrong')}</span>}
+          {state === 'locked' && <span className="text-sm text-red-600 dark:text-red-400">{t('login.locked')}</span>}
+          {state === 'short' && <span className="text-sm text-amber-700 dark:text-amber-400">{t('setup.short', { n: 8 })}</span>}
+          {state === 'error' && <span className="text-sm text-red-600 dark:text-red-400">{t('common.error')}</span>}
+        </div>
+      </form>
     </Section>
   );
 }
@@ -497,7 +433,12 @@ export default function Settings() {
                 <DeleteProfileSection />
               </>
             )}
-            {current.id === 'app' && <AppSection />}
+            {current.id === 'app' && (
+              <>
+                <AppSection />
+                <AccountSection />
+              </>
+            )}
           </div>
         </div>
       </div>

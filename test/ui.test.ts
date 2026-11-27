@@ -21,24 +21,39 @@ const profile: Profile = {
   ],
 };
 
-async function login(app: ReturnType<typeof buildServer>, password = 'test-password') {
-  return app.inject({ method: 'POST', url: '/api/login', payload: { password } });
+// The account is created once, by the first test that logs in (as the setup wizard does).
+let account: Promise<unknown> | undefined;
+async function login(app: ReturnType<typeof buildServer>, password = 'test-password', username = 'Admin') {
+  account ??= app.inject({ method: 'POST', url: '/api/setup', payload: { username: 'admin', password: 'test-password' } });
+  await account;
+  return app.inject({ method: 'POST', url: '/api/login', payload: { username, password } });
 }
 
-test('editor API needs a session', async () => {
+test('setup wizard creates the account once, then login needs username and password', async () => {
   const app = buildServer();
   assert.equal((await app.inject('/api/profiles')).statusCode, 401);
-  assert.deepEqual((await app.inject('/api/session')).json(), { enabled: true, authenticated: false });
+  assert.deepEqual((await app.inject('/api/session')).json(), { setup: true, authenticated: false });
+  assert.equal((await app.inject({ method: 'POST', url: '/api/login', payload: { username: 'a', password: 'b' } })).statusCode, 409);
+  // Too short a password is refused, nothing is created.
+  assert.equal((await app.inject({ method: 'POST', url: '/api/setup', payload: { username: 'admin', password: 'short' } })).statusCode, 400);
+  assert.equal((await app.inject('/api/session')).json().setup, true);
+
+  const setup = await login(app);
+  assert.equal(setup.statusCode, 200);
+  assert.equal((await app.inject({ method: 'POST', url: '/api/setup', payload: { username: 'x', password: 'another-password' } })).statusCode, 409);
+  assert.deepEqual((await app.inject('/api/session')).json(), { setup: false, authenticated: false });
 
   const bad = await login(app, 'nope');
   assert.equal(bad.statusCode, 401);
   assert.equal(bad.headers['set-cookie'], undefined);
+  assert.equal((await login(app, 'test-password', 'someone')).statusCode, 401);
 
   const ok = await login(app);
   assert.equal(ok.statusCode, 200);
   const cookie = String(ok.headers['set-cookie']).split(';')[0]!;
   assert.match(String(ok.headers['set-cookie']), /HttpOnly; SameSite=Strict/);
   assert.equal((await app.inject({ url: '/api/profiles', headers: { cookie } })).statusCode, 200);
+  assert.deepEqual((await app.inject({ url: '/api/session', headers: { cookie } })).json(), { setup: false, authenticated: true, username: 'admin' });
   // A forged or expired cookie is refused.
   const forged = cookie.replace(/=\d+\./, `=${Date.now() + 1e9}.`);
   assert.equal((await app.inject({ url: '/api/profiles', headers: { cookie: forged } })).statusCode, 401);
@@ -146,18 +161,44 @@ test('builtins list resolves every entry once, in the profile language', async (
   assert.ok(services.some((s) => s.key === 'netflix'));
 });
 
-test('editor pages fall back to index.html, unknown assets are 404', async () => {
+test('changing the account needs the current password and ends the other sessions', async () => {
   const app = buildServer();
-  const page = await app.inject('/ui/home');
+  const cookie = String((await login(app)).headers['set-cookie']).split(';')[0]!;
+  const other = String((await login(app)).headers['set-cookie']).split(';')[0]!;
+  const put = (payload: object) => app.inject({ method: 'PUT', url: '/api/account', headers: { cookie }, payload });
+  assert.equal((await put({ current: 'wrong-password', password: 'new-password' })).statusCode, 401);
+  assert.equal((await put({ current: 'test-password', password: 'short' })).statusCode, 400);
+  const ok = await put({ current: 'test-password', username: 'admin', password: 'new-password' });
+  assert.equal(ok.statusCode, 200);
+  const renewed = String(ok.headers['set-cookie']).split(';')[0]!;
+  assert.equal((await app.inject({ url: '/api/profiles', headers: { cookie: renewed } })).statusCode, 200);
+  assert.equal((await app.inject({ url: '/api/profiles', headers: { cookie: other } })).statusCode, 401);
+  assert.equal((await login(app, 'new-password')).statusCode, 200);
+  // Back to the password the other tests use.
+  const back = await app.inject({ method: 'PUT', url: '/api/account', headers: { cookie: renewed }, payload: { current: 'new-password', password: 'test-password' } });
+  assert.equal(back.statusCode, 200);
+});
+
+test('editor at the root: pages fall back to index.html, /ui redirects, unknown files are 404', async () => {
+  const app = buildServer();
+  const old = await app.inject('/ui/settings/keys?x=1');
+  assert.equal(old.statusCode, 301);
+  assert.equal(old.headers.location, '/settings/keys?x=1');
+  assert.equal((await app.inject('/ui')).headers.location, '/');
+  assert.match((await app.inject('/ui/sw.js')).body, /unregister/);
+  assert.equal((await app.inject('/api/nothing')).statusCode, 401);
+  assert.equal((await app.inject('/nothing/manifest.json')).statusCode, 404);
+  const page = await app.inject('/home');
   if (page.statusCode === 503) return; // editor not built in this checkout
   assert.equal(page.statusCode, 200);
   assert.match(page.headers['content-type'] as string, /text\/html/);
   assert.match(page.headers['content-security-policy'] as string, /default-src 'self'/);
-  assert.equal((await app.inject('/ui/assets/missing.js')).statusCode, 404);
-  assert.equal((await app.inject('/ui/..%2f..%2fpackage.json')).statusCode, 200); // served as index.html, not the file
-  assert.doesNotMatch((await app.inject('/ui/..%2f..%2fpackage.json')).body, /"dependencies"/);
-  const root = await app.inject('/ui');
-  assert.ok([200, 301, 302].includes(root.statusCode));
+  assert.equal((await app.inject('/')).statusCode, 200);
+  assert.equal((await app.inject('/settings/keys')).statusCode, 200);
+  assert.equal((await app.inject('/assets/missing.js')).statusCode, 404);
+  assert.equal((await app.inject({ method: 'POST', url: '/home' })).statusCode, 404);
+  assert.equal((await app.inject('/..%2f..%2fpackage.json')).statusCode, 404);
+  assert.doesNotMatch((await app.inject('/..%2f..%2fpackage.json')).body, /"dependencies"/);
 });
 
 test('API keys: .env seeds them once, checked before saving, deletable, never returned whole', async () => {
@@ -233,6 +274,14 @@ test('profiles created empty or imported from a file; an existing one is replace
   assert.equal(getProfileBySlug('nuovo-profilo')!.token, token);
   assert.equal(getProfileBySlug('nuovo-profilo')!.profile.catalogs.length, 3);
   assert.equal((await post({ data: { name: 'X', catalogs: 'no' } })).statusCode, 400);
+
+  // The starter profile of the setup wizard, with the chosen name, language and country.
+  const example = await post({ example: true, name: 'Casa', language: 'it-IT', region: 'IT' });
+  assert.equal(example.statusCode, 200);
+  const ex = getProfileBySlug('casa')!.profile;
+  assert.equal(ex.language, 'it-IT');
+  assert.equal(ex.region, 'IT');
+  assert.ok(ex.catalogs.length > 3);
 });
 
 test('status: source outcomes, failing rows with their last good page, refresh asks the sources again', async () => {

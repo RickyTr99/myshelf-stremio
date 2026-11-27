@@ -21,6 +21,15 @@ function remembered(): string | null {
   }
 }
 
+/** Make `slug` the profile the editor opens (the setup wizard, before the provider is mounted). */
+export function rememberProfile(slug: string): void {
+  try {
+    localStorage.setItem(KEY, slug);
+  } catch {
+    /* not remembered */
+  }
+}
+
 export function ProfilesProvider({ children }: { children: ReactNode }) {
   const [list, setList] = useState<ProfileSummary[] | null>(null);
   const [error, setError] = useState(false);
@@ -36,11 +45,7 @@ export function ProfilesProvider({ children }: { children: ReactNode }) {
 
   const select = useCallback((s: string) => {
     setSlug(s);
-    try {
-      localStorage.setItem(KEY, s);
-    } catch {
-      /* not remembered */
-    }
+    rememberProfile(s);
   }, []);
 
   const current = list?.find((p) => p.slug === slug) ?? list?.[0] ?? null;

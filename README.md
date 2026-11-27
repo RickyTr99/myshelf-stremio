@@ -16,7 +16,8 @@ One container, SQLite, no other services. Free software (AGPL-3.0-or-later), **b
 - **Never an empty home**: every catalog keeps its last good response and serves it when a source is down.
 - **~250 predefined catalogs** for collections: genres, studios, franchises, streaming services, TV networks.
   They are hidden from the home and reachable from Nuvio collections.
-- **Web editor** at `/ui`, password protected, English and Italian, light and dark theme:
+- **Web editor** at the server's address, with a setup wizard on first start (account, TMDB key, first profile:
+  starter rows, empty or imported), username and password login, English and Italian, light and dark theme:
   - **Home**: rows with a live poster preview, how many titles and when each was last refreshed, problems, a
     "refresh now" button; add from any source with a live preview (TMDB discover with a guided form: genres to
     include or exclude, release period with rolling dates, rating, language, streaming services), edit, reorder by
@@ -49,19 +50,23 @@ One container, SQLite, no other services. Free software (AGPL-3.0-or-later), **b
 
 ```sh
 git clone https://github.com/RickyTr99/myshelf-stremio.git myshelf && cd myshelf
-cp .env.example .env          # set UI_PASSWORD (the editor's password)
+cp .env.example .env          # optional: BASE_URL behind a reverse proxy, API keys
 docker compose up -d --build  # or `docker compose pull && docker compose up -d` for the published image
 ```
 
 The image is also published as `ghcr.io/rickytr99/myshelf-stremio` (`latest`, or a version such as `0.1`), for
 amd64 and arm64.
 
-Open the editor at `http://<server>:7000/ui`: the **Status** page lists the first steps (TMDB key, rows, install).
+Open `http://<server>:7000/`: on first start a short wizard creates the editor's account (username and password,
+stored hashed in the database), asks for the TMDB key and creates a first profile (starter rows, empty, or imported
+from a file). Open it as soon as the container is up: until the account exists, anyone reaching the server can
+create it. Forgot the password? `docker compose exec myshelf node dist/cli.js reset-login` and open the editor again.
+The **Status** page lists what is left to do.
 Install the `…/manifest.json` URL shown in **Install** in Stremio or Nuvio. Behind a reverse proxy, set `BASE_URL` so the
 printed links use your domain (clients need HTTPS, except on localhost).
 
-In **Settings** add your TMDB key (required; Trakt, MDBList and TVDB are optional) and create a profile, or import
-one from a file. Keys are stored in the
+Keys (TMDB required; Trakt, MDBList and TVDB optional), profiles and the account can be changed later in
+**Settings**. Keys are stored in the
 database and managed from the editor; keys written in `.env` are copied there at startup (again only when their
 `.env` value changes), so they can be replaced or deleted from the editor too.
 
@@ -153,7 +158,6 @@ and collections keep working.
 | `TRAKT_CLIENT_ID` | — | enables Trakt rows (or set in the editor) |
 | `MDBLIST_API_KEY` | — | enables MDBList rows and IMDb ratings on details pages (or set in the editor) |
 | `TVDB_API_KEY` | — | lets profiles take series episodes from TVDB (or set in the editor) |
-| `UI_PASSWORD` | — | password of the web editor; empty: editor disabled |
 | `BASE_URL` | — | public URL, used in printed links |
 | `PORT` / `LISTEN_HOST` | `7000` / `0.0.0.0` | |
 | `DATA_DIR` | `data` (`/data` in Docker) | SQLite database and profile files |
@@ -172,7 +176,7 @@ npm test
 npm run build      # dist/ for production
 
 npm run dev:web    # editor on Vite's dev server, API proxied to :7000 (set MYSHELF_URL to change it)
-npm run build:web  # web/dist, served by the server under /ui
+npm run build:web  # web/dist, served by the server at /
 ```
 
 The editor (`web/`) is React + Vite + Tailwind, with its own `package.json`; texts are in `web/src/locales/`.
