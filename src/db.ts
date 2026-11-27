@@ -9,7 +9,13 @@ let db: Database.Database | undefined;
 export function openDb(file = path.join(config.dataDir, 'myshelf.db')): Database.Database {
   if (db) return db;
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
-  db = new Database(file);
+  try {
+    db = new Database(file);
+  } catch (e) {
+    // Usually a bind-mounted data folder created by Docker as root, while the container runs as UID 1000.
+    if (file !== ':memory:') throw new Error(`cannot open ${file}: is ${path.dirname(file)} writable? (in Docker: chown 1000:1000 on the host folder)`, { cause: e });
+    throw e;
+  }
   db.pragma('journal_mode = WAL');
   db.pragma('synchronous = NORMAL');
   // The WAL file is cut back to this size after checkpoints (otherwise it keeps its largest size, e.g. after a VACUUM).
