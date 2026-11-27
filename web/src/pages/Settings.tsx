@@ -1,5 +1,5 @@
 // Settings, one section at a time (/settings/<section>): the profile (name, language, country), its title details,
-// the API keys, profiles (new, import, delete) and the app itself (theme, interface language, log out, account).
+// the API keys, profiles (new, import, delete) and the app itself (accent color, interface language, log out, account).
 // A menu on the left from md up, a row of tabs above the section below.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, Clapperboard, FileUp, KeyRound, Loader2, LogOut, MonitorSmartphone, MonitorX, Plus, Trash2, User, Users, type LucideIcon } from 'lucide-react';
@@ -15,7 +15,7 @@ import { hasUnsaved } from '../update';
 import { BTN_PRIMARY, BTN_SECONDARY, INPUT, H1 } from '../ui';
 import { Field, FieldList, FIELD_CONTROL } from '../components/Field';
 import { useSession } from '../session';
-import { useTheme } from '../theme';
+import { ACCENTS, useAccent, type Accent } from '../accent';
 import { Select } from '../components/Select';
 import { LANGUAGES, REGIONS, browserLocale, displayName } from '../regions';
 import { KeyRow, type KeyName, type KeyStatus } from '../components/KeyRow';
@@ -362,17 +362,29 @@ function LogoutOthers() {
 
 function AppSection() {
   const { t, lang, setLang } = useI18n();
-  const { isDark, toggle } = useTheme();
+  const { accent, setAccent } = useAccent();
   const { logout } = useSession();
   return (
     <Section>
       <FieldList>
-        <Field label={t('settings.theme')}>
-          <Segmented
-            value={isDark ? 'dark' : 'light'}
-            onChange={(v) => (v === 'dark') !== isDark && toggle()}
-            options={[{ value: 'dark', label: t('settings.theme_dark') }, { value: 'light', label: t('settings.theme_light') }]}
-          />
+        <Field label={t('settings.accent')}>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t('settings.accent')}>
+            {(Object.keys(ACCENTS) as Accent[]).map((a) => (
+              <button
+                key={a}
+                type="button"
+                role="radio"
+                aria-checked={a === accent}
+                aria-label={t(`settings.accent_${a}`)}
+                title={t(`settings.accent_${a}`)}
+                onClick={() => setAccent(a)}
+                className={`press w-7 h-7 rounded-full flex items-center justify-center text-white ring-offset-2 ring-offset-gray-950 ${a === accent ? 'ring-2 ring-white/70' : 'ring-1 ring-white/10'}`}
+                style={{ backgroundColor: `oklch(0.585 ${0.165 * ACCENTS[a].c} ${ACCENTS[a].h})` }}
+              >
+                {a === accent && <Check size={14} strokeWidth={2.5} />}
+              </button>
+            ))}
+          </div>
         </Field>
         <Field label={t('settings.ui_language')}>
           <Segmented value={lang} onChange={setLang} options={[{ value: 'it', label: 'Italiano' }, { value: 'en', label: 'English' }]} />
@@ -420,10 +432,10 @@ export default function Settings() {
   const current = SECTIONS[index];
   if (!current) return <Navigate to="/settings/profile" replace />;
   return (
-    <div className="flex flex-col gap-8 md:gap-10 stagger">
+    <div className="flex flex-col gap-6 md:gap-10 stagger">
       <h1 className={H1}>{t('settings.title')}</h1>
       <div className="flex flex-col md:flex-row gap-6 md:gap-10">
-        <nav className="flex md:flex-col gap-1 md:w-48 shrink-0 overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0 md:sticky md:top-28 md:self-start">
+        <nav className="flex md:flex-col gap-1 md:w-48 shrink-0 overflow-x-auto md:overflow-visible -mx-4 px-4 -my-1 py-1 md:m-0 md:p-0 md:sticky md:top-28 md:self-start">
           {SECTIONS.map(({ id, Icon }, i) => (
             <NavLink
               key={id}
@@ -447,9 +459,10 @@ export default function Settings() {
             </NavLink>
           ))}
         </nav>
-        <div className="flex-1 min-w-0 overflow-x-clip">
-          <div key={current.id} className={`flex flex-col gap-10 ${dir.current > 0 ? 'animate-slideFromRight' : dir.current < 0 ? 'animate-slideFromLeft' : 'animate-fadeIn'}`}>
-            <h2 className="font-display text-2xl font-normal text-gray-900 dark:text-white">{t(`settings.section_${current.id}`)}</h2>
+        {/* Clips the sideways slide without cutting the edges of the controls (they are drawn just outside the box). */}
+        <div className="flex-1 min-w-0 overflow-x-clip -mx-2 px-2">
+          <div key={current.id} className={`flex flex-col gap-8 md:gap-10 ${dir.current > 0 ? 'animate-sectionNext' : dir.current < 0 ? 'animate-sectionPrev' : 'animate-fadeIn'}`}>
+            <h2 className="font-display text-xl md:text-2xl font-normal text-gray-900 dark:text-white">{t(`settings.section_${current.id}`)}</h2>
             {current.id === 'profile' && <ProfileForm part="profile" />}
             {current.id === 'details' && <ProfileForm part="details" />}
             {current.id === 'keys' && <KeysSection />}

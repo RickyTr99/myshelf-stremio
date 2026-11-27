@@ -18,9 +18,23 @@ export const BTN_GHOST =
   'press inline-flex items-center justify-center shrink-0 w-9 h-9 rounded-lg text-gray-400 dark:text-gray-500 hover:text-gray-800 dark:hover:text-gray-100 hover:bg-black/5 dark:hover:bg-white/[0.06] disabled:opacity-50';
 
 /** Page title. */
-export const H1 = 'font-display text-4xl sm:text-5xl font-normal tracking-[0.004em] text-gray-900 dark:text-white';
+export const H1 = 'font-display text-[2rem] leading-tight sm:text-5xl font-normal tracking-[0.004em] text-gray-900 dark:text-white';
 
 export const CHIP = 'inline-flex items-center h-5 px-1.5 rounded-md text-[11px] font-medium leading-none whitespace-nowrap';
+
+/**
+ * The element the page scrolls in: #root on touch screens (index.css, so Android draws no viewport scrollbar), null
+ * where the viewport itself scrolls.
+ */
+export function pageScroller(): HTMLElement | null {
+  const root = document.getElementById('root');
+  return root && getComputedStyle(root).overflowY !== 'visible' ? root : null;
+}
+
+/** How far the page is scrolled, wherever it scrolls. */
+export function pageScrollTop(): number {
+  return pageScroller()?.scrollTop ?? window.scrollY;
+}
 
 /**
  * navigator.clipboard is missing in old webviews and on pages not served over https (a LAN address): fall back to

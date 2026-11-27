@@ -14,9 +14,9 @@ export function LogoMark({ size = 32 }: { size?: number }) {
 
 export function Logo() {
   return (
-    <span className="flex items-center gap-2.5">
+    <span className="flex items-center gap-2 sm:gap-2.5 [&>svg]:w-8 [&>svg]:h-8 sm:[&>svg]:w-9 sm:[&>svg]:h-9">
       <LogoMark size={36} />
-      <span className="font-display font-semibold text-xl text-gray-900 dark:text-white">MyShelf</span>
+      <span className="font-display font-semibold text-lg sm:text-xl text-gray-900 dark:text-white">MyShelf</span>
     </span>
   );
 }
