@@ -223,18 +223,20 @@ interface Form {
 
 function initialForm(def?: CatalogDef): Form {
   const s = (def?.source ?? { kind: 'builtin' }) as Record<string, unknown> & { kind: string };
-  const kind = (SOURCE_KINDS as readonly string[]).includes(s.kind) ? (s.kind as SourceKind) : 'tmdb';
+  // A predefined MDBList row (mdblist_<list>_<type>, not in the picker's list) opens as the list it is.
+  const mdb = s.kind === 'builtin' ? /^mdblist_(\d+)_(?:movies|series)$/.exec(def?.id ?? '') : null;
+  const kind = mdb ? 'mdblist' : (SOURCE_KINDS as readonly string[]).includes(s.kind) ? (s.kind as SourceKind) : 'tmdb';
   const type = def?.type ?? 'movie';
   return {
     kind,
     type,
     name: def?.name ?? '',
-    builtinId: kind === 'builtin' ? (def?.id ?? '') : '',
+    builtinId: kind === 'builtin' || mdb ? (def?.id ?? '') : '',
     tmdbPath: typeof s.path === 'string' && kind === 'tmdb' ? s.path : type === 'movie' ? '/discover/movie' : '/discover/tv',
     tmdbParams: kind === 'tmdb' && s.params && typeof s.params === 'object' ? Object.entries(s.params).map(([k, v]) => [k, String(v)]) : [],
     maxItems: typeof s.maxItems === 'number' ? String(s.maxItems) : '',
     traktPath: kind === 'trakt' && typeof s.path === 'string' ? s.path : '',
-    mdblistId: typeof s.listId === 'number' ? String(s.listId) : '',
+    mdblistId: mdb ? mdb[1]! : typeof s.listId === 'number' ? String(s.listId) : '',
     collectionIds: Array.isArray(s.ids) ? s.ids.join(', ') : '',
     animeDays: typeof s.days === 'number' ? String(s.days) : '7',
     service: typeof s.service === 'string' ? s.service : '',
@@ -375,7 +377,8 @@ export function RowEditor({
 
   // An existing row keeps its type and ID (collections and merged rows refer to it by them) but may change source;
   // "predefined" stays possible only when its ID is a predefined catalog.
-  const editingBuiltin = editing ? builtinName(editing.id, editing.type) : undefined;
+  // A predefined ID the picker doesn't list still counts: its name is then the ID.
+  const editingBuiltin = editing ? (builtinName(editing.id, editing.type) ?? (editing.source.kind === 'builtin' ? editing.id : undefined)) : undefined;
   const kinds = SOURCE_KINDS.filter((k) => !(k === 'anime_airing' && f.type === 'movie') && !(editing && k === 'builtin' && !editingBuiltin));
   const pickKind = (k: SourceKind) =>
     setF((x) => ({
@@ -447,7 +450,7 @@ export function RowEditor({
 
               {editing && f.kind === 'builtin' && (
                 <Field label={t('editor.catalog')}>
-                  <span className="text-sm text-gray-500 dark:text-gray-400">{builtinName(f.builtinId, f.type)}</span>
+                  <span className="text-sm text-gray-500 dark:text-gray-400">{builtinName(f.builtinId, f.type) ?? f.builtinId}</span>
                 </Field>
               )}
 
