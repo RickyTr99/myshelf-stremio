@@ -153,8 +153,11 @@ async function dedupedRefs(p: LoadedProfile, c: ResolvedCatalog, ctx: Ctx, skip:
   return (await pageRefs(p, c, ctx, 0, limit)).filter((r) => !isExcluded(ex, r)).slice(skip, want);
 }
 
+/** Titles a row can show: released (if the row asks for it) and with an image for its tile shape. TMDB has no
+ *  poster for some announced titles, and clients would draw an empty tile; search results are kept anyway. */
 function visible(c: ResolvedCatalog, metas: Enriched[], now = new Date()): Enriched[] {
-  return c.hideUnreleased ? metas.filter((m) => !m.released || new Date(m.released) <= now) : metas;
+  return metas.filter((m) => (!c.hideUnreleased || !m.released || new Date(m.released) <= now)
+    && (c.source.kind === 'search' || !!m.poster || (c.posterShape === 'landscape' && !!m.background)));
 }
 
 function finalize(c: ResolvedCatalog, list: Enriched[]): MetaPreview[] {

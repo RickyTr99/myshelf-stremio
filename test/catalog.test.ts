@@ -12,7 +12,7 @@ import { loadProfile, saveProfile } from '../src/profile/store.ts';
 import type { Profile } from '../src/types.ts';
 
 /** Fake TMDB: list endpoints return ids base..base+n, details return a title per id. */
-function fakeTmdb(opts: { down?: () => boolean; future?: number[] } = {}) {
+function fakeTmdb(opts: { down?: () => boolean; future?: number[]; noPoster?: number[] } = {}) {
   return stubFetch((url) => {
     if (opts.down?.()) throw new TypeError('fetch failed');
     const p = url.pathname.replace('/3', '');
@@ -30,7 +30,7 @@ function fakeTmdb(opts: { down?: () => boolean; future?: number[] } = {}) {
         title: `Movie ${id}`,
         name: `Show ${id}`,
         overview: url.searchParams.get('language') === 'it-IT' ? `Trama ${id}` : `Plot ${id}`,
-        poster_path: `/p${id}.jpg`,
+        poster_path: opts.noPoster?.includes(id) ? null : `/p${id}.jpg`,
         backdrop_path: `/b${id}.jpg`,
         release_date: future ? '2099-01-01' : '2020-05-01',
         first_air_date: '2019-01-01',
@@ -104,6 +104,24 @@ test('catalog: hideUnreleased drops future titles', async () => {
     assert.ok(!ids.includes('tt1002') && !ids.includes('tt1003') && ids.includes('tt1001'));
   } finally {
     f.restore();
+  }
+});
+
+test('catalog: titles without a poster are left out of portrait rows, kept in landscape ones', async () => {
+  const f = fakeTmdb({ noPoster: [2] });
+  cacheDelete('meta:');
+  cacheDelete('http:');
+  try {
+    const lp = loadProfile(saveProfile('c3b', profile({ catalogs: [
+      { id: 'pop', type: 'movie', name: 'Pop', source: { kind: 'tmdb', path: '/discover/movie' } },
+      { id: 'wide', type: 'movie', name: 'Wide', posterShape: 'landscape', source: { kind: 'tmdb', path: '/discover/movie' } },
+    ] })).token)!;
+    const ids = (await getCatalog(lp, 'movie', 'pop', {}))!.map((m) => m.id);
+    assert.ok(!ids.includes('tt1002') && ids.includes('tt1001'));
+    assert.ok((await getCatalog(lp, 'movie', 'wide', {}))!.some((m) => m.id === 'tt1002'));
+  } finally {
+    f.restore();
+    cacheDelete('meta:');
   }
 });
 
