@@ -2,7 +2,7 @@
 // IDs: tt… (IMDb), tmdb:<id>; anime: kitsu:, mal:, anilist:, anidb:<id> (also left in clients' history by other addons).
 // An unknown or unresolvable ID returns undefined: the client then asks its next metadata addon.
 import { animeById, type AnimeIdKind } from '../anime/mapping.ts';
-import { cached } from '../cache.ts';
+import { cached, cacheDeleteWhere } from '../cache.ts';
 import { findTmdbId } from '../enrich.ts';
 import { keys } from '../secrets.ts';
 import type { Kind } from '../types.ts';
@@ -10,6 +10,11 @@ import { buildMovie, buildSeries, type EpisodeSource, type FullMeta } from './bu
 
 /** Bump when the shape of the built meta changes, so cached copies are rebuilt. */
 const VERSION = 9;
+
+/** Delete details built by earlier versions: they are never read again and are the largest entries. */
+export function pruneOldMeta(): number {
+  return cacheDeleteWhere("key LIKE 'fullmeta:%' AND key NOT LIKE ?", `fullmeta:${VERSION}:%`);
+}
 
 interface Target { kind: Kind; tmdb: number }
 

@@ -26,9 +26,22 @@ export function openDb(file = path.join(config.dataDir, 'myshelf.db')): Database
     CREATE TABLE IF NOT EXISTS cache (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL,
-      updated_at INTEGER NOT NULL
+      updated_at INTEGER NOT NULL,
+      keep INTEGER
     );
   `);
+  // keep: seconds the entry is useful (TTL, stale-while-revalidate included); older databases lack it.
+  if (!(db.pragma('table_info(cache)') as { name: string }[]).some((c) => c.name === 'keep')) db.exec('ALTER TABLE cache ADD COLUMN keep INTEGER');
+  // Space freed by pruning goes back to the file system (incremental_vacuum after each prune). Switching an
+  // existing database needs one full VACUUM.
+  if (file !== ':memory:' && db.pragma('auto_vacuum', { simple: true }) !== 2) {
+    try {
+      db.pragma('auto_vacuum = INCREMENTAL');
+      db.exec('VACUUM');
+    } catch {
+      // Busy (another process has it open): tried again at the next start.
+    }
+  }
   return db;
 }
 
