@@ -9,6 +9,7 @@ import { useI18n } from '../i18n';
 import { Logo } from './Logo';
 import { useProfiles } from '../profiles';
 import { hasUnsaved } from '../update';
+import { pageScrollTop } from '../ui';
 
 interface NavItem { to: string; label: string; Icon: ComponentType<{ size?: number; strokeWidth?: number }>; alert?: boolean }
 
@@ -34,51 +35,54 @@ function useOutside(ref: React.RefObject<HTMLElement | null>, open: boolean, clo
 const MENU = 'key-float absolute right-0 mt-2 w-56 p-1.5 rounded-xl overflow-hidden animate-fadeInDown z-50';
 const MENU_ITEM = 'w-full text-left px-3 py-2 rounded-lg text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/[0.06] flex items-center gap-2.5 transition-colors';
 const ROUND_BTN =
-  'btn-key h-10 sm:h-11 rounded-xl flex items-center justify-center text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors';
+  'btn-key h-9 sm:h-11 rounded-xl flex items-center justify-center text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors';
 
 /**
  * Bar of icon + label links; an accent blob sits behind the active one and slides to the next (measured, so the
- * same code serves the fixed-width desktop items and the stretching mobile ones). Its leading edge moves first and
- * the trailing one catches up, so it stretches a little on the way without overshooting past the pill.
+ * same code serves the fixed-width desktop items and the stretching mobile ones). Only `transform` moves, so the
+ * slide runs on the compositor and stays smooth on phones while the next page mounts; it stretches a little halfway.
  */
 function FloatingNav({ items, active, className, itemClass }: { items: NavItem[]; active: number; className: string; itemClass: string }) {
   const refs = useRef<(HTMLAnchorElement | null)[]>([]);
   const box = useRef<HTMLDivElement>(null);
-  const [blob, setBlob] = useState<{ left: number; right: number; top: number; h: number; dir: number } | null>(null);
-  // No animation for the first placement (it would fly in from the left edge).
-  const [ready, setReady] = useState(false);
+  const blobRef = useRef<HTMLSpanElement>(null);
+  const [blob, setBlob] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  // Where the blob was drawn for which item: a new item animates, a resize just moves it.
+  const shown = useRef<{ x: number; active: number } | null>(null);
 
   useLayoutEffect(() => {
     const measure = () => {
       const el = refs.current[active];
-      const w = box.current?.clientWidth ?? 0;
-      setBlob((prev) => {
-        if (!el) return null;
-        const left = el.offsetLeft;
-        return { left, right: w - left - el.offsetWidth, top: el.offsetTop, h: el.offsetHeight, dir: prev ? Math.sign(left - prev.left) : 0 };
-      });
+      setBlob(el ? { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight } : null);
     };
     measure();
     const ro = new ResizeObserver(measure);
     if (box.current) ro.observe(box.current);
     return () => ro.disconnect();
   }, [active, items.length]);
-  useEffect(() => {
-    if (blob && !ready) requestAnimationFrame(() => setReady(true));
-  }, [blob, ready]);
 
-  const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
-  const fast = `0.32s ${EASE}`;
-  const slow = `0.5s ${EASE}`;
-  const transition = !ready || !blob ? 'none' : `left ${blob.dir < 0 ? fast : slow}, right ${blob.dir > 0 ? fast : slow}, top 0.3s, height 0.3s`;
+  useLayoutEffect(() => {
+    if (!blob) return;
+    const prev = shown.current;
+    shown.current = { x: blob.x, active };
+    const el = blobRef.current;
+    if (!el || !prev || prev.active === active || prev.x === blob.x || !el.animate) return;
+    const at = (x: number, sx = 1) => `translate(${x}px, ${blob.y}px) scaleX(${sx})`;
+    const stretch = 1 + Math.min(0.25, (Math.abs(blob.x - prev.x) / blob.w) * 0.08);
+    el.animate([{ transform: at(prev.x) }, { transform: at((prev.x + blob.x) / 2, stretch), offset: 0.4 }, { transform: at(blob.x) }], {
+      duration: 420,
+      easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+    });
+  }, [blob, active]);
 
   return (
-    <div ref={box} className={`key relative items-center p-1.5 gap-1 rounded-[20px] bg-white/85 dark:bg-gray-900/60 backdrop-blur-[48px] ${className}`}>
+    <div ref={box} className={`key relative items-center p-1.5 gap-1 rounded-[20px] bg-white/85 dark:bg-gray-900/60 backdrop-blur-xl ${className}`}>
       {blob && (
         <span
+          ref={blobRef}
           aria-hidden="true"
-          className="absolute rounded-[14px] bg-accent-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]"
-          style={{ left: blob.left, right: blob.right, top: blob.top, height: blob.h, transition }}
+          className="absolute left-0 top-0 rounded-[14px] bg-accent-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)] will-change-transform"
+          style={{ width: blob.w, height: blob.h, transform: `translate(${blob.x}px, ${blob.y}px)` }}
         />
       )}
       {items.map(({ to, label, Icon, alert }, i) => (
@@ -92,7 +96,7 @@ function FloatingNav({ items, active, className, itemClass }: { items: NavItem[]
             i === active ? 'text-accent-50' : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
           } ${itemClass}`}
         >
-          <Icon size={21} strokeWidth={1.9} />
+          <Icon size={20} strokeWidth={1.9} />
           <span className="truncate max-w-full px-0.5">{label}</span>
           {alert && i !== active && <span aria-hidden="true" className="absolute top-2 right-[calc(50%-17px)] w-[7px] h-[7px] rounded-full bg-orange-400" />}
         </NavLink>
@@ -138,7 +142,7 @@ function SettingsButton({ active }: { active: boolean }) {
   return (
     <NavLink
       to="/settings"
-      className={`${ROUND_BTN} w-10 sm:w-11 ${active ? '!text-accent-400 dark:!text-accent-300' : ''}`}
+      className={`${ROUND_BTN} w-9 sm:w-11 ${active ? '!text-accent-400 dark:!text-accent-300' : ''}`}
       aria-label={t('nav.settings')}
       title={t('nav.settings')}
     >
@@ -172,9 +176,10 @@ export default function Layout() {
   }, []);
 
   useEffect(() => {
-    const onScroll = () => setLogoOpacity(Math.max(0, 1 - window.scrollY / 120));
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    // Capture: on touch screens the page scrolls inside #root, whose scroll events don't reach window.
+    const onScroll = () => setLogoOpacity(Math.max(0, 1 - pageScrollTop() / 120));
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    return () => document.removeEventListener('scroll', onScroll, { capture: true });
   }, []);
 
   const items: NavItem[] = [
@@ -189,7 +194,7 @@ export default function Layout() {
   return (
     <div className="relative isolate min-h-screen bg-page flex flex-col">
       <div className="stage-light" aria-hidden="true"><i /></div>
-      <header className="px-5 sm:px-10 pt-[calc(1rem+env(safe-area-inset-top))] pb-4 sm:pt-[calc(1.25rem+env(safe-area-inset-top))] sm:pb-6 flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] sticky top-0 z-40 pointer-events-none">
+      <header className="px-4 sm:px-10 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 sm:pt-[calc(1.25rem+env(safe-area-inset-top))] sm:pb-6 flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] sticky top-0 z-40 pointer-events-none">
         {/* Hides what scrolls under the bar; absent at the top, where it would cover the room's light. */}
         <div aria-hidden="true" className="absolute inset-0 -z-10 fade-top-nav" style={{ opacity: 1 - logoOpacity }} />
         <NavLink
@@ -210,11 +215,11 @@ export default function Layout() {
       </header>
 
       {/* Keyed by section, not by full path: subpages (/settings/<x>) keep the page mounted and animate themselves. */}
-      <main key={location.pathname.split('/')[1]} className="flex-1 px-4 sm:px-8 pt-4 pb-8 max-w-6xl mx-auto w-full animate-fadeIn">
+      <main key={location.pathname.split('/')[1]} className="flex-1 px-4 sm:px-8 pt-2 sm:pt-4 pb-8 max-w-6xl mx-auto w-full animate-fadeIn">
         <Outlet />
       </main>
 
-      <footer className="px-4 sm:px-8 pb-36 md:pb-10 max-w-6xl mx-auto w-full flex flex-col items-center gap-2 text-center text-xs text-gray-400 dark:text-gray-500">
+      <footer className="px-4 sm:px-8 pb-28 md:pb-10 max-w-6xl mx-auto w-full flex flex-col items-center gap-2 text-center text-xs text-gray-400 dark:text-gray-500">
         <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer" aria-label="TMDB">
           <img src={tmdbLogo} alt="TMDB" className="h-3" />
         </a>
@@ -227,9 +232,9 @@ export default function Layout() {
         )}
       </footer>
 
-      <div className="md:hidden fixed bottom-0 inset-x-0 h-32 pointer-events-none z-30 fade-bottom-nav" />
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 px-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-2">
-        <FloatingNav items={items} active={active} className="flex w-full" itemClass="flex-1 min-w-0 h-[58px]" />
+      <div className="md:hidden fixed bottom-0 inset-x-0 h-24 pointer-events-none z-30 fade-bottom-nav" />
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 px-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
+        <FloatingNav items={items} active={active} className="flex w-full" itemClass="flex-1 min-w-0 h-[52px]" />
       </nav>
     </div>
   );

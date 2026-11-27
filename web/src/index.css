@@ -28,18 +28,19 @@
   /* Mono for technical labels (IDs, endpoints, counts): the system's own, nothing to download. */
   --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
 
-  /* Accent: ember, a dark burnt orange. Solid fills use 400 with light text (bg-accent-400 text-accent-50), in both
-     themes; text on the dark theme uses 300. */
-  --color-accent-50:  oklch(0.97 0.02 50);
-  --color-accent-100: oklch(0.93 0.045 48);
-  --color-accent-200: oklch(0.87 0.085 46);
-  --color-accent-300: oklch(0.77 0.13 44);
-  --color-accent-400: oklch(0.585 0.165 40);
-  --color-accent-500: oklch(0.55 0.16 39);
-  --color-accent-600: oklch(0.5 0.15 38);
-  --color-accent-700: oklch(0.45 0.135 37);
-  --color-accent-800: oklch(0.37 0.11 36);
-  --color-accent-900: oklch(0.28 0.08 36);
+  /* Accent: one lightness/chroma ladder, the hue (and a chroma scale, for hues that leave the sRGB gamut sooner) set
+     on <html> by accent.tsx; ember (burnt orange) by default. Solid fills use 400 with light text
+     (bg-accent-400 text-accent-50); text on the dark room uses 300. */
+  --color-accent-50:  oklch(0.97 calc(0.02 * var(--accent-c, 1)) var(--accent-h, 40));
+  --color-accent-100: oklch(0.93 calc(0.045 * var(--accent-c, 1)) var(--accent-h, 40));
+  --color-accent-200: oklch(0.87 calc(0.085 * var(--accent-c, 1)) var(--accent-h, 40));
+  --color-accent-300: oklch(0.77 calc(0.13 * var(--accent-c, 1)) var(--accent-h, 40));
+  --color-accent-400: oklch(0.585 calc(0.165 * var(--accent-c, 1)) var(--accent-h, 40));
+  --color-accent-500: oklch(0.55 calc(0.16 * var(--accent-c, 1)) var(--accent-h, 40));
+  --color-accent-600: oklch(0.5 calc(0.15 * var(--accent-c, 1)) var(--accent-h, 40));
+  --color-accent-700: oklch(0.45 calc(0.135 * var(--accent-c, 1)) var(--accent-h, 40));
+  --color-accent-800: oklch(0.37 calc(0.11 * var(--accent-c, 1)) var(--accent-h, 40));
+  --color-accent-900: oklch(0.28 calc(0.08 * var(--accent-c, 1)) var(--accent-h, 40));
 
   /* Neutral greys; the dark end is the dark theme's room (950), surfaces (900) and raised surfaces (800). */
   --color-gray-50:  #f7f7f8;
@@ -61,12 +62,25 @@
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Dark only: <html class="dark"> is fixed in index.html (the light rules left in the components are unused). */
 html {
   /* iOS enlarges text in landscape on its own unless told not to. */
   -webkit-text-size-adjust: 100%;
-  background-color: var(--color-page-bg);
+  background-color: #050607;
+  color-scheme: dark;
 }
-html.dark { background-color: #050607; color-scheme: dark; }
+/* Phones: everything in rem a little smaller (spacing and text), so a screen holds more. */
+@media (max-width: 640px) {
+  html { font-size: 15px; }
+}
+
+/* Touch screens: the page scrolls inside #root, not the viewport. Android draws its own scrollbar on the viewport
+   (in the browser and in the installed app) whatever the CSS says; on an element `scrollbar-width: none` holds.
+   Modal and Layout find the scroller with pageScroller() in ui.ts. */
+@media (pointer: coarse) {
+  html, body { height: 100%; overflow: hidden; }
+  #root { height: 100%; overflow-y: auto; overscroll-behavior-y: none; }
+}
 
 body {
   font-family: var(--font-sans);
@@ -194,7 +208,7 @@ body {
 .stage-light::before, .stage-light::after { content: ""; position: absolute; filter: blur(70px); }
 .stage-light::before {
   left: 8%; top: -260px; width: 46%; height: 520px; opacity: 0.34;
-  background: linear-gradient(115deg, transparent 20%, oklch(0.52 0.17 38) 50%, transparent 80%);
+  background: linear-gradient(115deg, transparent 20%, oklch(0.52 calc(0.17 * var(--accent-c, 1)) var(--accent-h, 40)) 50%, transparent 80%);
   animation: drift-warm 22s ease-in-out infinite alternate;
 }
 .stage-light::after {
@@ -222,6 +236,8 @@ body {
 @keyframes overlayOut { from { opacity: 1; } to { opacity: 0; } }
 @keyframes slideFromRight { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
 @keyframes slideFromLeft { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+@keyframes slideFromBelow { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
+@keyframes slideFromAbove { from { opacity: 0; transform: translateY(-20px); } to { opacity: 1; transform: none; } }
 @keyframes slideUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 
 .animate-fadeIn { animation: fadeIn 0.5s var(--ease-spring) backwards; }
@@ -232,8 +248,13 @@ body {
 .animate-modalOut { animation: modalOut 0.15s ease-in forwards; }
 .animate-overlayIn { animation: overlayIn 0.2s ease-out; }
 .animate-overlayOut { animation: overlayOut 0.15s ease-in forwards; }
-.animate-slideFromRight { animation: slideFromRight 0.38s var(--ease-spring) backwards; }
-.animate-slideFromLeft { animation: slideFromLeft 0.38s var(--ease-spring) backwards; }
+/* Settings sections: sideways under the row of tabs, up/down beside the vertical menu (md and up). */
+.animate-sectionNext { animation: slideFromRight 0.38s var(--ease-spring) backwards; }
+.animate-sectionPrev { animation: slideFromLeft 0.38s var(--ease-spring) backwards; }
+@media (min-width: 48rem) {
+  .animate-sectionNext { animation-name: slideFromBelow; }
+  .animate-sectionPrev { animation-name: slideFromAbove; }
+}
 .animate-slideUp { animation: slideUp 0.4s var(--ease-spring) backwards; }
 
 /* Rows come in one after the other (delay set inline, capped). */

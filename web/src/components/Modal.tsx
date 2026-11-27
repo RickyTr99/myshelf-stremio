@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Portal } from './Portal';
 import { useCloseOnBack } from './useCloseOnBack';
+import { pageScroller } from '../ui';
 
 const WIDTHS = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-2xl' };
 // Open popups, innermost last: Esc closes only the one on top.
@@ -57,11 +58,12 @@ export function Modal({
       if (e.key === 'Escape' && open[open.length - 1] === self) close();
     };
     document.addEventListener('keydown', onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const locked = pageScroller() ?? document.body;
+    const prev = locked.style.overflow;
+    locked.style.overflow = 'hidden';
     return () => {
       document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prev;
+      locked.style.overflow = prev;
     };
   }, [close, self]);
 
