@@ -11,7 +11,7 @@ export function buildServer() {
 
   // The addon is public (Stremio web clients need CORS); the editor's API is same-origin only.
   app.addHook('onRequest', async (req, reply) => {
-    if (req.url.startsWith('/api/')) return;
+    if (req.url.startsWith('/api/') || req.routeOptions.url?.startsWith('/api/')) return;
     reply.header('Access-Control-Allow-Origin', '*');
     reply.header('Access-Control-Allow-Headers', '*');
   });

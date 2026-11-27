@@ -187,6 +187,13 @@ test('editor at the root: pages fall back to index.html, /ui redirects, unknown 
   assert.equal((await app.inject('/ui')).headers.location, '/');
   assert.match((await app.inject('/ui/sw.js')).body, /unregister/);
   assert.equal((await app.inject('/api/nothing')).statusCode, 401);
+  // Percent-encoded paths reach the same routes: they need a session too, and get no CORS header.
+  for (const url of ['/%61pi/keys', '/api/%6beys', '/%61%70%69/profiles', '/%61pi/status/']) {
+    const r = await app.inject(url);
+    assert.equal(r.statusCode, 401, url);
+    assert.equal(r.headers['access-control-allow-origin'], undefined, url);
+  }
+  assert.equal((await app.inject('/%61pi/session')).statusCode, 200);
   assert.equal((await app.inject('/nothing/manifest.json')).statusCode, 404);
   const page = await app.inject('/home');
   if (page.statusCode === 503) return; // editor not built in this checkout
