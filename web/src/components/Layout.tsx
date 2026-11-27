@@ -1,15 +1,13 @@
 // Page frame: floating navigation (top from md up, bottom below) whose highlight springs to the active section,
-// profile and menu on the right, TMDB (and TVDB, when its key is set) attribution at the end, as their terms require.
+// profile and the settings gear on the right, TMDB (and TVDB, when its key is set) attribution at the end, as their terms require.
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Activity, Check, ChevronDown, Clapperboard, Download, Home as HomeIcon, Languages, Layers, LogOut, Moon, MoreHorizontal, Settings2, Sun } from 'lucide-react';
+import { Activity, Check, ChevronDown, Clapperboard, Download, Home as HomeIcon, Layers, Settings2 } from 'lucide-react';
 import { api } from '../api';
 import tmdbLogo from '../assets/tmdb.svg';
 import { useI18n } from '../i18n';
 import { Logo } from './Logo';
 import { useProfiles } from '../profiles';
-import { useSession } from '../session';
-import { useTheme } from '../theme';
 import { hasUnsaved } from '../update';
 
 interface NavItem { to: string; label: string; Icon: ComponentType<{ size?: number; strokeWidth?: number }>; alert?: boolean }
@@ -134,33 +132,18 @@ function ProfileSwitcher() {
   );
 }
 
-function UserMenu() {
-  const { t, lang, setLang } = useI18n();
-  const { isDark, toggle } = useTheme();
-  const { logout } = useSession();
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useOutside(ref, open, () => setOpen(false));
-  const run = (fn: () => void) => () => { fn(); setOpen(false); };
+/** Settings (and the app's own options inside them) behind the gear on the right. */
+function SettingsButton({ active }: { active: boolean }) {
+  const { t } = useI18n();
   return (
-    <div className="relative" ref={ref}>
-      <button onClick={() => setOpen((o) => !o)} className={`${ROUND_BTN} w-9 sm:w-[42px]`} aria-label="Menu">
-        <MoreHorizontal size={18} />
-      </button>
-      {open && (
-        <div className={MENU}>
-          <button className={MENU_ITEM} onClick={run(toggle)}>
-            {isDark ? <Sun size={16} /> : <Moon size={16} />} {isDark ? t('menu.theme_light') : t('menu.theme_dark')}
-          </button>
-          <button className={MENU_ITEM} onClick={run(() => setLang(lang === 'it' ? 'en' : 'it'))}>
-            <Languages size={16} /> {t('menu.language')}
-          </button>
-          <button className={`${MENU_ITEM} text-red-500 dark:text-red-400`} onClick={run(() => void logout())}>
-            <LogOut size={16} /> {t('menu.logout')}
-          </button>
-        </div>
-      )}
-    </div>
+    <NavLink
+      to="/settings"
+      className={`${ROUND_BTN} w-10 sm:w-11 ${active ? '!text-accent-400 dark:!text-accent-300' : ''}`}
+      aria-label={t('nav.settings')}
+      title={t('nav.settings')}
+    >
+      <Settings2 size={19} strokeWidth={1.9} />
+    </NavLink>
   );
 }
 
@@ -200,7 +183,6 @@ export default function Layout() {
     { to: '/details', label: t('nav.details'), Icon: Clapperboard },
     { to: '/status', label: t('nav.status'), Icon: Activity },
     { to: '/install', label: t('nav.install'), Icon: Download },
-    { to: '/settings', label: t('nav.settings_short'), Icon: Settings2 },
   ];
   const active = items.findIndex((i) => location.pathname.startsWith(i.to));
 
@@ -223,7 +205,7 @@ export default function Layout() {
 
         <div className="flex pointer-events-auto items-center justify-end md:justify-self-end gap-2 sm:gap-2.5">
           <ProfileSwitcher />
-          <UserMenu />
+          <SettingsButton active={location.pathname.startsWith('/settings')} />
         </div>
       </header>
 

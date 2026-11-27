@@ -5,13 +5,9 @@
     "collections": "Collections",
     "settings": "Settings",
     "details": "Details",
-    "status": "Status",
-    "settings_short": "Settings"
+    "status": "Status"
   },
   "menu": {
-    "theme_dark": "Dark theme",
-    "theme_light": "Light theme",
-    "language": "Italiano",
     "logout": "Log out",
     "profile": "Profile"
   },
@@ -245,7 +241,17 @@
     "delete_profile": "Delete profile",
     "delete_hint": "Removes \"{x}\"; its address stops working. The file stays on the server in profiles/deleted.",
     "delete_last": "This is the only profile: create another one before deleting it.",
-    "delete_confirm": "Delete \"{x}\"? Clients using it will lose its rows."
+    "delete_confirm": "Delete \"{x}\"? Clients using it will lose its rows.",
+    "section_profile": "Profile",
+    "section_details": "Details",
+    "section_keys": "API keys",
+    "section_profiles": "Profiles",
+    "section_app": "App",
+    "theme": "Theme",
+    "theme_dark": "Dark",
+    "theme_light": "Light",
+    "ui_language": "App language",
+    "session": "Session"
   },
   "keys": {
     "tmdb": "TMDB",
