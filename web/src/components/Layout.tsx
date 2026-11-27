@@ -77,7 +77,7 @@ function FloatingNav({ items, active, className, itemClass }: { items: NavItem[]
   }, [blob]);
 
   return (
-    <div ref={box} className={`key relative items-center p-1.5 gap-1 rounded-[20px] bg-white/85 dark:bg-gray-900/60 backdrop-blur-xl ${className}`}>
+    <div ref={box} className={`key relative items-center p-1.5 gap-1 rounded-[20px] bg-gray-900/95 pointer-fine:bg-gray-900/60 pointer-fine:backdrop-blur-xl ${className}`}>
       {blob && (
         <span
           ref={blobRef}
