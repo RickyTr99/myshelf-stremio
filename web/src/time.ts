@@ -9,11 +9,12 @@ const UNITS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
 
 export function ago(at: number, lang: Lang, now = Date.now()): string {
   const diff = at - now;
-  const fmt = new Intl.RelativeTimeFormat(lang, { numeric: 'auto', style: 'short' });
+  // Numbers always ("2 days ago", not "the day before yesterday"); under a minute "now", not "this minute".
+  const fmt = new Intl.RelativeTimeFormat(lang, { numeric: 'always', style: 'short' });
   for (const [unit, ms] of UNITS) {
     if (Math.abs(diff) >= ms) return fmt.format(Math.round(diff / ms), unit);
   }
-  return fmt.format(0, 'minute');
+  return new Intl.RelativeTimeFormat(lang, { numeric: 'auto' }).format(0, 'second');
 }
 
 /** Client name from a User-Agent: what the status page shows instead of the raw string. */

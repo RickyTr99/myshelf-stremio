@@ -46,14 +46,14 @@ function FloatingNav({ items, active, className, itemClass }: { items: NavItem[]
   const refs = useRef<(HTMLAnchorElement | null)[]>([]);
   const box = useRef<HTMLDivElement>(null);
   const blobRef = useRef<HTMLSpanElement>(null);
-  const [blob, setBlob] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
-  // Where the blob was drawn for which item: a new item animates, a resize just moves it.
+  const [blob, setBlob] = useState<{ x: number; y: number; w: number; h: number; active: number } | null>(null);
+  // Where the blob was last drawn and for which item: a new item animates, a resize just moves it.
   const shown = useRef<{ x: number; active: number } | null>(null);
 
   useLayoutEffect(() => {
     const measure = () => {
       const el = refs.current[active];
-      setBlob(el ? { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight } : null);
+      setBlob(el ? { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight, active } : null);
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -63,17 +63,18 @@ function FloatingNav({ items, active, className, itemClass }: { items: NavItem[]
 
   useLayoutEffect(() => {
     if (!blob) return;
+    // The item comes from the measured blob, not from `active`: that changes one render before the blob does.
     const prev = shown.current;
-    shown.current = { x: blob.x, active };
+    shown.current = { x: blob.x, active: blob.active };
     const el = blobRef.current;
-    if (!el || !prev || prev.active === active || prev.x === blob.x || !el.animate) return;
+    if (!el || !prev || prev.active === blob.active || prev.x === blob.x || !el.animate) return;
     const at = (x: number, sx = 1) => `translate(${x}px, ${blob.y}px) scaleX(${sx})`;
     const stretch = 1 + Math.min(0.25, (Math.abs(blob.x - prev.x) / blob.w) * 0.08);
     el.animate([{ transform: at(prev.x) }, { transform: at((prev.x + blob.x) / 2, stretch), offset: 0.4 }, { transform: at(blob.x) }], {
       duration: 420,
       easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
     });
-  }, [blob, active]);
+  }, [blob]);
 
   return (
     <div ref={box} className={`key relative items-center p-1.5 gap-1 rounded-[20px] bg-white/85 dark:bg-gray-900/60 backdrop-blur-xl ${className}`}>

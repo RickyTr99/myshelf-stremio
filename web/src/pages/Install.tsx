@@ -19,7 +19,7 @@ function CopyField({ value }: { value: string }) {
   return (
     <div className="flex gap-2 items-stretch">
       {/* Selectable on its own: if copying fails the address can still be copied by hand. */}
-      <input readOnly value={value} onFocus={(e) => e.target.select()} className="min-w-0 flex-1 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg px-3 text-sm font-mono text-gray-700 dark:text-gray-200" />
+      <input readOnly value={value} onFocus={(e) => e.target.select()} className="min-w-0 flex-1 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 h-9 rounded-lg px-3 text-[13px] sm:text-sm font-mono text-gray-700 dark:text-gray-200" />
       <button onClick={copy} className={BTN_SECONDARY} title={t('common.copy')}>
         {copied ? <Check size={16} /> : <Copy size={16} />}
         <span className="hidden sm:inline">{copied ? t('common.copied') : t('common.copy')}</span>
@@ -34,9 +34,9 @@ function Steps({ prefix, count }: { prefix: string; count: number }) {
   return (
     <ol className="flex flex-col gap-2.5">
       {Array.from({ length: count }, (_, i) => (
-        <li key={i} className="flex gap-3 text-sm text-gray-700 dark:text-gray-200">
-          <span className="shrink-0 w-6 h-6 rounded-full bg-accent-100 dark:bg-accent-400/20 text-accent-700 dark:text-accent-300 text-xs font-bold flex items-center justify-center">{i + 1}</span>
-          <span className="pt-0.5">{t(`install.${prefix}_${i + 1}`)}</span>
+        <li key={i} className="flex gap-2.5 sm:gap-3 text-[13px] sm:text-sm text-gray-700 dark:text-gray-200">
+          <span className="shrink-0 w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-accent-100 dark:bg-accent-400/20 text-accent-700 dark:text-accent-300 text-[11px] sm:text-xs font-bold flex items-center justify-center">{i + 1}</span>
+          <span className="sm:pt-0.5">{t(`install.${prefix}_${i + 1}`)}</span>
         </li>
       ))}
     </ol>
@@ -61,7 +61,7 @@ export default function Install() {
   const sync = detail?.collectionsSync;
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6 sm:gap-8">
       <div>
         <h1 className={H1}>{t('install.title')}</h1>
         {detail && (
@@ -72,11 +72,11 @@ export default function Install() {
         )}
       </div>
 
-      <div className="grid lg:grid-cols-[1fr_minmax(0,24rem)] gap-x-10 gap-y-10 items-start stagger">
+      <div className="grid lg:grid-cols-[1fr_minmax(0,24rem)] gap-x-10 gap-y-6 sm:gap-y-10 items-start stagger">
         <div className="flex flex-col gap-4 min-w-0">
-          <section className="flex gap-6 pt-4 border-t border-gray-200 dark:border-white/[0.07]">
+          <section className="flex flex-col sm:flex-row gap-4 sm:gap-6 pt-4 border-t border-gray-200 dark:border-white/[0.07]">
             <div className="min-w-0 flex-1 flex flex-col gap-3">
-              <h2 className="flex items-center gap-2 font-display text-lg font-medium text-gray-900 dark:text-white">
+              <h2 className="flex items-center gap-2 font-display text-base sm:text-lg font-medium text-gray-900 dark:text-white">
                 {t('install.manifest')}
                 <InfoTip label={t('install.manifest')}>{t('install.manifest_hint')}</InfoTip>
               </h2>
@@ -87,8 +87,8 @@ export default function Install() {
                 </a>
               </div>
             </div>
-            {/* To open the address on a phone or TV box from the computer's screen: useless on the phone itself. */}
-            <figure className="hidden sm:flex shrink-0 flex-col items-center gap-1.5">
+            {/* To open the address on a TV box or another phone from this screen. */}
+            <figure className="flex shrink-0 flex-col items-center gap-1.5 self-start sm:self-auto [&>svg]:w-32 [&>svg]:h-32 sm:[&>svg]:w-44 sm:[&>svg]:h-44">
               <QrCode text={current.installUrl} label={t('install.qr')} />
               <figcaption className="text-xs text-gray-400">{t('install.qr')}</figcaption>
             </figure>
@@ -96,7 +96,7 @@ export default function Install() {
 
           {detail && (
             <section className="flex flex-col gap-3 pt-4 border-t border-gray-200 dark:border-white/[0.07]">
-              <h2 className="flex items-center gap-2 font-display text-lg font-medium text-gray-900 dark:text-white">
+              <h2 className="flex items-center gap-2 font-display text-base sm:text-lg font-medium text-gray-900 dark:text-white">
                 {t('install.collections')}
                 <InfoTip label={t('install.collections')}>{t('install.collections_hint')}</InfoTip>
               </h2>
@@ -118,14 +118,14 @@ export default function Install() {
             </section>
           )}
 
-          <p className="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-400">
+          <p className="flex items-center gap-2 text-[13px] sm:text-sm text-amber-700 dark:text-amber-400">
             <ShieldAlert size={16} className="shrink-0" /> {t('install.secret')}
           </p>
         </div>
 
         <section className="flex flex-col gap-4 lg:pl-10 lg:border-l pt-4 lg:pt-0 border-t lg:border-t-0 border-gray-200 dark:border-white/[0.07]">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="flex items-center gap-2 font-display text-lg font-medium text-gray-900 dark:text-white">
+            <h2 className="flex items-center gap-2 font-display text-base sm:text-lg font-medium text-gray-900 dark:text-white">
               {t('install.how')}
               <InfoTip label={t('install.how')}>{t(client === 'nuvio' ? 'install.nuvio_note' : 'install.stremio_note')}</InfoTip>
             </h2>
