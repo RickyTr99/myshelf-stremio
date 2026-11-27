@@ -8,7 +8,7 @@ import { cached } from '../cache.ts';
 import { SERVICES } from '../catalogs/services.ts';
 import type { Ctx, Kind, Ref } from '../types.ts';
 import { mapLimit } from '../util/async.ts';
-import { listTmdb, tmdbGet, tmdbType } from './tmdb.ts';
+import { listTmdb, tmdbFetch, tmdbGet, tmdbType } from './tmdb.ts';
 
 const SIZE = 10;
 /** Trending pages (20 titles each) looked through, at most. */
@@ -32,10 +32,14 @@ export function chartable(item: Item, type: Kind, anime: boolean): boolean {
   return type === 'movie' || !g.some((x) => NO_CHART_TV.includes(x));
 }
 
-/** TMDB's watch providers of a title (from JustWatch, shown under TMDB's terms), cached a day. */
+/** TMDB's subscription providers of a title in the region (from JustWatch, shown under TMDB's terms), cached a
+ *  day. TMDB answers for every country at once (~20 KB): only the region's IDs are stored. */
 async function onService(type: Kind, id: number, providers: Set<number>, region: string): Promise<boolean> {
-  const r = await tmdbGet<Providers>(`/${tmdbType(type)}/${id}/watch/providers`, {}, 24 * 3600);
-  return (r.results?.[region]?.flatrate ?? []).some((p) => providers.has(p.provider_id));
+  const ids = await cached<number[]>(`prov:${type}:${id}:${region}`, { ttl: 24 * 3600 }, async () => {
+    const r = await tmdbFetch<Providers>(`/${tmdbType(type)}/${id}/watch/providers`);
+    return (r.results?.[region]?.flatrate ?? []).map((p) => p.provider_id);
+  });
+  return ids.some((p) => providers.has(p));
 }
 
 async function trendingOn(providers: Set<number>, region: string, type: Kind, anime: boolean): Promise<Ref[]> {

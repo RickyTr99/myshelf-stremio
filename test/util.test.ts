@@ -82,19 +82,46 @@ test('imdbNumbering: same-size seasons in order; the whole show in order when on
   assert.equal((await imdbNumbering([ep(1, 1), ep(2, 1)], 'tt1', undefined, [imdb(1, 1), imdb(2, 1), ...future])).size, 0);
 });
 
-test('cachePrune: last good answers kept up to 6 months, other entries 30 days', async () => {
+test('cachePrune: by lifetime + 7 days, without one after 30 days, last good answers up to 6 months', async () => {
   const { cacheSet, cachePrune, cacheGet } = await import('../src/cache.ts');
   const { getDb } = await import('../src/db.ts');
   const age = (key: string, days: number) =>
     getDb().prepare('UPDATE cache SET updated_at = ? WHERE key = ?').run(Date.now() - days * 86400_000, key);
-  for (const k of ['lg:p:old', 'lg:p:recent', 'x:old']) cacheSet(k, 1);
+  for (const k of ['lg:p:old', 'lg:p:recent', 'x:old', 'x:recent']) cacheSet(k, 1);
+  cacheSet('t:short', 1, 3600);
+  cacheSet('t:grace', 1, 3600);
+  cacheSet('t:long', 1, 30 * 86400);
   age('lg:p:old', 200);
   age('lg:p:recent', 100);
   age('x:old', 40);
+  age('x:recent', 20);
+  age('t:short', 8);
+  age('t:grace', 6);
+  age('t:long', 20);
   cachePrune();
   assert.equal(cacheGet('lg:p:old'), undefined);
   assert.ok(cacheGet('lg:p:recent'));
   assert.equal(cacheGet('x:old'), undefined);
+  assert.ok(cacheGet('x:recent'));
+  assert.equal(cacheGet('t:short'), undefined);
+  assert.ok(cacheGet('t:grace'));
+  assert.ok(cacheGet('t:long'));
+});
+
+test('cachePrune: over the size limit the least recently refreshed entries go, last good answers last', async () => {
+  const { cacheSet, cachePrune, cacheGet, cacheBytes, cacheDelete } = await import('../src/cache.ts');
+  const { getDb } = await import('../src/db.ts');
+  for (const p of ['lg:', 'x:', 't:', 'big:']) cacheDelete(p);
+  const big = 'a'.repeat(10_000);
+  for (const [k, days] of [['lg:p:a', 5], ['big:1', 3], ['big:2', 2], ['big:3', 1]] as const) {
+    cacheSet(k, big);
+    getDb().prepare('UPDATE cache SET updated_at = ? WHERE key = ?').run(Date.now() - days * 86400_000, k);
+  }
+  cachePrune(cacheBytes() - 15_000);
+  assert.equal(cacheGet('big:1'), undefined);
+  assert.equal(cacheGet('big:2'), undefined);
+  assert.ok(cacheGet('big:3'));
+  assert.ok(cacheGet('lg:p:a'));
 });
 
 test('charts skip Japanese anime and kids/talk shows except on anime services', async () => {

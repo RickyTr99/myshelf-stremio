@@ -13,26 +13,62 @@ export function cacheGet<T>(key: string): { value: T; age: number } | undefined 
   return { value: JSON.parse(row.value) as T, age: (Date.now() - row.updated_at) / 1000 };
 }
 
-export function cacheSet(key: string, value: unknown): void {
+/** Store a value; `keep` is how many seconds it stays useful (unset: kept KEEP_DAYS after its last refresh). */
+export function cacheSet(key: string, value: unknown, keep?: number): void {
   getDb()
-    .prepare('INSERT INTO cache (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at')
-    .run(key, JSON.stringify(value), Date.now());
+    .prepare('INSERT INTO cache (key, value, updated_at, keep) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, keep = excluded.keep')
+    .run(key, JSON.stringify(value), Date.now(), keep ?? null);
 }
 
 export function cacheDelete(prefix: string): number {
   return getDb().prepare('DELETE FROM cache WHERE key LIKE ?').run(prefix.replace(/[%_]/g, '\\$&') + '%').changes;
 }
 
-/** Drop entries not refreshed for `days`, except the "last good" catalog responses. */
+/** Delete the entries matching an SQL condition on `key` (internal callers only: never user input in `where`). */
+export function cacheDeleteWhere(where: string, ...params: string[]): number {
+  return getDb().prepare(`DELETE FROM cache WHERE ${where}`).run(...params).changes;
+}
+
 /** TMDB's terms allow caching its data for at most 6 months: nothing is kept longer, not even a last good answer. */
 export const MAX_KEEP_DAYS = 180;
+/** Entries stored without a lifetime (and rows of older versions) are dropped this long after their last refresh. */
+const KEEP_DAYS = 30;
+/** Entries with a lifetime outlive it by this much: a stale copy to serve while a source is down. */
+const GRACE_DAYS = 7;
 
-/** Drop entries not refreshed for `days` days; last good answers (lg:) are kept up to MAX_KEEP_DAYS. */
-export function cachePrune(days = 30): number {
+/**
+ * Drop what is no longer useful: entries past their lifetime plus GRACE_DAYS, entries without one after KEEP_DAYS,
+ * last good answers (lg:) after MAX_KEEP_DAYS. Then, if the cache is still over `maxBytes`, the least recently
+ * refreshed entries (last good answers last). Returns the number of entries deleted.
+ */
+export function cachePrune(maxBytes = Infinity): number {
   const now = Date.now();
   const db = getDb();
-  return db.prepare("DELETE FROM cache WHERE updated_at < ? AND key NOT LIKE 'lg:%'").run(now - days * 86400_000).changes
-    + db.prepare("DELETE FROM cache WHERE updated_at < ? AND key LIKE 'lg:%'").run(now - MAX_KEEP_DAYS * 86400_000).changes;
+  let n = db.prepare("DELETE FROM cache WHERE key LIKE 'lg:%' AND updated_at < ?").run(now - MAX_KEEP_DAYS * 86400_000).changes
+    + db.prepare("DELETE FROM cache WHERE key NOT LIKE 'lg:%' AND keep IS NULL AND updated_at < ?").run(now - KEEP_DAYS * 86400_000).changes
+    + db.prepare("DELETE FROM cache WHERE key NOT LIKE 'lg:%' AND keep IS NOT NULL AND updated_at + keep * 1000 < ?").run(now - GRACE_DAYS * 86400_000).changes;
+  if (Number.isFinite(maxBytes)) {
+    let excess = cacheBytes() - maxBytes;
+    if (excess > 0) {
+      const drop: string[] = [];
+      const oldest = db.prepare("SELECT key, length(value) AS b FROM cache ORDER BY key LIKE 'lg:%', updated_at").iterate() as Iterable<{ key: string; b: number }>;
+      for (const r of oldest) {
+        if (excess <= 0) break;
+        drop.push(r.key);
+        excess -= r.b;
+      }
+      const del = db.prepare('DELETE FROM cache WHERE key = ?');
+      db.transaction(() => { for (const k of drop) del.run(k); })();
+      n += drop.length;
+    }
+  }
+  db.pragma('incremental_vacuum');
+  return n;
+}
+
+/** Size of the cached values, in bytes. */
+export function cacheBytes(): number {
+  return (getDb().prepare('SELECT coalesce(sum(length(value)), 0) AS b FROM cache').get() as { b: number }).b;
 }
 
 const inflight = new Map<string, Promise<unknown>>();
@@ -87,7 +123,7 @@ export async function cached<T>(key: string, opts: CachedOptions<T>, fn: () => P
     dedupe(key, async () => {
       const v = await fn();
       if (opts.reject?.(v)) throw new RejectedValue(`rejected value for ${key}`);
-      cacheSet(key, v);
+      cacheSet(key, v, opts.ttl * Math.max(1, opts.swr ?? 0));
       return v;
     });
 

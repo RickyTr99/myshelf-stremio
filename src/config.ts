@@ -42,5 +42,7 @@ export const config = {
   catalogTtl: num('CATALOG_TTL', 3 * 3600),
   /** Keep home rows warm in the background (WARMUP=0 turns it off, e.g. on a standby copy). */
   warmup: !['0', 'false', 'no', 'off'].includes((process.env.WARMUP || '').toLowerCase()),
+  /** Upper bound of the cache in the database, in MB: past it the least recently refreshed entries go. */
+  cacheMaxMb: num('CACHE_MAX_MB', 1024),
   logLevel: process.env.LOG_LEVEL || 'info',
 };
