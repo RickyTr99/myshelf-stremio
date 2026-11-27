@@ -1,4 +1,5 @@
-// The editor's built files (web/dist) under /ui. Unknown paths get index.html: routing happens in the browser.
+// The editor's built files (web/dist) at the root of the server, next to the addon routes (/<token>/…). Any other
+// page-like GET (no file extension, not /api) gets index.html: routing happens in the browser.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,24 +43,44 @@ function sendIndex(reply: FastifyReply) {
   return send(reply, index);
 }
 
+// Served at /ui/sw.js, where the editor lived before: browsers that installed it there replace the old service
+// worker with this one, which removes itself and its cache, then reloads the page (redirected to the new address).
+const RETIRED_SW = `self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (e) => e.waitUntil((async () => {
+  for (const k of await caches.keys()) await caches.delete(k);
+  await self.registration.unregister();
+  for (const c of await self.clients.matchAll({ type: 'window' })) c.navigate(c.url);
+})()));
+`;
+
+const notFound = (reply: FastifyReply) => reply.code(404).send({ error: 'not found' });
+
 export function staticRoutes(app: FastifyInstance): void {
-  // With ignoreTrailingSlash this route gets both "/ui" and "/ui/": only the first is redirected (relative asset
-  // URLs need the slash), the second is the editor's start page.
-  app.get('/ui', async (req, reply) => {
-    if (!req.url.startsWith('/ui/')) return reply.redirect('/ui/');
-    return sendIndex(reply);
-  });
+  app.get('/', async (_req, reply) => sendIndex(reply));
+
+  // Old address of the editor: /ui/<page> → /<page>.
+  app.get('/ui/sw.js', async (_req, reply) =>
+    reply.type('text/javascript; charset=utf-8').header('Cache-Control', 'no-cache').send(RETIRED_SW),
+  );
+  app.get('/ui', async (_req, reply) => reply.redirect('/', 301));
   app.get<{ Params: { '*': string } }>('/ui/*', async (req, reply) => {
+    const q = req.url.indexOf('?');
+    return reply.redirect(`/${req.params['*']}${q >= 0 ? req.url.slice(q) : ''}`, 301);
+  });
+
+  // Files of the editor, then its pages. Everything else (API, addon paths, missing files) is a JSON 404.
+  app.setNotFoundHandler(async (req, reply) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return notFound(reply);
     let rel: string;
     try {
-      rel = decodeURIComponent(req.params['*'] || '');
+      rel = decodeURIComponent(req.url.split('?')[0]!).replace(/^\/+/, '');
     } catch {
       return reply.code(400).send({ error: 'bad path' });
     }
+    if (rel === 'api' || rel.startsWith('api/')) return notFound(reply);
     const file = path.normalize(path.join(ROOT, rel));
     if (file.startsWith(ROOT) && fs.existsSync(file) && fs.statSync(file).isFile()) return send(reply, file);
-    // A missing asset is a real 404; anything else is a page of the editor.
-    if (rel.startsWith('assets/')) return reply.code(404).send({ error: 'not found' });
+    if (/\.[a-z0-9]+$/i.test(rel)) return notFound(reply);
     return sendIndex(reply);
   });
 }

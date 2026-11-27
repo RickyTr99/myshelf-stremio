@@ -1,10 +1,10 @@
 // Reload an open editor after MyShelf is upgraded. The browser keeps the old code in memory as long as the tab
-// (or the installed app) stays open; /ui/version.json changes only when the built code changes. The check runs when
+// (or the installed app) stays open; /version.json changes only when the built code changes. The check runs when
 // the page comes back to the foreground after a while, and never reloads over unsaved work.
 
 import { overlaysOpen } from './components/Portal';
 
-const VERSION_URL = '/ui/version.json';
+const VERSION_URL = '/version.json';
 const MIN_HIDDEN_MS = 60_000;
 const TEXT_FIELDS = 'input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=password]), textarea';
 

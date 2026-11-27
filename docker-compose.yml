@@ -1,5 +1,5 @@
-# Example: copy .env.example to .env, set UI_PASSWORD (and BASE_URL behind a proxy), then `docker compose up -d`
-# (`docker compose pull` uses the published image instead of building). API keys go in the editor, Settings.
+# Example: copy .env.example to .env (BASE_URL behind a proxy), then `docker compose up -d` (`docker compose pull`
+# uses the published image instead of building). Open the server's address: a wizard creates the editor account.
 services:
   myshelf:
     image: ghcr.io/rickytr99/myshelf-stremio:latest

@@ -15,10 +15,33 @@
     "title": "Accedi",
     "password": "Password",
     "submit": "Entra",
-    "wrong": "Password errata",
+    "wrong": "Nome utente o password errati",
     "locked": "Troppi tentativi, riprova tra 15 minuti",
-    "disabled": "Editor spento",
-    "disabled_hint": "Imposta UI_PASSWORD nel file .env e riavvia"
+    "username": "Nome utente"
+  },
+  "setup": {
+    "title_account": "Benvenuto",
+    "title_keys": "Chiave TMDB",
+    "title_profile": "Primo profilo",
+    "title_done": "Tutto pronto",
+    "step_account": "Accesso",
+    "step_keys": "Chiavi",
+    "step_profile": "Profilo",
+    "account_hint": "L'account per entrare nell'editor. Si cambia in Impostazioni → App.",
+    "repeat": "Ripeti la password",
+    "short": "Almeno {n} caratteri",
+    "mismatch": "Le password non coincidono",
+    "create_account": "Crea account",
+    "taken": "Account già creato: accedi",
+    "next": "Avanti",
+    "later": "Più tardi",
+    "more_keys": "Altre chiavi",
+    "start_example": "Esempio",
+    "start_empty": "Vuoto",
+    "start_file": "Da file",
+    "choose_file": "Scegli file",
+    "region_file": "Per i profili di Xperience",
+    "ready": "Profilo pronto da installare"
   },
   "common": {
     "save": "Salva",
@@ -251,7 +274,10 @@
     "theme_dark": "Scuro",
     "theme_light": "Chiaro",
     "ui_language": "Lingua dell'app",
-    "session": "Sessione"
+    "session": "Sessione",
+    "account": "Account",
+    "new_password": "Nuova password",
+    "current_password": "Password attuale"
   },
   "keys": {
     "tmdb": "TMDB",

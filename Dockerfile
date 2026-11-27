@@ -23,6 +23,7 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=web /web/dist ./web/dist
 COPY assets ./assets
+COPY examples ./examples
 COPY package.json LICENSE NOTICE ./
 RUN mkdir -p /data && chown node:node /data
 USER node

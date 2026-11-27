@@ -1,36 +1,51 @@
-// Session state: is the editor enabled, is the user signed in. Login and logout go through here.
+// Session state: does the server still need its first account (setup), is the user signed in, as whom.
+// Setup, login and logout go through here.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, onUnauthorized } from './api';
 
 interface Session {
   ready: boolean;
-  enabled: boolean;
+  /** No account yet: the setup wizard creates it. */
+  setup: boolean;
   authenticated: boolean;
-  login: (password: string) => Promise<void>;
+  username: string;
+  createAccount: (username: string, password: string) => Promise<void>;
+  login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  setUsername: (username: string) => void;
 }
 const Ctx = createContext<Session | null>(null);
 
+interface State { ready: boolean; setup: boolean; authenticated: boolean; username: string }
+
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState({ ready: false, enabled: true, authenticated: false });
+  const [state, setState] = useState<State>({ ready: false, setup: false, authenticated: false, username: '' });
 
   useEffect(() => {
-    api<{ enabled: boolean; authenticated: boolean }>('/session')
-      .then((s) => setState({ ready: true, ...s }))
-      .catch(() => setState({ ready: true, enabled: true, authenticated: false }));
+    api<{ setup: boolean; authenticated: boolean; username?: string }>('/session')
+      .then((s) => setState({ ready: true, setup: s.setup, authenticated: s.authenticated, username: s.username ?? '' }))
+      .catch(() => setState((s) => ({ ...s, ready: true })));
     return onUnauthorized(() => setState((s) => ({ ...s, authenticated: false })));
   }, []);
 
-  const login = useCallback(async (password: string) => {
-    await api('/login', { method: 'POST', body: { password } });
-    setState((s) => ({ ...s, authenticated: true }));
+  const createAccount = useCallback(async (username: string, password: string) => {
+    await api('/setup', { method: 'POST', body: { username, password } });
+    setState((s) => ({ ...s, setup: false, authenticated: true, username }));
+  }, []);
+  const login = useCallback(async (username: string, password: string) => {
+    await api('/login', { method: 'POST', body: { username, password } });
+    setState((s) => ({ ...s, authenticated: true, username }));
   }, []);
   const logout = useCallback(async () => {
     await api('/logout', { method: 'POST', body: {} }).catch(() => {});
     setState((s) => ({ ...s, authenticated: false }));
   }, []);
+  const setUsername = useCallback((username: string) => setState((s) => ({ ...s, username })), []);
 
-  const value = useMemo(() => ({ ...state, login, logout }), [state, login, logout]);
+  const value = useMemo(
+    () => ({ ...state, createAccount, login, logout, setUsername }),
+    [state, createAccount, login, logout, setUsername],
+  );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

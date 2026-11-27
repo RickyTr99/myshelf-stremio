@@ -1,6 +1,7 @@
 // Editor API: profiles (read, save), catalog previews, server status. Mounted under /api, session required.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { FastifyInstance } from 'fastify';
 import { config } from '../config.ts';
 import { KEY_NAMES, checkKey, getKey, keyHint, keys, setKey, type KeyName } from '../secrets.ts';
@@ -26,6 +27,9 @@ import { catalogFailure, catalogLastGood, clientStatus, collectionsHash, collect
 import { buildCollections } from '../addon/manifest.ts';
 
 const PREVIEW_MAX = 20;
+
+/** Starter profile offered by the setup wizard (examples/profile.json, also in the Docker image). */
+const EXAMPLE = fileURLToPath(new URL('../../examples/profile.json', import.meta.url));
 
 /** The editor shows posters ~70px wide: ask TMDB for its smallest useful size. */
 const smallPoster = (url?: string) => url?.replace(/(image\.tmdb\.org\/t\/p\/)w\d+\//, '$1w185/');
@@ -270,16 +274,19 @@ export function apiRoutes(app: FastifyInstance): void {
     return { check: value ? await checkKey(name, value) : 'missing' };
   });
 
-  // New profile: empty, or from a JSON file (our format or an Xperience export). An existing slug is replaced only
-  // when asked (its token, and so its install URL, stays the same).
-  app.post<{ Body: { name?: unknown; language?: unknown; region?: unknown; data?: unknown; replace?: unknown } }>(
+  // New profile: empty, the starter example, or from a JSON file (our format or an Xperience export). An existing
+  // slug is replaced only when asked (its token, and so its install URL, stays the same).
+  app.post<{ Body: { name?: unknown; language?: unknown; region?: unknown; data?: unknown; example?: unknown; replace?: unknown } }>(
     '/api/profiles',
     async (req, reply) => {
       const b = req.body ?? {};
       const name = typeof b.name === 'string' ? b.name.trim() : '';
       let profile: Profile;
       try {
-        profile = b.data !== undefined
+        if (b.example === true) {
+          const ex = JSON.parse(fs.readFileSync(EXAMPLE, 'utf8')) as Record<string, unknown>;
+          profile = parseProfile({ ...ex, name: name || ex.name, language: b.language ?? ex.language, region: b.region ?? ex.region });
+        } else profile = b.data !== undefined
           ? parseProfile(b.data, { ...(name ? { name } : {}), ...(typeof b.region === 'string' ? { region: b.region } : {}) })
           : parseProfile({ name, language: b.language, region: b.region, catalogs: [] });
       } catch (e) {
