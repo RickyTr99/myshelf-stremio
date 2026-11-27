@@ -187,8 +187,11 @@ const OPEN = new Set(['/api/session', '/api/setup', '/api/login', '/api/logout']
 /** Every /api route except the session ones needs a valid session. */
 export function requireSession(app: FastifyInstance): void {
   app.addHook('onRequest', async (req, reply) => {
+    // The matched route decides, not req.url alone: the router decodes the path (/%61pi/keys reaches /api/keys).
+    const route = req.routeOptions.url;
     const url = req.url.split('?')[0]!.replace(/\/+$/, '');
-    if (!url.startsWith('/api/') || OPEN.has(url)) return;
+    if (!(route?.startsWith('/api/') || url.startsWith('/api/'))) return;
+    if (OPEN.has(route ?? url)) return;
     if (!isAuthenticated(req)) return reply.code(401).send({ error: 'unauthorized' });
   });
 }
