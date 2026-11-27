@@ -209,7 +209,8 @@ export default function Layout() {
         </div>
       </header>
 
-      <main key={location.pathname} className="flex-1 px-4 sm:px-8 pt-4 pb-8 max-w-6xl mx-auto w-full animate-fadeIn">
+      {/* Keyed by section, not by full path: subpages (/settings/<x>) keep the page mounted and animate themselves. */}
+      <main key={location.pathname.split('/')[1]} className="flex-1 px-4 sm:px-8 pt-4 pb-8 max-w-6xl mx-auto w-full animate-fadeIn">
         <Outlet />
       </main>
 
