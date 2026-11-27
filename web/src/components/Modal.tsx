@@ -70,7 +70,7 @@ export function Modal({
   return (
     <Portal>
       <div
-        className={`fixed inset-0 z-50 flex items-end sm:items-center justify-center px-2 sm:px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:pb-[max(1rem,env(safe-area-inset-bottom))] bg-black/40 dark:bg-black/60 backdrop-blur-[6px] ${closing ? 'animate-overlayOut' : 'animate-overlayIn'}`}
+        className={`fixed inset-0 z-50 flex items-end sm:items-center justify-center px-2 sm:px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:pb-[max(1rem,env(safe-area-inset-bottom))] bg-black/75 pointer-fine:bg-black/60 pointer-fine:backdrop-blur-[6px] ${closing ? 'animate-overlayOut' : 'animate-overlayIn'}`}
         onClick={close}
       >
         <div

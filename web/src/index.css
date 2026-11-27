@@ -217,6 +217,11 @@ body {
   animation: drift-cold 28s ease-in-out infinite alternate;
 }
 .stage-light > i { position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 40%, #050607); }
+/* Touch screens: the beams stay still. On Android, a big blurred layer that keeps moving makes the GPU drop tiles,
+   and for a frame parts of the page (or of a popup) vanish while something else animates. */
+@media (pointer: coarse) {
+  .stage-light::before, .stage-light::after { animation: none; }
+}
 @keyframes lamp { 0% { opacity: 0; } 18% { opacity: 0.55; } 26% { opacity: 0.2; } 34% { opacity: 0.8; } 42% { opacity: 0.5; } 100% { opacity: 1; } }
 @keyframes drift-warm { from { transform: rotate(-14deg) translateX(0); } to { transform: rotate(-9deg) translateX(6%); } }
 @keyframes drift-cold { from { transform: translate(0, 0) scale(1); } to { transform: translate(-5%, 3%) scale(1.06); } }
