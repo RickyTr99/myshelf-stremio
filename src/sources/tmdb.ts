@@ -119,13 +119,76 @@ export async function listTmdbCollections(ids: number[], ctx: Ctx): Promise<Ref[
   return parts.map((p) => ({ type: 'movie' as const, tmdb: p.id }));
 }
 
+interface SearchResult extends TmdbResult { vote_count?: number }
+interface PersonResult {
+  id: number;
+  name: string;
+  known_for?: Array<{ vote_count?: number; original_language?: string }>;
+}
+interface Credit extends SearchResult { character?: string; job?: string; department?: string; episode_count?: number }
+interface Credits { cast?: Credit[]; crew?: Credit[] }
+
+const MAX_PEOPLE = 3;
+const MAX_PER_PERSON = 60;
+// Talk shows, news and reality: appearances as themselves, not works of the person.
+const NOT_WORKS = new Set([10763, 10764, 10767]);
+const MIN_EPISODES = 3;
+const AS_SELF = /\b(self|himself|herself|themselves|s[eé] stess[oaie])\b/i;
+
+function isAnime(r: TmdbResult): boolean {
+  return !!r.genre_ids?.includes(16) && r.original_language === 'ja';
+}
+
+/** People matching the query, best known first; local people count more (an Italian profile searching
+ *  "Ficarra" means the Italian comedian, not the American director). Only well-known names are kept. */
+function pickPeople(people: PersonResult[], language: string): Array<{ id: number; score: number }> {
+  const lang = language.slice(0, 2);
+  const scored = people.slice(0, 8).map((p) => {
+    const kf = p.known_for ?? [];
+    const votes = kf.reduce((n, k) => n + (k.vote_count ?? 0), 0);
+    const local = kf.filter((k) => k.original_language === lang).length * 2 > kf.length;
+    return { id: p.id, local, score: local ? votes * 10 : votes };
+  }).filter((p) => p.score >= 100).sort((a, b) => b.score - a.score);
+  const best = scored[0];
+  if (!best) return [];
+  // A local name first: foreign namesakes are noise.
+  return scored.filter((p) => p.score >= best.score * 0.15 && (!best.local || p.local)).slice(0, MAX_PEOPLE);
+}
+
+/** Works of a person for one type: roles (not as themselves; in series at least a few episodes, not a guest
+ *  spot) and, behind the camera, directing (a film, or several episodes of a series) or creating a series. */
+async function personWorks(id: number, type: Kind, ctx: Ctx): Promise<SearchResult[]> {
+  const t = tmdbType(type);
+  const res = await tmdbGet<Credits>(`/person/${id}/${t}_credits`, { language: ctx.language }, 86400);
+  const cast = (res.cast ?? []).filter((c) => !AS_SELF.test(c.character ?? '') && (t === 'movie' || (c.episode_count ?? 0) >= MIN_EPISODES));
+  const crew = (res.crew ?? []).filter((c) => c.job === 'Creator'
+    || (c.job === 'Director' && (t === 'movie' || (c.episode_count ?? 0) >= MIN_EPISODES)));
+  const seen = new Set<number>();
+  return [...cast, ...crew]
+    .filter((c) => !c.genre_ids?.some((g) => NOT_WORKS.has(g)) && !seen.has(c.id) && seen.add(c.id))
+    .sort((a, b) => (b.vote_count ?? 0) - (a.vote_count ?? 0))
+    .slice(0, MAX_PER_PERSON);
+}
+
+/** Title search plus the works of matching people (actors, directors). People's works come first when the
+ *  best person is better known than the best title ("nolan"), after the titles otherwise ("matrix"). */
 export async function searchTmdb(type: Kind, query: string, ctx: Ctx, anime: boolean): Promise<Ref[]> {
-  const res = await tmdbGet<TmdbPage>(
-    `/search/${tmdbType(type)}`,
-    { query, language: ctx.language, include_adult: false },
-    3600,
-  );
-  return res.results
-    .filter((r) => !anime || (r.genre_ids?.includes(16) && r.original_language === 'ja'))
+  const [titles, people] = await Promise.all([
+    tmdbGet<{ results: SearchResult[] }>(`/search/${tmdbType(type)}`, { query, language: ctx.language, include_adult: false }, 3600),
+    tmdbGet<{ results: PersonResult[] }>('/search/person', { query, language: ctx.language, include_adult: false }, 3600)
+      .catch(() => ({ results: [] as PersonResult[] })),
+  ]);
+  const picked = pickPeople(people.results ?? [], ctx.language);
+  const works = await Promise.all(picked.map((p) => personWorks(p.id, type, ctx).catch(() => [] as SearchResult[])));
+  // Best known works first, whoever's they are (a minor namesake's titles end up at the bottom).
+  const byPeople = works.flat().sort((a, b) => (b.vote_count ?? 0) - (a.vote_count ?? 0));
+
+  const fromTitles = titles.results ?? [];
+  const topTitle = Math.max(0, ...fromTitles.map((r) => r.vote_count ?? 0));
+  const peopleFirst = !!picked.length && picked[0]!.score > topTitle;
+  const all = peopleFirst ? [...byPeople, ...fromTitles] : [...fromTitles, ...byPeople];
+  const seen = new Set<number>();
+  return all
+    .filter((r) => (!anime || isAnime(r)) && !seen.has(r.id) && seen.add(r.id))
     .map((r) => ({ type, tmdb: r.id }));
 }
