@@ -2,7 +2,7 @@
 // the API keys, profiles (new, import, delete) and the app itself (accent color, interface language, log out, account).
 // A menu on the left from md up, a row of tabs above the section below.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, Clapperboard, FileUp, KeyRound, Loader2, LogOut, MonitorSmartphone, MonitorX, Plus, Trash2, User, Users, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, Check, Clapperboard, FileDown, FileUp, KeyRound, Loader2, LogOut, MonitorSmartphone, MonitorX, Plus, Trash2, User, Users, type LucideIcon } from 'lucide-react';
 import { Navigate, NavLink, useParams } from 'react-router-dom';
 import { ApiError, api, type ProfileDetail } from '../api';
 import { ConfirmPopover } from '../components/ConfirmPopover';
@@ -220,6 +220,46 @@ function NewProfileSection() {
       </div>
       {error && <p className="text-sm text-red-600 dark:text-red-400 break-words">{error}</p>}
       {done && <p className="flex items-center gap-1.5 text-sm text-green-700 dark:text-green-400"><Check size={15} /> {t('settings.created', { x: done })}</p>}
+    </Section>
+  );
+}
+
+/** Download the current profile (as saved) as a JSON file: "Import file" reads it back here or on another install. */
+function ExportProfileSection() {
+  const { t } = useI18n();
+  const { current } = useProfiles();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  if (!current) return null;
+  const download = async () => {
+    setBusy(true);
+    setError(false);
+    try {
+      const d = await api<ProfileDetail>(`/profiles/${current.slug}`);
+      const url = URL.createObjectURL(new Blob([JSON.stringify(d.profile, null, 2) + '\n'], { type: 'application/json' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${current.slug}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Section title={t('settings.export_profile')}>
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="flex-1 min-w-48 flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+          {current.name}
+          <InfoTip label={t('settings.export_profile')}>{t('settings.export_hint')}</InfoTip>
+        </p>
+        <button type="button" className={BTN_SECONDARY} disabled={busy} onClick={() => void download()}>
+          {busy ? <Loader2 size={16} className="animate-spin" /> : <FileDown size={16} />} {t('settings.export')}
+        </button>
+      </div>
+      {error && <p className="text-sm text-red-600 dark:text-red-400">{t('common.error')}</p>}
     </Section>
   );
 }
@@ -469,6 +509,7 @@ export default function Settings() {
             {current.id === 'profiles' && (
               <>
                 <NewProfileSection />
+                <ExportProfileSection />
                 <DeleteProfileSection />
               </>
             )}
