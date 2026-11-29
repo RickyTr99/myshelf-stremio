@@ -25,7 +25,7 @@ import { getMeta } from '../meta/index.ts';
 import { tmdbGet } from '../sources/tmdb.ts';
 import { catalogFailure, catalogLastGood, clientStatus, collectionsHash, collectionsServed, sourcesStatus, startedAt } from '../status.ts';
 import { buildCollections } from '../addon/manifest.ts';
-import { NuvioError, nuvioAccounts, nuvioAddAccount, nuvioProfiles, nuvioPush, nuvioRemoveAccount, nuvioTargets } from '../nuvio.ts';
+import { NuvioError, type PushProgress, nuvioAccounts, nuvioAddAccount, nuvioProfiles, nuvioPush, nuvioRemoveAccount, nuvioTargets } from '../nuvio.ts';
 import { recordCollectionsServed } from '../status.ts';
 
 const PREVIEW_MAX = 20;
@@ -453,6 +453,10 @@ export function apiRoutes(app: FastifyInstance): void {
     return { accounts, ...nuvioTargets(sp.slug) };
   });
 
+  // Progress of a push in course, per profile (read by the editor while it waits).
+  const pushing = new Map<string, PushProgress>();
+  app.get<{ Params: { slug: string } }>('/api/profiles/:slug/nuvio/progress', async (req) => pushing.get(req.params.slug) ?? {});
+
   app.post<{ Params: { slug: string }; Body: { targets?: unknown } }>('/api/profiles/:slug/nuvio', async (req, reply) => {
     const sp = getProfileBySlug(req.params.slug);
     const lp = sp && loadProfile(sp.token);
@@ -467,7 +471,14 @@ export function apiRoutes(app: FastifyInstance): void {
       }
       if (!targets.some((x) => x.account === t.account && x.profile === t.profile)) targets.push({ account: t.account, profile: t.profile as number });
     }
-    const results = await nuvioPush(lp, targets, publicBase(req));
+    if (pushing.has(sp.slug)) return reply.code(409).send({ error: 'busy' });
+    pushing.set(sp.slug, { done: 0, total: 0 });
+    let results;
+    try {
+      results = await nuvioPush(lp, targets, publicBase(req), (pr) => pushing.set(sp.slug, pr));
+    } finally {
+      pushing.delete(sp.slug);
+    }
     if (results.some((r) => r.ok)) recordCollectionsServed(sp.slug, collectionsHash(buildCollections(lp)));
     return { results, accounts: nuvioAccounts(), ...nuvioTargets(sp.slug) };
   });

@@ -13,6 +13,7 @@ import { Modal } from './Modal';
 export interface NuvioAccount { id: string; email: string; server: string; customKey: boolean; expired: boolean }
 export interface NuvioProfile { index: number; name: string; color?: string; avatar?: string; sharedAddons: boolean }
 interface Target { account: string; profile: number }
+interface PushProgress { done?: number; total?: number; current?: Target }
 interface PushResult extends Target { ok: boolean; addon?: 'added' | 'present' | 'shared_missing'; collections?: number; rows?: number; error?: string }
 interface Overview {
   accounts: Array<NuvioAccount & { profiles: NuvioProfile[]; error?: string }>;
@@ -281,6 +282,7 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
   const [data, setData] = useState<Overview | null>(null);
   const [chosen, setChosen] = useState<Target[]>([]);
   const [state, setState] = useState<'idle' | 'busy' | 'error'>('idle');
+  const [progress, setProgress] = useState<PushProgress>({});
   const [modal, setModal] = useState<{ email?: string } | null>(null);
   const [folded, setFolded] = useState<string[]>(loadFolded);
   const toggleFolded = (id: string) =>
@@ -307,7 +309,20 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
   }, [slug, onAccounts]);
   useEffect(load, [load]);
 
+  // While sending, the server's progress is read every 400 ms.
+  useEffect(() => {
+    if (state !== 'busy') return;
+    let stop = false;
+    const id = setInterval(() => {
+      api<PushProgress>(`/profiles/${slug}/nuvio/progress`)
+        .then((p) => { if (!stop && p.total) setProgress(p); })
+        .catch(() => {});
+    }, 400);
+    return () => { stop = true; clearInterval(id); };
+  }, [state, slug]);
+
   const send = async () => {
+    setProgress({});
     setState('busy');
     try {
       const r = await api<Overview & { results: PushResult[]; accounts: NuvioAccount[] }>(`/profiles/${slug}/nuvio`, { method: 'POST', body: { targets: chosen } });
@@ -406,6 +421,7 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
                   const target = { account: a.id, profile: p.index };
                   const on = chosen.some((c) => sameTarget(c, target));
                   const r = result(target);
+                  const now = state === 'busy' && progress.current && sameTarget(progress.current, target);
                   return (
                     <button
                       key={p.index}
@@ -421,7 +437,9 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
                       )}
                       <NuvioAvatar profile={p} size={48} dim={!on} />
                       <span className={`text-sm font-medium truncate max-w-full ${on ? 'text-white' : 'text-gray-400'}`}>{p.name}</span>
-                      {r && (
+                      {now ? (
+                        <span className="flex items-center gap-1 text-[11px] text-accent-300"><Loader2 size={11} className="animate-spin" /></span>
+                      ) : r && (
                         <span className={`flex items-center gap-1 text-[11px] ${r.ok ? (r.addon === 'shared_missing' ? 'text-amber-400' : 'text-gray-500') : 'text-red-400'}`}>
                           {r.ok ? <Check size={11} /> : <AlertTriangle size={11} />}
                           {r.ok ? ago(data.pushed!.at, lang) : t('nuvio.failed')}
@@ -442,8 +460,9 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
           {state === 'busy' ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
           {chosen.length === 1 ? t('nuvio.send_one') : t('nuvio.send_n', { n: chosen.length })}
         </button>
+        {state === 'busy' && <SendProgress progress={progress} name={progress.current && profileName(progress.current)} />}
         {state === 'error' && <span className="text-sm text-red-400">{t('common.error')}</span>}
-        {data.pushed && state !== 'error' && <span className="text-xs text-gray-500">{t('nuvio.sent', { x: ago(data.pushed.at, lang) })}</span>}
+        {data.pushed && state === 'idle' && <span className="text-xs text-gray-500">{t('nuvio.sent', { x: ago(data.pushed.at, lang) })}</span>}
       </div>
       {problems.length > 0 && (
         <ul className="flex flex-col gap-1.5 -mt-2">
@@ -459,5 +478,21 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
       )}
       {modalEl}
     </section>
+  );
+}
+
+/** Bar of a push in course: the Nuvio profile being written and the share of calls done. */
+function SendProgress({ progress, name }: { progress: PushProgress; name?: string }) {
+  const pct = progress.total ? Math.round(((progress.done ?? 0) / progress.total) * 100) : 0;
+  return (
+    <div className="flex-1 min-w-[10rem] flex flex-col gap-1.5" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+      <div className="flex items-center gap-2 text-xs">
+        <span className="flex-1 truncate text-gray-400">{name ?? ''}</span>
+        <span className="font-mono tabular-nums text-gray-500">{pct}%</span>
+      </div>
+      <div className="well h-1.5 rounded-[3px] overflow-hidden">
+        <div className="h-full rounded-[3px] bg-accent-400 transition-[width] duration-500 ease-out" style={{ width: `${Math.max(pct, 2)}%` }} />
+      </div>
+    </div>
   );
 }

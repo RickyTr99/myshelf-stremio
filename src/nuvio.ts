@@ -408,8 +408,19 @@ export function nuvioTargets(slug: string): { targets: Target[]; pushed?: { at: 
   return { targets, ...(pushed && Array.isArray(pushed.results) && pushed.results.every((r) => typeof r.account === 'string') ? { pushed } : {}) };
 }
 
+export interface PushProgress { done: number; total: number; current?: Target }
+
+// Steps of one push: the profile list of each account, then 6 calls per Nuvio profile.
+const STEPS_PER_TARGET = 6;
+
 /** Send a profile to Nuvio profiles of one or more accounts. `base`: public address of this server (addon URL, covers). */
-export async function nuvioPush(p: LoadedProfile, targets: Target[], base: string): Promise<PushResult[]> {
+export async function nuvioPush(p: LoadedProfile, targets: Target[], base: string, onProgress?: (p: PushProgress) => void): Promise<PushResult[]> {
+  const progress: PushProgress = { done: 0, total: 0, current: undefined };
+  const step = (n = 1, current?: Target) => {
+    progress.done = Math.min(progress.total, progress.done + n);
+    if (current !== undefined) progress.current = current;
+    onProgress?.({ ...progress });
+  };
   const ourId = addonId(p);
   const manifestUrl = installUrl(p.token, base);
   const ours = applyCovers(buildCollections(p), await folderCoversQuick(p), base);
@@ -420,12 +431,15 @@ export async function nuvioPush(p: LoadedProfile, targets: Target[], base: strin
   const sequence = homeSequence(p.profile.catalogs, (p.profile.collections ?? []).filter((c) => sent.has(c.id)), rows);
   setSetting(targetsKey(p.slug), JSON.stringify(targets));
 
-  const one = async (account: string, index: number, list: NuvioProfile[]): Promise<PushResult> => {
+  const one = async (account: string, index: number, list: NuvioProfile[], c: { n: number }): Promise<PushResult> => {
+    const tick = () => { c.n++; step(); };
     const np = list.find((x) => x.index === index);
     if (!np) return { account, profile: index, ok: false, error: 'profile not found' };
+    step(0, { account, profile: index });
     // Addons of a profile that shares profile 1's are read from profile 1: not changed from here.
     const addonProfile = np.sharedAddons ? 1 : index;
     const addons = await restGet<NuvioAddon[]>(account, `addons?select=url,name,enabled,sort_order&profile_id=eq.${addonProfile}&order=sort_order`);
+    tick();
     const nextAddons = mergeAddons(addons ?? [], manifestUrl, p.token);
     let addon: PushResult['addon'] = 'present';
     if (nextAddons && np.sharedAddons) addon = 'shared_missing';
@@ -433,15 +447,20 @@ export async function nuvioPush(p: LoadedProfile, targets: Target[], base: strin
       await rpc(account, 'sync_push_addons', { p_profile_id: index, p_addons: nextAddons });
       addon = 'added';
     }
+    tick();
 
     const cur = (await rpc<Array<{ collections_json?: unknown }>>(account, 'sync_pull_collections', { p_profile_id: index }))?.[0];
+    tick();
     const existing = Array.isArray(cur?.collections_json) ? (cur.collections_json as NuvioCollection[]) : [];
     const merged = mergeCollections(existing, ours, ourId);
     await rpc(account, 'sync_push_collections', { p_profile_id: index, p_collections_json: merged.collections });
+    tick();
 
     const home = (await rpc<Array<{ settings_json?: Record<string, unknown> }>>(account, 'sync_pull_home_catalog_settings', { p_profile_id: index, p_platform: HOME_PLATFORM }))?.[0];
+    tick();
     const settings = mergeHomeOrder(home?.settings_json, { addonId: ourId, items: sequence, removed: merged.removed });
     await rpc(account, 'sync_push_home_catalog_settings', { p_profile_id: index, p_platform: HOME_PLATFORM, p_settings_json: settings });
+    tick();
     log.info(`profile "${p.slug}" sent to a Nuvio profile`);
     return { account, profile: index, ok: true, addon, collections: ours.length, rows: rows.length };
   };
@@ -449,6 +468,8 @@ export async function nuvioPush(p: LoadedProfile, targets: Target[], base: strin
   // Accounts in parallel, the profiles of one account in turn.
   const byAccount = new Map<string, number[]>();
   for (const t of targets) byAccount.set(t.account, [...(byAccount.get(t.account) ?? []), t.profile]);
+  progress.total = byAccount.size + targets.length * STEPS_PER_TARGET;
+  onProgress?.({ ...progress });
   const perAccount = await Promise.all(
     [...byAccount].map(async ([account, indexes]) => {
       const fail = (e: unknown) => indexes.map((profile) => ({ account, profile, ok: false, error: e instanceof NuvioError && e.code === 'auth' ? 'auth' : (e as Error).message }));
@@ -456,13 +477,19 @@ export async function nuvioPush(p: LoadedProfile, targets: Target[], base: strin
       try {
         list = await nuvioProfiles(account);
       } catch (e) {
+        step(1 + indexes.length * STEPS_PER_TARGET);
         return fail(e);
       }
+      step();
       const out: PushResult[] = [];
       for (const index of indexes) {
-        try {
-          out.push(await one(account, index, list));
-        } catch (e) {
+        const c = { n: 0 };
+        const r = await one(account, index, list, c).catch((e: unknown) => (e instanceof Error ? e : new Error(String(e))));
+        // A failed or skipped profile counts as done.
+        step(Math.max(0, STEPS_PER_TARGET - c.n));
+        if (!(r instanceof Error)) out.push(r);
+        else {
+          const e = r;
           log.warn(`profile "${p.slug}" not sent to a Nuvio profile`, e);
           out.push({ account, profile: index, ok: false, error: e instanceof NuvioError && e.code === 'auth' ? 'auth' : (e as Error).message });
         }

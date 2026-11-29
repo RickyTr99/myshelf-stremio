@@ -164,7 +164,12 @@ test('two accounts: push to both, an expired session fails only its own profiles
     assert.equal(profiles[0]!.avatar, 'https://api.nuvio.tv/storage/v1/object/public/avatars/animals/cat.png');
     assert.equal(profiles[0]!.color, '#123456');
 
-    const results = await nuvioPush(lp, [{ account: a.id, profile: 1 }, { account: a.id, profile: 2 }, { account: b.id, profile: 1 }], 'https://shelf.example');
+    const steps: Array<{ done: number; total: number }> = [];
+    const results = await nuvioPush(lp, [{ account: a.id, profile: 1 }, { account: a.id, profile: 2 }, { account: b.id, profile: 1 }], 'https://shelf.example', (pr) => steps.push(pr));
+    // Progress: 2 profile lists + 6 calls per Nuvio profile, never going back, ending at the total.
+    assert.equal(steps[0]!.total, 2 + 3 * 6);
+    assert.equal(steps.every((x, i) => i === 0 || x.done >= steps[i - 1]!.done), true);
+    assert.equal(steps.at(-1)!.done, steps.at(-1)!.total);
     assert.deepEqual(results.map((r) => [r.account === a.id ? 'A' : 'B', r.profile, r.ok, r.addon]), [['A', 1, true, 'added'], ['A', 2, true, 'shared_missing'], ['B', 1, true, 'added']]);
     assert.equal(limited > 1, true);
     // Addons: written only for the profile that has its own.
