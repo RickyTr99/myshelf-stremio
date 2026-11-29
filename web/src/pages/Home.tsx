@@ -6,7 +6,8 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { ChevronDown, Eye, EyeOff, GripVertical, Layers, Pencil, Plus, RefreshCw } from 'lucide-react';
+import { ChevronDown, Eye, EyeOff, GripVertical, Layers, Pencil, Plus, RefreshCw, Rows3, X } from 'lucide-react';
+import { Modal } from '../components/Modal';
 import { Link } from 'react-router-dom';
 import { api, type Builtins, type CatalogDef, type Collection, type Folder, type Kind, type Row, type RowStatus } from '../api';
 import { ago } from '../time';
@@ -18,7 +19,7 @@ import { RowEditor, Segmented, keyOf } from '../components/RowEditor';
 import { CollectionCard, CollectionPanel } from '../components/CollectionPanel';
 import { CollectionEditor } from '../components/CollectionEditors';
 import { compose, decompose, itemId, withRowAtEnd, type HomeItem } from '../homeOrder';
-import { BTN_GHOST, BTN_PRIMARY, BTN_SECONDARY, H1 } from '../ui';
+import { BTN_GHOST, BTN_PRIMARY, H1 } from '../ui';
 
 /** Saved definition without its place in the home: tells whether a row was edited since the last save. */
 const sourceKey = (c?: CatalogDef) => {
@@ -158,6 +159,47 @@ function HiddenRow({ def, row, fallbackName, onToggle, onEdit, status }: Pick<Ro
   );
 }
 
+/** What the "+" creates: two large cards, a row or a collection. */
+function NewChooser({ onClose, onRow, onCollection }: { onClose: () => void; onRow: () => void; onCollection: () => void }) {
+  const { t } = useI18n();
+  const choices = [
+    { label: t('home.row'), Icon: Rows3, pick: onRow },
+    { label: t('home.collection'), Icon: Layers, pick: onCollection },
+  ];
+  return (
+    <Modal size="md" onClose={onClose}>
+      {({ close }) => (
+        <>
+          <header className="flex items-center gap-3 px-5 sm:px-6 pt-5 pb-3">
+            <h2 className="flex-1 font-display text-xl font-medium text-white">{t('home.new')}</h2>
+            <button type="button" onClick={close} aria-label={t('common.close')} className={`${BTN_GHOST} -mr-2`}>
+              <X size={20} />
+            </button>
+          </header>
+          <div className="grid grid-cols-2 gap-3 px-5 sm:px-6 pb-6 pt-1">
+            {choices.map(({ label, Icon, pick }) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => {
+                  onClose();
+                  pick();
+                }}
+                className="key key-hover press rounded-2xl aspect-[4/3] flex flex-col items-center justify-center gap-3 text-white"
+              >
+                <span className="w-11 h-11 rounded-xl bg-accent-400/15 text-accent-300 flex items-center justify-center">
+                  <Icon size={22} />
+                </span>
+                <span className="font-display text-lg font-medium">{label}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </Modal>
+  );
+}
+
 export default function Home() {
   const { t, lang } = useI18n();
   const { slug, detail, draft: home, setDraft: setHome, placeholder, saveBar } = useProfileDraft();
@@ -174,6 +216,8 @@ export default function Home() {
   // Collection open in the panel, and the "new collection" popup.
   const [panel, setPanel] = useState<string | null>(null);
   const [newCollection, setNewCollection] = useState(false);
+  // "+": choose between a row and a collection.
+  const [chooser, setChooser] = useState(false);
   const [covers, setCovers] = useState<Record<string, string>>({});
   const updatedAt = detail?.updatedAt;
 
@@ -370,12 +414,9 @@ export default function Home() {
               { value: 'series', label: t('type.series') },
             ]}
           />
-          <div className="flex items-center gap-2">
-            <button className={BTN_SECONDARY} onClick={() => setNewCollection(true)} aria-label={t('collections.new')} title={t('collections.new')}>
-              <Layers size={17} /> <span className="hidden sm:inline">{t('home.collection')}</span>
-            </button>
-            <button className={BTN_PRIMARY} onClick={() => setEditor({ editing: null })} aria-label={t('home.new_row')}>
-              <Plus size={18} strokeWidth={2.4} /> <span className="hidden sm:inline">{t('home.row')}</span>
+          <div className="flex items-center">
+            <button className={BTN_PRIMARY} onClick={() => setChooser(true)} aria-label={t('home.new')} title={t('home.new')}>
+              <Plus size={18} strokeWidth={2.4} /> <span className="hidden sm:inline">{t('home.new')}</span>
             </button>
           </div>
         </div>
@@ -460,6 +501,13 @@ export default function Home() {
           catalogs={detail.profile.catalogs}
           builtins={builtins}
           onClose={() => setPanel(null)}
+        />
+      )}
+      {chooser && (
+        <NewChooser
+          onClose={() => setChooser(false)}
+          onRow={() => setEditor({ editing: null })}
+          onCollection={() => setNewCollection(true)}
         />
       )}
       {newCollection && <CollectionEditor onApply={addCollection} onClose={() => setNewCollection(false)} />}

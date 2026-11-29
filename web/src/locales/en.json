@@ -77,7 +77,6 @@
     "no_profiles_hint": "Create one in Settings",
     "leave": "There are unsaved changes. Leave?",
     "hidden_rows": "Hidden",
-    "new_row": "New row",
     "edited": "Edited",
     "refresh": "Refresh now",
     "health": "{n} titles · updated {x}",
@@ -91,7 +90,8 @@
     "hidden_count": "{n} hidden",
     "collection": "Collection",
     "folders": "{n} folders",
-    "count_collections": "{n} collections"
+    "count_collections": "{n} collections",
+    "new": "New"
   },
   "type": {
     "movie": "Movies",

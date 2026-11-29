@@ -77,7 +77,6 @@
     "no_profiles_hint": "Creane uno in Impostazioni",
     "leave": "Ci sono modifiche non salvate. Uscire?",
     "hidden_rows": "Nascoste",
-    "new_row": "Nuova riga",
     "edited": "Modificata",
     "refresh": "Aggiorna ora",
     "health": "{n} titoli · aggiornata {x}",
@@ -91,7 +90,8 @@
     "hidden_count": "{n} nascoste",
     "collection": "Collection",
     "folders": "{n} cartelle",
-    "count_collections": "{n} collection"
+    "count_collections": "{n} collection",
+    "new": "Nuova"
   },
   "type": {
     "movie": "Film",
