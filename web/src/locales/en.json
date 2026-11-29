@@ -454,6 +454,7 @@
     "link": "Link account",
     "link_title": "Link Nuvio",
     "relink": "Log in again",
+    "all_profiles": "All profiles",
     "relink_short": "Log in",
     "unlink": "Unlink",
     "unlink_confirm": "Unlink {x}? What is already in Nuvio stays.",
