@@ -83,21 +83,55 @@ function updateAccount(id: string, patch: Partial<Account>): Account | undefined
 
 const serverOf = (a: { server?: string }) => (a.server || NUVIO_SERVER).replace(/\/+$/, '');
 
+// Nuvio rate-limits its API (HTTP 429 when a push to many profiles goes too fast): calls to one server are spaced
+// out, and a 429 is retried after Retry-After (or a growing wait).
+const GAP_MS = 150;
+const RETRIES = 5;
+const nextSlot = new Map<string, number>();
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function pace(server: string): Promise<void> {
+  const now = Date.now();
+  const at = Math.max(now, nextSlot.get(server) ?? 0);
+  nextSlot.set(server, at + GAP_MS);
+  if (at > now) await sleep(at - now);
+}
+
+function retryWait(res: Response, attempt: number): number {
+  const header = res.headers.get('retry-after');
+  const secs = header === null || header.trim() === '' ? NaN : Number(header);
+  const date = Number.isNaN(secs) && header ? Date.parse(header) - Date.now() : NaN;
+  const ms = !Number.isNaN(secs) ? secs * 1000 : !Number.isNaN(date) ? date : 1000 * 2 ** attempt;
+  return Math.min(Math.max(ms, 0), 30_000);
+}
+
 async function call(acc: { server?: string; key?: string }, path: string, init: { method?: string; token?: string; body?: unknown } = {}): Promise<Response> {
-  try {
-    return await fetch(`${serverOf(acc)}${path}`, {
-      method: init.method ?? 'POST',
-      headers: {
-        'User-Agent': USER_AGENT,
-        apikey: acc.key || NUVIO_KEY,
-        ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}),
-        ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      },
-      ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
-      signal: AbortSignal.timeout(20_000),
-    });
-  } catch (e) {
-    throw new NuvioError('api', `Nuvio unreachable: ${(e as Error).message}`);
+  const server = serverOf(acc);
+  for (let attempt = 0; ; attempt++) {
+    await pace(server);
+    let res: Response;
+    try {
+      res = await fetch(`${server}${path}`, {
+        method: init.method ?? 'POST',
+        headers: {
+          'User-Agent': USER_AGENT,
+          apikey: acc.key || NUVIO_KEY,
+          ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}),
+          ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        },
+        ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+        signal: AbortSignal.timeout(20_000),
+      });
+    } catch (e) {
+      throw new NuvioError('api', `Nuvio unreachable: ${(e as Error).message}`);
+    }
+    if (res.status !== 429 || attempt >= RETRIES) return res;
+    const wait = retryWait(res, attempt);
+    await res.body?.cancel();
+    log.warn(`Nuvio rate limit (429), retrying in ${Math.round(wait / 100) / 10} s`);
+    // Later calls to this server wait too.
+    nextSlot.set(server, Math.max(nextSlot.get(server) ?? 0, Date.now() + wait));
+    await sleep(wait);
   }
 }
 
