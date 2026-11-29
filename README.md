@@ -101,7 +101,7 @@ creates a first profile: ready-made rows, empty, or imported from a file. Then *
 in Stremio or Nuvio, with a QR code and a guide.
 
 - **Clients need HTTPS** (except on localhost): put MyShelf behind a reverse proxy and set `BASE_URL`.
-- **Nuvio:** link your Nuvio account in Settings → Nuvio, then **Send to Nuvio** (Install) adds the addon, the
+- **Nuvio:** link one or more Nuvio accounts (Install, or Settings → Nuvio), then **Send to Nuvio** adds the addon, the
   collections and the home order (rows and collections) to the Nuvio profiles you choose, through Nuvio's public sync
   API. Other addons and collections made in Nuvio are left alone. Without an account: import `…/collections.json`
   (the install address, different file) in Nuvio, again after each change.

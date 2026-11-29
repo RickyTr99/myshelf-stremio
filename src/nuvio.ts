@@ -1,8 +1,10 @@
-// Nuvio account link: sends a profile to the user's Nuvio profiles through Nuvio's public sync API
-// (https://nuvio.tv/docs/server-api): installs the addon, writes the collections and the home order (rows and
+// Nuvio accounts: send a profile to the user's Nuvio profiles through Nuvio's public sync API
+// (https://nuvio.tv/docs/server-api): install the addon, write the collections and the home order (rows and
 // collections, saved in Nuvio's cloud and used by the TV, phone and desktop apps).
 // Only MyShelf's own entries are replaced: other addons, collections made in Nuvio and their rows stay where they are.
-// The Nuvio password is sent to Nuvio once; only the session (refresh token) is kept, in the settings table.
+// Several accounts can be linked (a household with one Nuvio account each). A Nuvio password is sent to Nuvio once;
+// only the session (refresh token) is kept, in the settings table.
+import crypto from 'node:crypto';
 import { applyCovers, folderCoversQuick } from './addon/covers.ts';
 import { addonId, buildCollections, buildManifest } from './addon/manifest.ts';
 import { deleteSetting, getSetting, setSetting } from './db.ts';
@@ -18,14 +20,24 @@ export const NUVIO_KEY = 'sb_publishable_1Clq8rlTVACkdcZuqr6_AD__xUUC_EN';
 const HOME_PLATFORM = 'home_catalog_shared';
 /** Profiles the current Nuvio apps support. */
 const MAX_PROFILES = 6;
+const MAX_ACCOUNTS = 20;
 
-const SESSION = 'nuvio.session';
-const SERVER = 'nuvio.server';
-const KEY = 'nuvio.key';
+const ACCOUNTS = 'nuvio.accounts';
 const targetsKey = (slug: string) => `nuvio.targets.${slug}`;
 const pushedKey = (slug: string) => `nuvio.pushed.${slug}`;
 
-interface Session { email: string; access: string; refresh: string; expires: number }
+interface Account {
+  id: string;
+  email: string;
+  /** Self-hosted Nuvio server and its publishable key (empty: Nuvio's own). */
+  server?: string;
+  key?: string;
+  access: string;
+  refresh: string;
+  expires: number;
+  /** The session was refused: log in again. */
+  expired?: boolean;
+}
 
 export class NuvioError extends Error {
   /** `auth`: the session is gone (log in again); `invalid`: wrong email or password; `api`: Nuvio refused or is down. */
@@ -36,31 +48,48 @@ export class NuvioError extends Error {
   }
 }
 
-export const nuvioServer = () => (getSetting(SERVER) || NUVIO_SERVER).replace(/\/+$/, '');
-const nuvioKey = () => getSetting(KEY) || NUVIO_KEY;
-
-function readSession(): Session | undefined {
+const parse = <T>(k: string): T | undefined => {
   try {
-    const s = JSON.parse(getSetting(SESSION) ?? 'null') as Session | null;
-    return s?.refresh ? s : undefined;
+    return JSON.parse(getSetting(k) ?? 'null') ?? undefined;
   } catch {
     return undefined;
   }
+};
+
+function readAccounts(): Account[] {
+  const list = parse<Account[]>(ACCOUNTS);
+  if (list) return list;
+  // First version: one account in nuvio.session (+ nuvio.server, nuvio.key).
+  const old = parse<{ email: string; access: string; refresh: string; expires: number }>('nuvio.session');
+  if (!old?.refresh) return [];
+  const acc: Account = { id: crypto.randomBytes(6).toString('hex'), ...old, ...(getSetting('nuvio.server') ? { server: getSetting('nuvio.server') } : {}), ...(getSetting('nuvio.key') ? { key: getSetting('nuvio.key') } : {}) };
+  writeAccounts([acc]);
+  for (const k of ['nuvio.session', 'nuvio.server', 'nuvio.key']) deleteSetting(k);
+  return [acc];
 }
 
-function saveSession(email: string, r: { access_token: string; refresh_token: string; expires_in?: number }): Session {
-  const s: Session = { email, access: r.access_token, refresh: r.refresh_token, expires: Date.now() + (r.expires_in ?? 3600) * 1000 };
-  setSetting(SESSION, JSON.stringify(s));
-  return s;
+function writeAccounts(list: Account[]): void {
+  setSetting(ACCOUNTS, JSON.stringify(list));
 }
 
-async function call(path: string, init: { method?: string; token?: string; body?: unknown } = {}): Promise<Response> {
+function updateAccount(id: string, patch: Partial<Account>): Account | undefined {
+  const list = readAccounts();
+  const i = list.findIndex((a) => a.id === id);
+  if (i < 0) return undefined;
+  list[i] = { ...list[i]!, ...patch };
+  writeAccounts(list);
+  return list[i];
+}
+
+const serverOf = (a: { server?: string }) => (a.server || NUVIO_SERVER).replace(/\/+$/, '');
+
+async function call(acc: { server?: string; key?: string }, path: string, init: { method?: string; token?: string; body?: unknown } = {}): Promise<Response> {
   try {
-    return await fetch(`${nuvioServer()}${path}`, {
+    return await fetch(`${serverOf(acc)}${path}`, {
       method: init.method ?? 'POST',
       headers: {
         'User-Agent': USER_AGENT,
-        apikey: nuvioKey(),
+        apikey: acc.key || NUVIO_KEY,
         ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}),
         ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       },
@@ -86,77 +115,134 @@ async function errorText(res: Response): Promise<string> {
   }
 }
 
-/** Log in to Nuvio. Server and key: empty = Nuvio's own (a self-hosted Nuvio server has its own). */
-export async function nuvioLink(email: string, password: string, server?: string, key?: string): Promise<{ email: string }> {
-  if (server !== undefined) server ? setSetting(SERVER, server) : deleteSetting(SERVER);
-  if (key !== undefined) key ? setSetting(KEY, key) : deleteSetting(KEY);
-  const res = await call('/auth/v1/token?grant_type=password', { body: { email, password } });
+type TokenResponse = { access_token: string; refresh_token: string; expires_in?: number };
+const session = (r: TokenResponse) => ({ access: r.access_token, refresh: r.refresh_token, expires: Date.now() + (r.expires_in ?? 3600) * 1000, expired: false });
+
+export interface AccountInfo { id: string; email: string; server: string; customKey: boolean; expired: boolean }
+const info = (a: Account): AccountInfo => ({ id: a.id, email: a.email, server: a.server ?? '', customKey: Boolean(a.key), expired: Boolean(a.expired) });
+
+export const nuvioAccounts = (): AccountInfo[] => readAccounts().map(info);
+
+/**
+ * Link an account (log in). The same email on the same server logs in again (a lost session) and keeps its place.
+ * Server and key: empty = Nuvio's own (a self-hosted Nuvio server has its own).
+ */
+export async function nuvioAddAccount(email: string, password: string, server = '', key = ''): Promise<AccountInfo> {
+  const target = { server: server.replace(/\/+$/, ''), key };
+  const res = await call(target, '/auth/v1/token?grant_type=password', { body: { email, password } });
   if (res.status === 400 || res.status === 401) {
     await res.body?.cancel();
     throw new NuvioError('invalid', 'wrong email or password');
   }
   if (!res.ok) throw new NuvioError('api', await errorText(res));
-  const s = saveSession(email, await json(res));
-  log.info('Nuvio account linked');
-  return { email: s.email };
-}
-
-export async function nuvioUnlink(): Promise<void> {
-  const s = readSession();
-  deleteSetting(SESSION);
-  if (s) await call('/auth/v1/logout', { token: s.access }).then((r) => r.body?.cancel(), () => undefined);
-  log.info('Nuvio account unlinked');
-}
-
-export function nuvioStatus() {
-  const s = readSession();
-  return {
-    linked: Boolean(s),
-    ...(s ? { email: s.email } : {}),
-    server: getSetting(SERVER) ?? '',
-    customKey: Boolean(getSetting(KEY)),
-  };
-}
-
-/** A valid access token, refreshed when about to expire (the refresh token changes at every refresh). */
-async function accessToken(): Promise<string> {
-  const s = readSession();
-  if (!s) throw new NuvioError('auth', 'Nuvio not linked');
-  if (s.expires - Date.now() > 60_000) return s.access;
-  const res = await call('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: s.refresh } });
-  if (res.status === 400 || res.status === 401) {
-    await res.body?.cancel();
-    deleteSetting(SESSION);
-    throw new NuvioError('auth', 'Nuvio session expired');
+  const s = session(await json<TokenResponse>(res));
+  const list = readAccounts();
+  const same = list.find((a) => a.email.toLowerCase() === email.toLowerCase() && serverOf(a) === serverOf(target));
+  if (same) {
+    log.info('Nuvio account linked again');
+    // A key typed again replaces the old one; left empty, the old one stays.
+    return info(updateAccount(same.id, { ...s, email, ...(key ? { key } : {}) })!);
   }
-  if (!res.ok) throw new NuvioError('api', await errorText(res));
-  return saveSession(s.email, await json(res)).access;
+  if (list.length >= MAX_ACCOUNTS) throw new NuvioError('api', 'too many accounts');
+  const acc: Account = { id: crypto.randomBytes(6).toString('hex'), email, ...(target.server ? { server: target.server } : {}), ...(key ? { key } : {}), ...s };
+  writeAccounts([...list, acc]);
+  log.info('Nuvio account linked');
+  return info(acc);
 }
 
-async function rpc<T>(name: string, body: unknown): Promise<T> {
-  const res = await call(`/rest/v1/rpc/${name}`, { token: await accessToken(), body });
+export async function nuvioRemoveAccount(id: string): Promise<boolean> {
+  const list = readAccounts();
+  const acc = list.find((a) => a.id === id);
+  if (!acc) return false;
+  writeAccounts(list.filter((a) => a !== acc));
+  if (!acc.expired) await call(acc, '/auth/v1/logout', { token: acc.access }).then((r) => r.body?.cancel(), () => undefined);
+  log.info('Nuvio account unlinked');
+  return true;
+}
+
+// One refresh at a time per account: the refresh token changes at every use.
+const refreshing = new Map<string, Promise<string>>();
+
+/** A valid access token, refreshed when about to expire. */
+async function accessToken(id: string): Promise<string> {
+  const acc = readAccounts().find((a) => a.id === id);
+  if (!acc) throw new NuvioError('auth', 'Nuvio account not linked');
+  if (acc.expired) throw new NuvioError('auth', 'Nuvio session expired');
+  if (acc.expires - Date.now() > 60_000) return acc.access;
+  const pending = refreshing.get(id);
+  if (pending) return pending;
+  const p = (async () => {
+    const res = await call(acc, '/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: acc.refresh } });
+    if (res.status === 400 || res.status === 401) {
+      await res.body?.cancel();
+      updateAccount(id, { expired: true });
+      throw new NuvioError('auth', 'Nuvio session expired');
+    }
+    if (!res.ok) throw new NuvioError('api', await errorText(res));
+    return updateAccount(id, session(await json<TokenResponse>(res)))!.access;
+  })().finally(() => refreshing.delete(id));
+  refreshing.set(id, p);
+  return p;
+}
+
+function accountOf(id: string): Account {
+  const acc = readAccounts().find((a) => a.id === id);
+  if (!acc) throw new NuvioError('auth', 'Nuvio account not linked');
+  return acc;
+}
+
+async function rpc<T>(id: string, name: string, body: unknown): Promise<T> {
+  const res = await call(accountOf(id), `/rest/v1/rpc/${name}`, { token: await accessToken(id), body });
   if (res.status === 401) {
     await res.body?.cancel();
+    updateAccount(id, { expired: true });
     throw new NuvioError('auth', 'Nuvio session expired');
   }
   if (!res.ok) throw new NuvioError('api', `${name}: ${await errorText(res)}`);
   return json<T>(res);
 }
 
-async function restGet<T>(path: string): Promise<T> {
-  const res = await call(`/rest/v1/${path}`, { method: 'GET', token: await accessToken() });
+async function restGet<T>(id: string, path: string): Promise<T> {
+  const res = await call(accountOf(id), `/rest/v1/${path}`, { method: 'GET', token: await accessToken(id) });
   if (!res.ok) throw new NuvioError('api', `${path.split('?')[0]}: ${await errorText(res)}`);
   return json<T>(res);
 }
 
-export interface NuvioProfile { index: number; name: string; color?: string; sharedAddons: boolean }
+// Avatar catalog (public): avatar ID → image and background color. Kept for 6 hours per server.
+const avatarCatalogs = new Map<string, { at: number; byId: Map<string, { image: string; color?: string }> }>();
+async function avatarCatalog(acc: Account) {
+  const server = serverOf(acc);
+  const hit = avatarCatalogs.get(server);
+  if (hit && Date.now() - hit.at < 6 * 3600_000) return hit.byId;
+  const byId = new Map<string, { image: string; color?: string }>();
+  try {
+    const res = await call(acc, '/rest/v1/rpc/get_avatar_catalog', { body: {} });
+    if (res.ok) {
+      for (const a of (await json<Array<{ id: string; storage_path?: string; bg_color?: string | null }>>(res)) ?? []) {
+        if (a.storage_path) byId.set(a.id, { image: `${server}/storage/v1/object/public/avatars/${a.storage_path.replace(/^\/+/, '')}`, ...(a.bg_color ? { color: a.bg_color } : {}) });
+      }
+    } else await res.body?.cancel();
+  } catch {
+    /* avatars are decoration: initials instead */
+  }
+  avatarCatalogs.set(server, { at: Date.now(), byId });
+  return byId;
+}
 
-export async function nuvioProfiles(): Promise<NuvioProfile[]> {
-  const rows = await rpc<Array<{ profile_index: number; name: string; avatar_color_hex?: string; uses_primary_addons?: boolean }>>('sync_pull_profiles', {});
+export interface NuvioProfile { index: number; name: string; color?: string; avatar?: string; sharedAddons: boolean }
+
+export async function nuvioProfiles(id: string): Promise<NuvioProfile[]> {
+  const rows = await rpc<Array<{ profile_index: number; name: string; avatar_color_hex?: string; avatar_id?: string | null; avatar_url?: string | null; uses_primary_addons?: boolean }>>(id, 'sync_pull_profiles', {});
+  const avatars = await avatarCatalog(accountOf(id));
   return (rows ?? [])
     .filter((r) => r.profile_index >= 1 && r.profile_index <= MAX_PROFILES)
     .sort((a, b) => a.profile_index - b.profile_index)
-    .map((r) => ({ index: r.profile_index, name: r.name, ...(r.avatar_color_hex ? { color: r.avatar_color_hex } : {}), sharedAddons: r.profile_index > 1 && Boolean(r.uses_primary_addons) }));
+    .map((r) => {
+      const av = r.avatar_id ? avatars.get(r.avatar_id) : undefined;
+      const avatar = (r.avatar_url && /^https:\/\//.test(r.avatar_url) ? r.avatar_url : undefined) ?? av?.image;
+      const color = av?.color ?? r.avatar_color_hex;
+      return { index: r.profile_index, name: r.name, ...(color ? { color } : {}), ...(avatar ? { avatar } : {}), sharedAddons: r.profile_index > 1 && Boolean(r.uses_primary_addons) };
+    });
 }
 
 // ---- Merging (pure, tested) ----
@@ -239,79 +325,96 @@ export function mergeHomeOrder(
 
 // ---- Push ----
 
-export interface PushResult {
-  index: number;
+export interface Target { account: string; profile: number }
+
+export interface PushResult extends Target {
   ok: boolean;
   /** Addon: added, already there, or not touched (the profile uses profile 1's addons and it's missing there). */
   addon?: 'added' | 'present' | 'shared_missing';
   collections?: number;
   rows?: number;
+  /** `auth`: the account's session is gone; otherwise Nuvio's message. */
   error?: string;
 }
 
-/** Nuvio profiles chosen for a MyShelf profile, and the last push. */
-export function nuvioTargets(slug: string): { targets: number[]; pushed?: { at: number; results: PushResult[] } } {
-  const parse = <T>(k: string): T | undefined => {
-    try {
-      return JSON.parse(getSetting(k) ?? 'null') ?? undefined;
-    } catch {
-      return undefined;
-    }
-  };
-  return { targets: parse<number[]>(targetsKey(slug)) ?? [], ...(parse(pushedKey(slug)) ? { pushed: parse(pushedKey(slug)) } : {}) };
+/** Nuvio profiles chosen for a MyShelf profile (of linked accounts), and the last push. */
+export function nuvioTargets(slug: string): { targets: Target[]; pushed?: { at: number; results: PushResult[] } } {
+  const accounts = readAccounts();
+  const raw = parse<unknown[]>(targetsKey(slug)) ?? [];
+  // First version: profile numbers of the only account.
+  const targets = raw
+    .map((t) => (typeof t === 'number' ? (accounts[0] ? { account: accounts[0].id, profile: t } : undefined) : (t as Target)))
+    .filter((t): t is Target => !!t && accounts.some((a) => a.id === t.account));
+  const pushed = parse<{ at: number; results: PushResult[] }>(pushedKey(slug));
+  return { targets, ...(pushed && Array.isArray(pushed.results) && pushed.results.every((r) => typeof r.account === 'string') ? { pushed } : {}) };
 }
 
-/** Send a profile to the given Nuvio profiles. `base`: public address of this server (addon URL, covers). */
-export async function nuvioPush(p: LoadedProfile, profiles: number[], base: string): Promise<PushResult[]> {
-  const list = await nuvioProfiles();
+/** Send a profile to Nuvio profiles of one or more accounts. `base`: public address of this server (addon URL, covers). */
+export async function nuvioPush(p: LoadedProfile, targets: Target[], base: string): Promise<PushResult[]> {
   const ourId = addonId(p);
   const manifestUrl = installUrl(p.token, base);
   const ours = applyCovers(buildCollections(p), await folderCoversQuick(p), base);
   const rows = buildManifest(p).catalogs
     .filter((c) => c.showInHome !== false && !c.extraRequired?.length)
     .map((c) => ({ type: c.type, id: c.id }));
-  setSetting(targetsKey(p.slug), JSON.stringify(profiles));
+  setSetting(targetsKey(p.slug), JSON.stringify(targets));
 
-  const results: PushResult[] = [];
-  for (const index of profiles) {
+  const one = async (account: string, index: number, list: NuvioProfile[]): Promise<PushResult> => {
     const np = list.find((x) => x.index === index);
-    if (!np) {
-      results.push({ index, ok: false, error: 'profile not found' });
-      continue;
+    if (!np) return { account, profile: index, ok: false, error: 'profile not found' };
+    // Addons of a profile that shares profile 1's are read from profile 1: not changed from here.
+    const addonProfile = np.sharedAddons ? 1 : index;
+    const addons = await restGet<NuvioAddon[]>(account, `addons?select=url,name,enabled,sort_order&profile_id=eq.${addonProfile}&order=sort_order`);
+    const nextAddons = mergeAddons(addons ?? [], manifestUrl, p.token);
+    let addon: PushResult['addon'] = 'present';
+    if (nextAddons && np.sharedAddons) addon = 'shared_missing';
+    else if (nextAddons) {
+      await rpc(account, 'sync_push_addons', { p_profile_id: index, p_addons: nextAddons });
+      addon = 'added';
     }
-    try {
-      // Addons of a profile that shares profile 1's are read from profile 1: not changed from here.
-      const addonProfile = np.sharedAddons ? 1 : index;
-      const addons = await restGet<NuvioAddon[]>(`addons?select=url,name,enabled,sort_order&profile_id=eq.${addonProfile}&order=sort_order`);
-      const nextAddons = mergeAddons(addons ?? [], manifestUrl, p.token);
-      let addon: PushResult['addon'] = 'present';
-      if (nextAddons && np.sharedAddons) addon = 'shared_missing';
-      else if (nextAddons) {
-        await rpc('sync_push_addons', { p_profile_id: index, p_addons: nextAddons });
-        addon = 'added';
+
+    const cur = (await rpc<Array<{ collections_json?: unknown }>>(account, 'sync_pull_collections', { p_profile_id: index }))?.[0];
+    const existing = Array.isArray(cur?.collections_json) ? (cur.collections_json as NuvioCollection[]) : [];
+    const merged = mergeCollections(existing, ours, ourId);
+    await rpc(account, 'sync_push_collections', { p_profile_id: index, p_collections_json: merged.collections });
+
+    const home = (await rpc<Array<{ settings_json?: Record<string, unknown> }>>(account, 'sync_pull_home_catalog_settings', { p_profile_id: index, p_platform: HOME_PLATFORM }))?.[0];
+    const settings = mergeHomeOrder(home?.settings_json, {
+      addonId: ourId,
+      rows,
+      collections: ours.map((c) => ({ id: c.id, pinned: (c as NuvioCollection).pinToTop === true })),
+      removed: merged.removed,
+    });
+    await rpc(account, 'sync_push_home_catalog_settings', { p_profile_id: index, p_platform: HOME_PLATFORM, p_settings_json: settings });
+    log.info(`profile "${p.slug}" sent to a Nuvio profile`);
+    return { account, profile: index, ok: true, addon, collections: ours.length, rows: rows.length };
+  };
+
+  // Accounts in parallel, the profiles of one account in turn.
+  const byAccount = new Map<string, number[]>();
+  for (const t of targets) byAccount.set(t.account, [...(byAccount.get(t.account) ?? []), t.profile]);
+  const perAccount = await Promise.all(
+    [...byAccount].map(async ([account, indexes]) => {
+      const fail = (e: unknown) => indexes.map((profile) => ({ account, profile, ok: false, error: e instanceof NuvioError && e.code === 'auth' ? 'auth' : (e as Error).message }));
+      let list: NuvioProfile[];
+      try {
+        list = await nuvioProfiles(account);
+      } catch (e) {
+        return fail(e);
       }
-
-      const cur = (await rpc<Array<{ collections_json?: unknown }>>('sync_pull_collections', { p_profile_id: index }))?.[0];
-      const existing = Array.isArray(cur?.collections_json) ? (cur.collections_json as NuvioCollection[]) : [];
-      const merged = mergeCollections(existing, ours, ourId);
-      await rpc('sync_push_collections', { p_profile_id: index, p_collections_json: merged.collections });
-
-      const home = (await rpc<Array<{ settings_json?: Record<string, unknown> }>>('sync_pull_home_catalog_settings', { p_profile_id: index, p_platform: HOME_PLATFORM }))?.[0];
-      const settings = mergeHomeOrder(home?.settings_json, {
-        addonId: ourId,
-        rows,
-        collections: ours.map((c) => ({ id: c.id, pinned: (c as NuvioCollection).pinToTop === true })),
-        removed: merged.removed,
-      });
-      await rpc('sync_push_home_catalog_settings', { p_profile_id: index, p_platform: HOME_PLATFORM, p_settings_json: settings });
-      results.push({ index, ok: true, addon, collections: ours.length, rows: rows.length });
-      log.info(`profile "${p.slug}" sent to Nuvio profile ${index}`);
-    } catch (e) {
-      if (e instanceof NuvioError && e.code === 'auth') throw e;
-      log.warn(`profile "${p.slug}" not sent to Nuvio profile ${index}`, e);
-      results.push({ index, ok: false, error: (e as Error).message });
-    }
-  }
+      const out: PushResult[] = [];
+      for (const index of indexes) {
+        try {
+          out.push(await one(account, index, list));
+        } catch (e) {
+          log.warn(`profile "${p.slug}" not sent to a Nuvio profile`, e);
+          out.push({ account, profile: index, ok: false, error: e instanceof NuvioError && e.code === 'auth' ? 'auth' : (e as Error).message });
+        }
+      }
+      return out;
+    }),
+  );
+  const results = perAccount.flat();
   setSetting(pushedKey(p.slug), JSON.stringify({ at: Date.now(), results }));
   return results;
 }
