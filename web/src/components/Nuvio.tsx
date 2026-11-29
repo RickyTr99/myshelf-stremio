@@ -1,7 +1,7 @@
 // Nuvio accounts: link (a popup), manage (Settings → Nuvio) and send a profile to Nuvio profiles (Install). The server
 // writes the addon, the collections and the home order through Nuvio's sync API.
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Check, ChevronRight, Link2, Loader2, Plus, RefreshCw, Send, Unlink, X } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, ChevronRight, Link2, Minus, Loader2, Plus, RefreshCw, Send, Unlink, X } from 'lucide-react';
 import { ApiError, api } from '../api';
 import { useI18n } from '../i18n';
 import { ago } from '../time';
@@ -21,6 +21,24 @@ interface Overview {
 }
 
 const sameTarget = (a: Target, b: Target) => a.account === b.account && a.profile === b.profile;
+
+// Accounts folded in Install (per browser).
+const FOLDED_KEY = 'myshelf.nuvio.folded';
+function loadFolded(): string[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(FOLDED_KEY) ?? '[]');
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+function saveFolded(ids: string[]) {
+  try {
+    localStorage.setItem(FOLDED_KEY, JSON.stringify(ids));
+  } catch {
+    /* storage unavailable */
+  }
+}
 
 /** Nuvio profile picture: its avatar, or the initial on its color. */
 export function NuvioAvatar({ profile, size = 40, dim = false }: { profile: NuvioProfile; size?: number; dim?: boolean }) {
@@ -264,6 +282,13 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
   const [chosen, setChosen] = useState<Target[]>([]);
   const [state, setState] = useState<'idle' | 'busy' | 'error'>('idle');
   const [modal, setModal] = useState<{ email?: string } | null>(null);
+  const [folded, setFolded] = useState<string[]>(loadFolded);
+  const toggleFolded = (id: string) =>
+    setFolded((f) => {
+      const next = f.includes(id) ? f.filter((x) => x !== id) : [...f, id];
+      saveFolded(next);
+      return next;
+    });
 
   const load = useCallback(() => {
     api<Overview>(`/profiles/${slug}/nuvio`)
@@ -333,18 +358,49 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
       </div>
 
       <div className="flex flex-col gap-5">
-        {data.accounts.map((a) => (
+        {data.accounts.map((a) => {
+          const usable = !a.expired && a.profiles.length > 0;
+          const isFolded = usable && folded.includes(a.id);
+          const picked = a.profiles.filter((p) => chosen.some((c) => sameTarget(c, { account: a.id, profile: p.index })));
+          const all = usable && picked.length === a.profiles.length;
+          const some = picked.length > 0 && !all;
+          const setAll = () =>
+            setChosen((c) => {
+              const others = c.filter((x) => x.account !== a.id);
+              return all ? others : [...others, ...a.profiles.map((p) => ({ account: a.id, profile: p.index }))];
+            });
+          return (
           <div key={a.id} className="flex flex-col gap-2.5">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.07em] text-gray-500 truncate">{a.email}</span>
+              {usable ? (
+                <button type="button" className="press flex items-center gap-1.5 min-w-0 text-gray-500 hover:text-gray-300 transition-colors" onClick={() => toggleFolded(a.id)} aria-expanded={!isFolded}>
+                  <ChevronDown size={14} className={`shrink-0 transition-transform duration-200 ${isFolded ? '-rotate-90' : ''}`} />
+                  <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.07em] truncate">{a.email}</span>
+                </button>
+              ) : (
+                <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.07em] text-gray-500 truncate">{a.email}</span>
+              )}
               {a.expired && (
                 <button type="button" className="flex items-center gap-1 text-xs text-amber-400 hover:underline" onClick={() => setModal({ email: a.email })}>
                   <AlertTriangle size={13} /> {t('nuvio.expired')} · {t('nuvio.relink_short')}
                 </button>
               )}
               {a.error && <span className="flex items-center gap-1 text-xs text-red-400 truncate" title={a.error}><AlertTriangle size={13} /> {t('nuvio.unreachable')}</span>}
+              {usable && (
+                <button type="button" className="press ml-auto shrink-0 flex items-center gap-2 text-xs text-gray-400 hover:text-white transition-colors" onClick={setAll} aria-pressed={all} title={t('nuvio.all_profiles')}>
+                  <span className="font-mono tabular-nums">{picked.length}/{a.profiles.length}</span>
+                  <span className={`w-[18px] h-[18px] rounded-[5px] flex items-center justify-center transition-colors ${all || some ? 'bg-accent-400 text-accent-50' : 'well'}`}>
+                    {all ? <Check size={12} strokeWidth={3} /> : some ? <Minus size={12} strokeWidth={3} /> : null}
+                  </span>
+                </button>
+              )}
             </div>
-            {!a.expired && a.profiles.length > 0 && (
+            {isFolded && picked.length > 0 && (
+              <button type="button" className="press flex items-center gap-1.5 self-start" onClick={() => toggleFolded(a.id)} aria-label={a.email}>
+                {picked.map((p) => <NuvioAvatar key={p.index} profile={p} size={24} />)}
+              </button>
+            )}
+            {usable && !isFolded && (
               <div className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-2">
                 {a.profiles.map((p) => {
                   const target = { account: a.id, profile: p.index };
@@ -377,7 +433,8 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
               </div>
             )}
           </div>
-        ))}
+          );
+        })}
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
