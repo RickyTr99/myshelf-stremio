@@ -25,6 +25,8 @@ import { getMeta } from '../meta/index.ts';
 import { tmdbGet } from '../sources/tmdb.ts';
 import { catalogFailure, catalogLastGood, clientStatus, collectionsHash, collectionsServed, sourcesStatus, startedAt } from '../status.ts';
 import { buildCollections } from '../addon/manifest.ts';
+import { NuvioError, nuvioLink, nuvioProfiles, nuvioPush, nuvioStatus, nuvioTargets, nuvioUnlink } from '../nuvio.ts';
+import { recordCollectionsServed } from '../status.ts';
 
 const PREVIEW_MAX = 20;
 
@@ -391,6 +393,63 @@ export function apiRoutes(app: FastifyInstance): void {
     cacheDelete(`lg:${sp.slug}:`);
     log.info(`profile "${sp.slug}" deleted from the editor`);
     return { ok: true };
+  });
+
+  // Nuvio account (Settings → Nuvio) and "Send to Nuvio" (Install). A lost Nuvio session answers 409, not 401:
+  // 401 means the editor's own session.
+  const nuvioFail = (reply: import('fastify').FastifyReply, e: unknown) => {
+    if (!(e instanceof NuvioError)) throw e;
+    const status = e.code === 'auth' ? 409 : e.code === 'invalid' ? 422 : 502;
+    return reply.code(status).send({ error: e.code === 'api' ? e.message : e.code });
+  };
+
+  app.get('/api/nuvio', async () => nuvioStatus());
+
+  app.post<{ Body: { email?: unknown; password?: unknown; server?: unknown; key?: unknown } }>('/api/nuvio/link', async (req, reply) => {
+    const { email, password, server, key } = req.body ?? {};
+    if (typeof email !== 'string' || !email.trim() || typeof password !== 'string' || !password || password.length > 512) {
+      return reply.code(400).send({ error: 'email and password required' });
+    }
+    if (server !== undefined && (typeof server !== 'string' || (server && !/^https?:\/\/[^/\s]+[^\s]*$/.test(server)))) return reply.code(400).send({ error: 'server' });
+    if (key !== undefined && (typeof key !== 'string' || /\s/.test(key) || key.length > 1000)) return reply.code(400).send({ error: 'key' });
+    try {
+      await nuvioLink(email.trim(), password, server as string | undefined, key as string | undefined);
+      return nuvioStatus();
+    } catch (e) {
+      return nuvioFail(reply, e);
+    }
+  });
+
+  app.post('/api/nuvio/unlink', async () => {
+    await nuvioUnlink();
+    return nuvioStatus();
+  });
+
+  app.get<{ Params: { slug: string } }>('/api/profiles/:slug/nuvio', async (req, reply) => {
+    const sp = getProfileBySlug(req.params.slug);
+    if (!sp) return reply.code(404).send({ error: 'not found' });
+    try {
+      return { profiles: await nuvioProfiles(), ...nuvioTargets(sp.slug) };
+    } catch (e) {
+      return nuvioFail(reply, e);
+    }
+  });
+
+  app.post<{ Params: { slug: string }; Body: { profiles?: unknown } }>('/api/profiles/:slug/nuvio', async (req, reply) => {
+    const sp = getProfileBySlug(req.params.slug);
+    const lp = sp && loadProfile(sp.token);
+    if (!lp) return reply.code(404).send({ error: 'not found' });
+    const profiles = req.body?.profiles;
+    if (!Array.isArray(profiles) || !profiles.length || profiles.length > 6 || !profiles.every((n) => Number.isInteger(n) && n >= 1 && n <= 6)) {
+      return reply.code(400).send({ error: 'profiles' });
+    }
+    try {
+      const results = await nuvioPush(lp, [...new Set(profiles as number[])], publicBase(req));
+      if (results.some((r) => r.ok)) recordCollectionsServed(sp.slug, collectionsHash(buildCollections(lp)));
+      return { results, ...nuvioTargets(sp.slug) };
+    } catch (e) {
+      return nuvioFail(reply, e);
+    }
   });
 
   // Choices for the guided TMDB discover form: genres in the profile's language, streaming services' provider IDs.

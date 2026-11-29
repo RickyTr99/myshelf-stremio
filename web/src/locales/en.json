@@ -292,7 +292,8 @@
     "other_sessions": "Other devices",
     "other_sessions_info": "Ends every session except this one.",
     "logout_others": "Log out others",
-    "other_sessions_done": "Done"
+    "other_sessions_done": "Done",
+    "section_nuvio": "Nuvio"
   },
   "keys": {
     "tmdb": "TMDB",
@@ -446,5 +447,27 @@
     "trending": "Trending",
     "popular": "Popular",
     "anticipated": "Most anticipated"
+  },
+  "nuvio": {
+    "account": "Nuvio account",
+    "account_hint": "The password goes only to Nuvio, MyShelf keeps the session. Needed for Send to Nuvio in Install.",
+    "email": "Email",
+    "link": "Link Nuvio",
+    "relink": "Link Nuvio again",
+    "unlink": "Unlink",
+    "unlink_confirm": "Unlink the Nuvio account? What is already in Nuvio stays.",
+    "server": "Server",
+    "advanced": "Advanced",
+    "advanced_hint": "Only for a self-hosted Nuvio server: your server's address and publishable key.",
+    "key": "Publishable key (optional)",
+    "key_custom": "Publishable key set",
+    "push_title": "Send to Nuvio",
+    "push_hint": "Installs the addon, replaces MyShelf's collections and writes the home order in the chosen profiles. Other addons and collections made in Nuvio stay. Reopen the app to see it; reordering in the app changes the order until you send again.",
+    "profiles": "Nuvio profiles",
+    "send": "Send",
+    "sent": "Sent {x}",
+    "result": "{rows} rows, {collections} collections",
+    "shared_missing": "uses the addons of {x}: install MyShelf there",
+    "expired": "Nuvio session expired"
   }
 }

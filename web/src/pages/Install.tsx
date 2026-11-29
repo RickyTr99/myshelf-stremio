@@ -8,6 +8,7 @@ import { InfoTip } from '../components/InfoTip';
 import { BTN_SECONDARY, copyToClipboard, H1 } from '../ui';
 import { Segmented } from '../components/RowEditor';
 import { ago, clientName } from '../time';
+import { NuvioPush } from '../components/Nuvio';
 
 function CopyField({ value }: { value: string }) {
   const { t } = useI18n();
@@ -117,6 +118,8 @@ export default function Install() {
               </div>
             </section>
           )}
+
+          <NuvioPush slug={current.slug} />
 
           <p className="flex items-center gap-2 text-[13px] sm:text-sm text-amber-700 dark:text-amber-400">
             <ShieldAlert size={16} className="shrink-0" /> {t('install.secret')}

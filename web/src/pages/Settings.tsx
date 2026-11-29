@@ -1,8 +1,8 @@
 // Settings, one section at a time (/settings/<section>): the profile (name, language, country), its title details,
-// the API keys, profiles (new, import, delete) and the app itself (accent color, interface language, log out, account).
+// the API keys, the Nuvio account, profiles (new, import, delete) and the app itself (accent color, interface language, log out, account).
 // A menu on the left from md up, a row of tabs above the section below.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, Clapperboard, FileDown, FileUp, KeyRound, Loader2, LogOut, MonitorSmartphone, MonitorX, Plus, Trash2, User, Users, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, Check, Clapperboard, FileDown, FileUp, KeyRound, Link2, Loader2, LogOut, MonitorSmartphone, MonitorX, Plus, Trash2, User, Users, type LucideIcon } from 'lucide-react';
 import { Navigate, NavLink, useParams } from 'react-router-dom';
 import { ApiError, api, type ProfileDetail } from '../api';
 import { ConfirmPopover } from '../components/ConfirmPopover';
@@ -19,6 +19,7 @@ import { ACCENTS, useAccent, type Accent } from '../accent';
 import { Select } from '../components/Select';
 import { LANGUAGES, REGIONS, browserLocale, displayName } from '../regions';
 import { KeyRow, type KeyName, type KeyStatus } from '../components/KeyRow';
+import { NuvioAccount } from '../components/Nuvio';
 
 
 function Section({ title, children }: { title?: string; children: React.ReactNode }) {
@@ -442,11 +443,12 @@ function AppSection() {
   );
 }
 
-type SectionId = 'profile' | 'details' | 'keys' | 'profiles' | 'app';
+type SectionId = 'profile' | 'details' | 'keys' | 'nuvio' | 'profiles' | 'app';
 const SECTIONS: { id: SectionId; Icon: LucideIcon }[] = [
   { id: 'profile', Icon: User },
   { id: 'details', Icon: Clapperboard },
   { id: 'keys', Icon: KeyRound },
+  { id: 'nuvio', Icon: Link2 },
   { id: 'profiles', Icon: Users },
   { id: 'app', Icon: MonitorSmartphone },
 ];
@@ -506,6 +508,7 @@ export default function Settings() {
             {current.id === 'profile' && <ProfileForm part="profile" />}
             {current.id === 'details' && <ProfileForm part="details" />}
             {current.id === 'keys' && <KeysSection />}
+            {current.id === 'nuvio' && <NuvioAccount />}
             {current.id === 'profiles' && (
               <>
                 <NewProfileSection />
