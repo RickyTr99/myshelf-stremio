@@ -69,7 +69,7 @@ export function buildManifest(p: LoadedProfile) {
 export function buildCollections(p: LoadedProfile) {
   const id = addonId(p);
   return (p.profile.collections ?? [])
-    .map((col) => ({
+    .map(({ homePosition: _place, ...col }) => ({
       ...col,
       folders: col.folders
         .map((f) => ({

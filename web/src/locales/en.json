@@ -2,7 +2,6 @@
   "nav": {
     "home": "Home",
     "install": "Install",
-    "collections": "Collections",
     "settings": "Settings",
     "details": "Details",
     "status": "Status"
@@ -89,7 +88,10 @@
     "row": "Row",
     "hide": "Hide",
     "show": "Show",
-    "hidden_count": "{n} hidden"
+    "hidden_count": "{n} hidden",
+    "collection": "Collection",
+    "folders": "{n} folders",
+    "count_collections": "{n} collections"
   },
   "type": {
     "movie": "Movies",
@@ -208,11 +210,8 @@
     "profile": "Profile rows"
   },
   "collections": {
-    "title": "Collections",
-    "summary": "{c} collections · {f} folders",
     "new": "New collection",
     "new_folder": "Folder",
-    "empty": "No collections",
     "folder_empty": "No catalogs",
     "edit_collection": "Edit collection",
     "new_collection_title": "New collection",

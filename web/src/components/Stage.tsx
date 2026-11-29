@@ -4,7 +4,7 @@
 import { useEffect, useRef } from 'react';
 
 /** Beam offsets per section (multiplied by each beam's own --sx/--sy). */
-const SHIFTS: Record<string, number> = { home: 0, collections: 1, details: -1, status: 2, install: -2, settings: 0.5 };
+const SHIFTS: Record<string, number> = { home: 0, details: -1, status: 1.5, install: -2, settings: 0.5 };
 
 const INTERACTIVE = 'a,button,input,textarea,select,label,summary,[role],[draggable="true"],.key,.key-float,.well,.btn-key,.btn-main';
 

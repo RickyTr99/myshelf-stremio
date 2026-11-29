@@ -28,6 +28,7 @@ function validateCollections(input: unknown): NuvioCollection[] {
     ids.add(col.id as string);
     if (typeof col.title !== 'string') fail(`${at}.title: required`);
     if (col.viewMode != null && !VIEW_MODES.has(col.viewMode as string)) fail(`${at}.viewMode: one of ${[...VIEW_MODES].join(', ')}`);
+    if (col.homePosition != null && !(Number.isInteger(col.homePosition) && (col.homePosition as number) >= 0)) fail(`${at}.homePosition: whole number ≥ 0`);
     if (!Array.isArray(col.folders)) fail(`${at}.folders: must be an array`);
     const folders = col.folders.map((f: unknown, j: number) => {
       const fat = `${at}.folders[${j}]`;

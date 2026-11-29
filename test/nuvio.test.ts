@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadProfile, saveProfile } from '../src/profile/store.ts';
 import { deleteSetting, getSetting, setSetting } from '../src/db.ts';
-import { mergeAddons, mergeCollections, mergeHomeOrder, nuvioAccounts, nuvioAddAccount, nuvioProfiles, nuvioPush, nuvioRemoveAccount, nuvioTargets, type HomeItem } from '../src/nuvio.ts';
+import { homeSequence, mergeAddons, mergeCollections, mergeHomeOrder, nuvioAccounts, nuvioAddAccount, nuvioProfiles, nuvioPush, nuvioRemoveAccount, nuvioTargets, type HomeItem } from '../src/nuvio.ts';
 import type { NuvioCollection, Profile } from '../src/types.ts';
 
 const col = (id: string, addonId: string, pinToTop = false): NuvioCollection => ({
@@ -52,18 +52,32 @@ test('home order: pinned collections on top, our rows where they were, other ent
   };
   const next = mergeHomeOrder(settings, {
     addonId: 'me',
-    rows: [{ type: 'movie', id: 'a' }, { type: 'movie', id: 'b' }],
-    collections: [{ id: 'pinned', pinned: true }, { id: 'loose', pinned: false }],
+    items: [{ row: { type: 'movie', id: 'a' } }, { collection: 'loose', pinned: false }, { row: { type: 'movie', id: 'b' } }, { collection: 'pinned', pinned: true }],
     removed: ['gone'],
   });
   const items = next.items as HomeItem[];
-  assert.deepEqual(items.map(label), ['c:pinned', 'cinemeta:top', 'me:a', 'me:b', 'c:loose', 'c:user_col', 'other:z']);
+  assert.deepEqual(items.map(label), ['c:pinned', 'cinemeta:top', 'me:a', 'c:loose', 'me:b', 'c:user_col', 'other:z']);
   assert.deepEqual(items.map((i) => i.order), [0, 1, 2, 3, 4, 5, 6]);
   assert.equal(next.hide_unreleased_content, true);
   assert.equal(items[2]!.key, 'me:movie:a');
   assert.equal(items[0]!.key, 'collection_pinned');
   // Nothing saved yet in Nuvio: just ours.
-  assert.deepEqual((mergeHomeOrder(null, { addonId: 'me', rows: [{ type: 'series', id: 's' }], collections: [], removed: [] }).items as HomeItem[]).map(label), ['me:s']);
+  assert.deepEqual((mergeHomeOrder(null, { addonId: 'me', items: [{ row: { type: 'series', id: 's' } }], removed: [] }).items as HomeItem[]).map(label), ['me:s']);
+});
+
+test('home sequence: collections after their number of home rows, at the end without one', () => {
+  const catalogs = [
+    { type: 'movie', id: 'a' },
+    { type: 'movie', id: 'off', home: false },
+    { type: 'movie', id: 'b' },
+    { type: 'movie', id: 'search' },
+  ];
+  const rows = [{ type: 'movie', id: 'a' }, { type: 'movie', id: 'b' }];
+  const seq = homeSequence(catalogs, [{ ...col('end', 'me'), homePosition: undefined }, { ...col('top', 'me', true), homePosition: 0 }, { ...col('mid', 'me'), homePosition: 1 }, { ...col('far', 'me'), homePosition: 99 }], rows);
+  const names = seq.map((it) => ('row' in it ? it.row.id : `c:${it.collection}`));
+  // Rows not served in the home (search) are left out; positions count every home row of the profile.
+  assert.deepEqual(names, ['c:top', 'a', 'c:mid', 'b', 'c:end', 'c:far']);
+  assert.deepEqual(seq[0], { collection: 'top', pinned: true });
 });
 
 const profile: Profile = {

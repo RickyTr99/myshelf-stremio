@@ -1,38 +1,43 @@
-// One part of the profile (its rows or its collections) edited as a local draft, saved as a whole with a conflict
-// check. Shared by the pages: unsaved changes block leaving the page, the tab and the automatic reload.
+// The home of the profile (its rows and its collections) edited as a local draft, saved as a whole with a conflict
+// check: unsaved changes block leaving the page, the tab and the automatic reload.
 import { useCallback, useEffect, useMemo, useState, type Dispatch, type ReactElement, type SetStateAction } from 'react';
 import { useBlocker } from 'react-router-dom';
 import { AlertTriangle, Loader2, RotateCcw } from 'lucide-react';
-import { ApiError, api, type Profile, type ProfileDetail, type Row } from './api';
+import { ApiError, api, type CatalogDef, type Collection, type ProfileDetail, type Row } from './api';
 import { useI18n } from './i18n';
 import { useProfiles } from './profiles';
 import { BTN_PRIMARY, BTN_SECONDARY, CARD } from './ui';
 import { blockReload } from './update';
 
-type Field = 'catalogs' | 'collections';
+export interface HomeDraft {
+  catalogs: CatalogDef[];
+  collections: Collection[];
+}
 
-export interface ProfileDraft<K extends Field> {
+const BLOCK_ID = 'home';
+
+export interface ProfileDraft {
   slug: string | null;
   detail: ProfileDetail | null;
-  draft: NonNullable<Profile[K]>;
-  setDraft: Dispatch<SetStateAction<NonNullable<Profile[K]>>>;
+  draft: HomeDraft;
+  setDraft: Dispatch<SetStateAction<HomeDraft>>;
   dirty: boolean;
   /** Shown instead of the page while there is nothing to edit (loading, error, no profiles). */
   placeholder: ReactElement | null;
   saveBar: ReactElement | null;
 }
 
-export function useProfileDraft<K extends Field>(field: K): ProfileDraft<K> {
+const savedOf = (d: ProfileDetail): HomeDraft => ({ catalogs: d.profile.catalogs, collections: d.profile.collections ?? [] });
+
+export function useProfileDraft(): ProfileDraft {
   const { t } = useI18n();
   const { current, list, error: listError, reload: reloadList } = useProfiles();
   const [detail, setDetail] = useState<ProfileDetail | null>(null);
-  const [draft, setDraft] = useState<NonNullable<Profile[K]>>([] as NonNullable<Profile[K]>);
+  const [draft, setDraft] = useState<HomeDraft>({ catalogs: [], collections: [] });
   const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
-
-  const savedOf = useCallback((d: ProfileDetail) => (d.profile[field] ?? []) as NonNullable<Profile[K]>, [field]);
 
   const load = useCallback(() => {
     if (!current) return;
@@ -45,10 +50,10 @@ export function useProfileDraft<K extends Field>(field: K): ProfileDraft<K> {
         setDraft(savedOf(d));
       })
       .catch(() => setLoadError(true));
-  }, [current, savedOf]);
+  }, [current]);
   useEffect(load, [load]);
 
-  const dirty = useMemo(() => detail !== null && JSON.stringify(draft) !== JSON.stringify(savedOf(detail)), [draft, detail, savedOf]);
+  const dirty = useMemo(() => detail !== null && JSON.stringify(draft) !== JSON.stringify(savedOf(detail)), [draft, detail]);
 
   // Unsaved changes: ask before leaving the page, the editor or the tab; never auto-reload over them.
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
@@ -59,20 +64,20 @@ export function useProfileDraft<K extends Field>(field: K): ProfileDraft<K> {
     }
   }, [blocker, t]);
   useEffect(() => {
-    blockReload(field, dirty);
+    blockReload(BLOCK_ID, dirty);
     if (!dirty) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [dirty, field]);
-  useEffect(() => () => blockReload(field, false), [field]);
+  }, [dirty]);
+  useEffect(() => () => blockReload(BLOCK_ID, false), []);
 
   const save = async () => {
     if (!detail || !current) return;
     setSaving(true);
     setSaveError(null);
     try {
-      const profile = { ...detail.profile, [field]: draft };
+      const profile = { ...detail.profile, catalogs: draft.catalogs, collections: draft.collections };
       const r = await api<{ updatedAt: number; rows: Row[]; collectionsSync: ProfileDetail['collectionsSync'] }>(`/profiles/${current.slug}`, {
         method: 'PUT',
         body: { profile, updatedAt: detail.updatedAt },

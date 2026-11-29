@@ -1,21 +1,24 @@
-// Home rows of the profile: order (drag), visibility, poster preview, new and edited rows. Changes stay local until
-// "Save".
+// The profile's home: rows and collections in one list (order by dragging), visibility, poster preview, new and
+// edited rows; a collection opens in a large panel. Changes stay local until "Save".
 import { useEffect, useState } from 'react';
 import {
   DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent,
 } from '@dnd-kit/core';
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { ChevronDown, Eye, EyeOff, GripVertical, Pencil, Plus, RefreshCw } from 'lucide-react';
+import { ChevronDown, Eye, EyeOff, GripVertical, Layers, Pencil, Plus, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { api, type Builtins, type CatalogDef, type Kind, type Row, type RowStatus } from '../api';
+import { api, type Builtins, type CatalogDef, type Collection, type Folder, type Kind, type Row, type RowStatus } from '../api';
 import { ago } from '../time';
 import { reasonText, useI18n } from '../i18n';
 import { useProfileDraft } from '../draft';
 import { PosterStrip } from '../components/PosterStrip';
 import { InfoTip } from '../components/InfoTip';
 import { RowEditor, Segmented, keyOf } from '../components/RowEditor';
-import { BTN_GHOST, BTN_PRIMARY, H1 } from '../ui';
+import { CollectionCard, CollectionPanel } from '../components/CollectionPanel';
+import { CollectionEditor } from '../components/CollectionEditors';
+import { compose, decompose, itemId, withRowAtEnd, type HomeItem } from '../homeOrder';
+import { BTN_GHOST, BTN_PRIMARY, BTN_SECONDARY, H1 } from '../ui';
 
 /** Saved definition without its place in the home: tells whether a row was edited since the last save. */
 const sourceKey = (c?: CatalogDef) => {
@@ -156,8 +159,9 @@ function HiddenRow({ def, row, fallbackName, onToggle, onEdit, status }: Pick<Ro
 }
 
 export default function Home() {
-  const { t } = useI18n();
-  const { slug, detail, draft, setDraft, placeholder, saveBar } = useProfileDraft('catalogs');
+  const { t, lang } = useI18n();
+  const { slug, detail, draft: home, setDraft: setHome, placeholder, saveBar } = useProfileDraft();
+  const draft = home.catalogs;
   const [builtins, setBuiltins] = useState<Builtins | null>(null);
   // Open row editors, innermost last: the row as it was when opened, null for a new row (kept while the popup animates out).
   const [editors, setEditors] = useState<{ editing: CatalogDef | null }[]>([]);
@@ -167,7 +171,33 @@ export default function Home() {
   const [refreshing, setRefreshing] = useState<Set<string>>(new Set());
   const [nonces, setNonces] = useState<Map<string, number>>(new Map());
   const [filter, setFilter] = useState<'all' | Kind>('all');
+  // Collection open in the panel, and the "new collection" popup.
+  const [panel, setPanel] = useState<string | null>(null);
+  const [newCollection, setNewCollection] = useState(false);
+  const [covers, setCovers] = useState<Record<string, string>>({});
   const updatedAt = detail?.updatedAt;
+
+  // Covers of saved folders. They are drawn in the background after a change: ask again while some are missing.
+  useEffect(() => {
+    if (!slug || updatedAt === undefined) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const fetchCovers = (attempt: number) =>
+      api<{ covers: Record<string, string>; pending: boolean }>(`/profiles/${slug}/covers`)
+        .then((r) => {
+          if (!live) return;
+          setCovers(r.covers);
+          if (r.pending && attempt < 6) timer = setTimeout(() => fetchCovers(attempt + 1), 5000);
+        })
+        .catch(() => {
+          /* tiles show the title */
+        });
+    fetchCovers(0);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [slug, updatedAt]);
 
   useEffect(() => {
     if (!slug) return;
@@ -216,44 +246,67 @@ export default function Home() {
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
+  /** Changes to the list and to the rows together: the collections' places follow the rows around them. */
+  const change = (f: (items: HomeItem[], catalogs: CatalogDef[]) => { items: HomeItem[]; catalogs: CatalogDef[] }) =>
+    setHome((h) => {
+      const next = f(compose(h), h.catalogs);
+      return decompose(next.items, next.catalogs, h.collections);
+    });
+  const setCollections = (f: (c: Collection[]) => Collection[]) => setHome((h) => ({ ...h, collections: f(h.collections) }));
+
+  // A collection dragged below a row is no longer pinned to the top.
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     if (!over || active.id === over.id) return;
-    setDraft((d) => {
-      const from = d.findIndex((c) => keyOf(c) === active.id);
-      const to = d.findIndex((c) => keyOf(c) === over.id);
-      return from < 0 || to < 0 ? d : arrayMove(d, from, to);
+    setHome((h) => {
+      const items = compose(h);
+      const from = items.findIndex((it) => itemId(it) === active.id);
+      const to = items.findIndex((it) => itemId(it) === over.id);
+      if (from < 0 || to < 0) return h;
+      const moved = arrayMove(items, from, to);
+      const it = moved[to]!;
+      const unpin = it.kind === 'collection' && moved.slice(0, to).some((x) => x.kind === 'row');
+      const collections = unpin ? h.collections.map((c) => (c.id === it.id ? { ...c, pinToTop: false } : c)) : h.collections;
+      return decompose(moved, h.catalogs, collections);
     });
   };
 
-  // Hiding keeps the catalog where it is in the profile; showing it again puts it at the end of the home.
+  // Hiding keeps the catalog where it is in the profile; showing it again puts it after the last row of the home.
   const toggle = (key: string, on: boolean) =>
-    setDraft((d) => {
+    change((items, d) => {
       const i = d.findIndex((c) => keyOf(c) === key);
-      if (i < 0) return d;
+      if (i < 0) return { items, catalogs: d };
       const { home: _home, ...rest } = d[i]!;
-      if (!on) return d.map((c, j) => (j === i ? { ...rest, home: false } : c));
+      if (!on) return { items: items.filter((it) => !(it.kind === 'row' && it.key === key)), catalogs: d.map((c, j) => (j === i ? { ...rest, home: false } : c)) };
       const others = d.filter((_, j) => j !== i);
       const lastShown = others.findLastIndex((c) => c.home !== false);
-      return [...others.slice(0, lastShown + 1), rest as CatalogDef, ...others.slice(lastShown + 1)];
+      return { items: withRowAtEnd(items, key), catalogs: [...others.slice(0, lastShown + 1), rest as CatalogDef, ...others.slice(lastShown + 1)] };
     });
 
-  // A new row goes at the end of the home; an edited one stays where it is.
+  // A new row goes after the last row of the home; an edited one stays where it is.
   const apply = (editing: CatalogDef | null, def: CatalogDef) =>
-    setDraft((d) => {
+    change((items, d) => {
       const i = editing ? d.findIndex((c) => keyOf(c) === keyOf(editing)) : -1;
-      if (i >= 0) return d.map((c, j) => (j === i ? def : c));
+      if (i >= 0) return { items, catalogs: d.map((c, j) => (j === i ? def : c)) };
       const lastShown = d.findLastIndex((c) => c.home !== false);
-      return [...d.slice(0, lastShown + 1), def, ...d.slice(lastShown + 1)];
+      return {
+        items: def.home === false ? items : withRowAtEnd(items, keyOf(def)),
+        catalogs: [...d.slice(0, lastShown + 1), def, ...d.slice(lastShown + 1)],
+      };
     });
 
-  const remove = (key: string) => setDraft((d) => d.filter((c) => keyOf(c) !== key));
+  const remove = (key: string) =>
+    change((items, d) => ({ items: items.filter((it) => !(it.kind === 'row' && it.key === key)), catalogs: d.filter((c) => keyOf(c) !== key) }));
+
+  // A new collection goes at the end of the home and opens, to add its folders.
+  const addCollection = (col: Collection) => {
+    setCollections((d) => [...d, col]);
+    setPanel(col.id);
+  };
 
   /** Merged rows and collection folders that use a row. */
   const usedBy = (def: CatalogDef) => {
     const merged = draft.filter((c) => c.type === def.type && Array.isArray(c.source.members) && (c.source.members as string[]).includes(def.id)).length;
-    type Folder = { catalogSources?: { type: string; catalogId: string }[] };
-    const collections = (detail?.profile.collections ?? []) as { folders?: Folder[] }[];
-    const folders = collections
+    const folders = home.collections
       .flatMap((col) => col.folders ?? [])
       .filter((f) => f.catalogSources?.some((s) => s.type === def.type && s.catalogId === def.id)).length;
     return merged + folders;
@@ -267,16 +320,46 @@ export default function Home() {
   const editedDraft = (c: CatalogDef) => (sourceKey(c) !== sourceKey(saved.get(keyOf(c))) ? draft : undefined);
   const shown = draft.filter((c) => c.home !== false);
   const hidden = draft.filter((c) => c.home === false);
+  const byKey = new Map(draft.map((c) => [keyOf(c), c]));
+  const byId = new Map(home.collections.map((c) => [c.id, c]));
 
   const byType = (c: CatalogDef) => filter === 'all' || c.type === filter;
+  // Collections have no type: shown with "All" only.
+  const list = compose(home).filter((it) => (it.kind === 'row' ? byType(byKey.get(it.key)!) : filter === 'all'));
+
+  // A cover drawn for the saved folder no longer matches once its title, shape or catalogs change.
+  const savedFolders = new Map((detail.profile.collections ?? []).flatMap((c) => c.folders).map((f) => [f.id, JSON.stringify(f)]));
+  const coverOf = (f: Folder) => (savedFolders.get(f.id) === JSON.stringify(f) ? covers[f.id] : undefined);
+  const coversFor = (col: Collection) => Object.fromEntries(col.folders.flatMap((f) => (coverOf(f) ? [[f.id, coverOf(f)!]] : [])));
+  const sync = detail.collectionsSync;
 
   return (
     <div className="flex flex-col">
       <div className="flex flex-wrap items-end gap-x-4 gap-y-4">
-        <h1 className={`${H1} flex items-baseline gap-3`}>
-          {t('home.title')}
-          <span className="font-sans text-sm font-medium tracking-normal text-gray-500 dark:text-gray-400">{t('home.count', { n: shown.length })}</span>
-        </h1>
+        <div className="min-w-0">
+          <h1 className={`${H1} flex flex-wrap items-baseline gap-x-3`}>
+            {t('home.title')}
+            <span className="font-sans text-sm font-medium tracking-normal text-gray-500 dark:text-gray-400">
+              {t('home.count', { n: shown.length })}
+              {home.collections.length > 0 ? ` · ${t('home.count_collections', { n: home.collections.length })}` : ''}
+            </span>
+          </h1>
+          {/* Nuvio keeps its own copy of the collections: say when it is out of date. */}
+          {home.collections.length > 0 &&
+            (sync?.current ? (
+              <p className="mt-2 flex items-center gap-2 text-[13px] text-gray-400">
+                <span className="w-[7px] h-[7px] rounded-full bg-emerald-500" />
+                {t('collections.sync_ok')}
+                <InfoTip label={t('collections.sync_ok')}>{t('collections.synced', { x: ago(sync.at, lang) })}</InfoTip>
+              </p>
+            ) : (
+              <p className="mt-2 flex items-center gap-2 text-[13px] text-amber-300">
+                <span className="w-[7px] h-[7px] rounded-full bg-amber-500" />
+                <Link to="/install" className="hover:underline underline-offset-2">{t('collections.sync_old')}</Link>
+                <InfoTip label={t('collections.sync_old')}>{sync ? t('collections.outdated', { x: ago(sync.at, lang) }) : t('collections.never_synced')}</InfoTip>
+              </p>
+            ))}
+        </div>
         <div className="w-full sm:w-auto sm:ml-auto flex items-center justify-between gap-2.5">
           <Segmented
             value={filter}
@@ -287,16 +370,27 @@ export default function Home() {
               { value: 'series', label: t('type.series') },
             ]}
           />
-          <button className={BTN_PRIMARY} onClick={() => setEditor({ editing: null })} aria-label={t('home.new_row')}>
-            <Plus size={18} strokeWidth={2.4} /> <span className="hidden sm:inline">{t('home.row')}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button className={BTN_SECONDARY} onClick={() => setNewCollection(true)} aria-label={t('collections.new')} title={t('collections.new')}>
+              <Layers size={17} /> <span className="hidden sm:inline">{t('home.collection')}</span>
+            </button>
+            <button className={BTN_PRIMARY} onClick={() => setEditor({ editing: null })} aria-label={t('home.new_row')}>
+              <Plus size={18} strokeWidth={2.4} /> <span className="hidden sm:inline">{t('home.row')}</span>
+            </button>
+          </div>
         </div>
       </div>
 
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-        <SortableContext items={shown.filter(byType).map(keyOf)} strategy={verticalListSortingStrategy}>
+        <SortableContext items={list.map(itemId)} strategy={verticalListSortingStrategy}>
           <ul className="mt-6 stagger flex flex-col gap-3">
-            {shown.filter(byType).map((c, i) => (
+            {list.map((it, i) => {
+              if (it.kind === 'collection') {
+                const col = byId.get(it.id)!;
+                return <CollectionCard key={itemId(it)} index={i} col={col} covers={coversFor(col)} onOpen={() => setPanel(col.id)} />;
+              }
+              const c = byKey.get(it.key)!;
+              return (
               <RowCard
                 key={keyOf(c)}
                 index={i}
@@ -313,7 +407,8 @@ export default function Home() {
                 onRefresh={() => void refresh(c)}
                 nonce={nonces.get(keyOf(c))}
               />
-            ))}
+              );
+            })}
           </ul>
         </SortableContext>
       </DndContext>
@@ -354,6 +449,20 @@ export default function Home() {
           onEditMember={(def) => setEditors((e) => [...e.slice(0, level + 1), { editing: def }])}
         />
       ))}
+
+      {panel && (
+        <CollectionPanel
+          slug={slug}
+          id={panel}
+          collections={home.collections}
+          setCollections={setCollections}
+          covers={coversFor(byId.get(panel) ?? { id: '', title: '', folders: [] })}
+          catalogs={detail.profile.catalogs}
+          builtins={builtins}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {newCollection && <CollectionEditor onApply={addCollection} onClose={() => setNewCollection(false)} />}
 
       {saveBar}
     </div>

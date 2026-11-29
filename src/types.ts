@@ -83,7 +83,14 @@ export interface Profile {
 
 export interface NuvioCatalogSource { addonId: string; type: string; catalogId: string; genre: string | null }
 export interface NuvioFolder { id: string; title: string; catalogSources: NuvioCatalogSource[]; [k: string]: unknown }
-export interface NuvioCollection { id: string; title: string; folders: NuvioFolder[]; [k: string]: unknown }
+export interface NuvioCollection {
+  id: string;
+  title: string;
+  folders: NuvioFolder[];
+  /** Place in the home: number of home rows above it (none: after the last row). MyShelf's own, not sent to Nuvio. */
+  homePosition?: number;
+  [k: string]: unknown;
+}
 
 export interface Ctx {
   language: string;

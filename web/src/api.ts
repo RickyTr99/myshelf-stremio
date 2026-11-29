@@ -61,6 +61,8 @@ export interface Collection {
   id: string;
   title: string;
   pinToTop?: boolean;
+  /** Place in the home: number of home rows above it (none: after the last row). */
+  homePosition?: number;
   showAllTab?: boolean;
   focusGlowEnabled?: boolean;
   viewMode?: ViewMode;
