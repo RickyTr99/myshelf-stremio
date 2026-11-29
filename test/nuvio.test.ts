@@ -2,7 +2,8 @@ import { stubFetch } from './helpers.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadProfile, saveProfile } from '../src/profile/store.ts';
-import { mergeAddons, mergeCollections, mergeHomeOrder, nuvioLink, nuvioPush, nuvioStatus, nuvioUnlink, type HomeItem } from '../src/nuvio.ts';
+import { deleteSetting, getSetting, setSetting } from '../src/db.ts';
+import { mergeAddons, mergeCollections, mergeHomeOrder, nuvioAccounts, nuvioAddAccount, nuvioProfiles, nuvioPush, nuvioRemoveAccount, nuvioTargets, type HomeItem } from '../src/nuvio.ts';
 import type { NuvioCollection, Profile } from '../src/types.ts';
 
 const col = (id: string, addonId: string, pinToTop = false): NuvioCollection => ({
@@ -78,26 +79,46 @@ const profile: Profile = {
   ],
 };
 
-test('link, push to a Nuvio profile, unlink', async () => {
+test('the first version\'s single account becomes the first of the list, with its chosen profiles', () => {
+  setSetting('nuvio.session', JSON.stringify({ email: 'old@example.com', access: 'a', refresh: 'r', expires: 0 }));
+  setSetting('nuvio.targets.legacy', JSON.stringify([2, 3]));
+  const [acc] = nuvioAccounts();
+  assert.equal(acc?.email, 'old@example.com');
+  assert.equal(getSetting('nuvio.session'), undefined);
+  assert.deepEqual(nuvioTargets('legacy').targets, [{ account: acc!.id, profile: 2 }, { account: acc!.id, profile: 3 }]);
+  deleteSetting('nuvio.accounts');
+  deleteSetting('nuvio.targets.legacy');
+});
+
+test('two accounts: push to both, an expired session fails only its own profiles', async () => {
   const sp = saveProfile('nuvio-push', profile);
   const lp = loadProfile(sp.token)!;
   const writes: Record<string, unknown> = {};
-  let refreshed = 0;
+  // Account A: password "pw", access tokens a1/a2; account B: "pw2", its token is refused later.
+  let bRefused = false;
   const f = stubFetch(async (url, init) => {
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    const auth = (init?.headers as Record<string, string>).Authorization ?? '';
     assert.equal((init?.headers as Record<string, string>).apikey?.startsWith('sb_publishable_'), true);
     if (url.pathname === '/auth/v1/token') {
       if (url.searchParams.get('grant_type') === 'password') {
-        if (body.password !== 'pw') return new Response('{"error_description":"Invalid login credentials"}', { status: 400 });
-        return { access_token: 'acc', refresh_token: 'ref1', expires_in: 0 };
+        if (body.email.toLowerCase() === 'a@example.com' && body.password === 'pw') return { access_token: 'a1', refresh_token: 'ra1', expires_in: 0 };
+        if (body.email === 'b@example.com' && body.password === 'pw2') return { access_token: 'b1', refresh_token: 'rb1', expires_in: 0 };
+        return new Response('{"error_description":"Invalid login credentials"}', { status: 400 });
       }
-      refreshed++;
-      assert.equal(body.refresh_token, 'ref1');
-      return { access_token: 'acc2', refresh_token: 'ref2', expires_in: 3600 };
+      if (body.refresh_token === 'ra1') return { access_token: 'a2', refresh_token: 'ra2', expires_in: 3600 };
+      if (body.refresh_token === 'rb1') return { access_token: 'b2', refresh_token: 'rb2', expires_in: 3600 };
+      return new Response('{"error_description":"Invalid Refresh Token"}', { status: 400 });
     }
     if (url.pathname === '/auth/v1/logout') return new Response(null, { status: 204 });
-    assert.equal((init?.headers as Record<string, string>).Authorization, 'Bearer acc2');
-    if (url.pathname === '/rest/v1/rpc/sync_pull_profiles') return [{ profile_index: 1, name: 'Main' }, { profile_index: 2, name: 'Kid', uses_primary_addons: true }];
+    if (url.pathname === '/rest/v1/rpc/get_avatar_catalog') return [{ id: 'cat', storage_path: 'animals/cat.png', bg_color: '#123456' }];
+    const who = auth.startsWith('Bearer a') ? 'A' : 'B';
+    if (bRefused && who === 'B') return new Response('{"message":"JWT expired"}', { status: 401 });
+    if (url.pathname === '/rest/v1/rpc/sync_pull_profiles') {
+      return who === 'A'
+        ? [{ profile_index: 1, name: 'Main', avatar_id: 'cat' }, { profile_index: 2, name: 'Kid', uses_primary_addons: true }]
+        : [{ profile_index: 1, name: 'Other house' }];
+    }
     if (url.pathname === '/rest/v1/addons') {
       assert.equal(url.searchParams.get('profile_id'), 'eq.1');
       return [{ url: 'https://other/manifest.json', name: 'Other', enabled: true, sort_order: 0 }];
@@ -108,33 +129,48 @@ test('link, push to a Nuvio profile, unlink', async () => {
       return [{ settings_json: { items: [row('someone', 'x', 0)] } }];
     }
     if (url.pathname.startsWith('/rest/v1/rpc/sync_push_')) {
-      writes[`${url.pathname.slice(23)}:${body.p_profile_id}`] = body;
+      writes[`${who}:${url.pathname.slice(23)}:${body.p_profile_id}`] = body;
       return new Response(null, { status: 204 });
     }
     throw new Error(`unexpected ${url.pathname}`);
   });
   try {
-    await assert.rejects(nuvioLink('me@example.com', 'wrong'), { code: 'invalid' });
-    assert.equal(nuvioStatus().linked, false);
-    await nuvioLink('me@example.com', 'pw');
-    assert.deepEqual(nuvioStatus(), { linked: true, email: 'me@example.com', server: '', customKey: false });
+    await assert.rejects(nuvioAddAccount('a@example.com', 'wrong'), { code: 'invalid' });
+    assert.equal(nuvioAccounts().length, 0);
+    const a = await nuvioAddAccount('a@example.com', 'pw');
+    const b = await nuvioAddAccount('b@example.com', 'pw2');
+    // The same email again logs in again, it is not a second account.
+    assert.equal((await nuvioAddAccount('A@example.com', 'pw')).id, a.id);
+    assert.deepEqual(nuvioAccounts().map((x) => x.email), ['A@example.com', 'b@example.com']);
 
-    const results = await nuvioPush(lp, [1, 2], 'https://shelf.example');
-    assert.equal(refreshed, 1);
-    assert.deepEqual(results.map((r) => [r.index, r.ok, r.addon]), [[1, true, 'added'], [2, true, 'shared_missing']]);
+    const profiles = await nuvioProfiles(a.id);
+    assert.equal(profiles[0]!.avatar, 'https://api.nuvio.tv/storage/v1/object/public/avatars/animals/cat.png');
+    assert.equal(profiles[0]!.color, '#123456');
+
+    const results = await nuvioPush(lp, [{ account: a.id, profile: 1 }, { account: a.id, profile: 2 }, { account: b.id, profile: 1 }], 'https://shelf.example');
+    assert.deepEqual(results.map((r) => [r.account === a.id ? 'A' : 'B', r.profile, r.ok, r.addon]), [['A', 1, true, 'added'], ['A', 2, true, 'shared_missing'], ['B', 1, true, 'added']]);
     // Addons: written only for the profile that has its own.
-    assert.deepEqual((writes['addons:1'] as { p_addons: Array<{ url: string }> }).p_addons.map((a) => a.url), ['https://other/manifest.json', `https://shelf.example/${sp.token}/manifest.json`]);
-    assert.equal(writes['addons:2'], undefined);
-    const cols = (writes['collections:2'] as { p_collections_json: NuvioCollection[] }).p_collections_json;
+    assert.deepEqual((writes['A:addons:1'] as { p_addons: Array<{ url: string }> }).p_addons.map((x) => x.url), ['https://other/manifest.json', `https://shelf.example/${sp.token}/manifest.json`]);
+    assert.equal(writes['A:addons:2'], undefined);
+    const cols = (writes['A:collections:2'] as { p_collections_json: NuvioCollection[] }).p_collections_json;
     assert.deepEqual(cols.map((c) => c.id), ['studios', 'user']);
     assert.equal(cols[0]!.folders[0]!.catalogSources[0]!.addonId, 'community.myshelf.nuvio-push');
-    const home = (writes['home_catalog_settings:1'] as { p_settings_json: { items: HomeItem[] } }).p_settings_json.items;
+    const home = (writes['B:home_catalog_settings:1'] as { p_settings_json: { items: HomeItem[] } }).p_settings_json.items;
     // Only home rows (not the hidden catalog nor search) and the pinned collection first.
     assert.deepEqual(home.map(label), ['c:studios', 'community.myshelf.nuvio-push:pop', 'someone:x']);
+    assert.equal(nuvioTargets('nuvio-push').targets.length, 3);
+    assert.equal(nuvioTargets('nuvio-push').pushed?.results.length, 3);
 
-    await nuvioUnlink();
-    assert.equal(nuvioStatus().linked, false);
-    await assert.rejects(nuvioPush(lp, [1], 'https://shelf.example'), { code: 'auth' });
+    // B's session is refused: its profile fails with "auth", A still works; B can log in again.
+    bRefused = true;
+    const again = await nuvioPush(lp, [{ account: a.id, profile: 1 }, { account: b.id, profile: 1 }], 'https://shelf.example');
+    assert.deepEqual(again.map((r) => [r.ok, r.error]), [[true, undefined], [false, 'auth']]);
+    assert.equal(nuvioAccounts().find((x) => x.id === b.id)?.expired, true);
+
+    assert.equal(await nuvioRemoveAccount(b.id), true);
+    assert.deepEqual(nuvioAccounts().map((x) => x.id), [a.id]);
+    // Targets of a removed account are forgotten.
+    assert.deepEqual(nuvioTargets('nuvio-push').targets, [{ account: a.id, profile: 1 }]);
   } finally {
     f.restore();
   }

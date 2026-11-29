@@ -133,7 +133,8 @@
     "stremio_1": "Premi Apri in Stremio, oppure incolla l'indirizzo nella ricerca degli addon",
     "stremio_2": "Conferma Installa",
     "stremio_3": "Le righe compaiono in Home e in Scopri",
-    "stremio_note": "Stremio non legge le collection: restano una funzione di Nuvio."
+    "stremio_note": "Stremio non legge le collection: restano una funzione di Nuvio.",
+    "manual": "Installazione manuale"
   },
   "footer": {
     "tmdb": "Questo prodotto usa l'API di TMDB ma non è approvato né certificato da TMDB.",
@@ -449,25 +450,29 @@
     "anticipated": "Più attesi"
   },
   "nuvio": {
-    "account": "Account Nuvio",
-    "account_hint": "La password va solo a Nuvio, MyShelf tiene la sessione. Serve per Invia a Nuvio in Installa.",
+    "account_hint": "La password va solo a Nuvio: MyShelf tiene la sessione. Puoi collegare più account.",
     "email": "Email",
-    "link": "Collega Nuvio",
-    "relink": "Ricollega Nuvio",
+    "link": "Collega account",
+    "link_title": "Collega Nuvio",
+    "relink": "Accedi di nuovo",
+    "relink_short": "Accedi",
     "unlink": "Scollega",
-    "unlink_confirm": "Scollegare l'account Nuvio? Ciò che è già in Nuvio resta.",
+    "unlink_confirm": "Scollegare {x}? Ciò che è già in Nuvio resta.",
     "server": "Server",
     "advanced": "Avanzate",
     "advanced_hint": "Solo per un server Nuvio self-hosted: indirizzo e chiave pubblica del tuo server.",
-    "key": "Chiave pubblica (facoltativa)",
-    "key_custom": "Chiave pubblica impostata",
-    "push_title": "Invia a Nuvio",
+    "key": "Chiave pubblica",
+    "send_title": "Invia a Nuvio",
     "push_hint": "Installa l'addon, sostituisce le collection di MyShelf e scrive l'ordine della home nei profili scelti. Gli altri addon e le collection create in Nuvio restano. Riapri l'app per vederlo; riordinare dall'app cambia l'ordine finché non invii di nuovo.",
-    "profiles": "Profili Nuvio",
-    "send": "Invia",
+    "none": "Nessun account Nuvio collegato",
+    "add": "Aggiungi account",
+    "linked": "Collegato",
+    "expired": "Sessione scaduta",
+    "unreachable": "Non raggiungibile",
+    "send_one": "Invia",
+    "send_n": "Invia a {n} profili",
     "sent": "Inviato {x}",
-    "result": "{rows} righe, {collections} collection",
-    "shared_missing": "usa gli addon di {x}: installa MyShelf lì",
-    "expired": "Sessione Nuvio scaduta"
+    "failed": "Errore",
+    "shared_missing": "usa gli addon di {x}: installa MyShelf lì"
   }
 }

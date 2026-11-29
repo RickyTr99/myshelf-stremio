@@ -19,7 +19,7 @@ import { ACCENTS, useAccent, type Accent } from '../accent';
 import { Select } from '../components/Select';
 import { LANGUAGES, REGIONS, browserLocale, displayName } from '../regions';
 import { KeyRow, type KeyName, type KeyStatus } from '../components/KeyRow';
-import { NuvioAccount } from '../components/Nuvio';
+import { NuvioAccounts } from '../components/Nuvio';
 
 
 function Section({ title, children }: { title?: string; children: React.ReactNode }) {
@@ -508,7 +508,7 @@ export default function Settings() {
             {current.id === 'profile' && <ProfileForm part="profile" />}
             {current.id === 'details' && <ProfileForm part="details" />}
             {current.id === 'keys' && <KeysSection />}
-            {current.id === 'nuvio' && <NuvioAccount />}
+            {current.id === 'nuvio' && <NuvioAccounts />}
             {current.id === 'profiles' && (
               <>
                 <NewProfileSection />

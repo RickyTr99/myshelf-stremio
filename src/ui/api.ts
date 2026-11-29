@@ -25,7 +25,7 @@ import { getMeta } from '../meta/index.ts';
 import { tmdbGet } from '../sources/tmdb.ts';
 import { catalogFailure, catalogLastGood, clientStatus, collectionsHash, collectionsServed, sourcesStatus, startedAt } from '../status.ts';
 import { buildCollections } from '../addon/manifest.ts';
-import { NuvioError, nuvioLink, nuvioProfiles, nuvioPush, nuvioStatus, nuvioTargets, nuvioUnlink } from '../nuvio.ts';
+import { NuvioError, nuvioAccounts, nuvioAddAccount, nuvioProfiles, nuvioPush, nuvioRemoveAccount, nuvioTargets } from '../nuvio.ts';
 import { recordCollectionsServed } from '../status.ts';
 
 const PREVIEW_MAX = 20;
@@ -395,61 +395,81 @@ export function apiRoutes(app: FastifyInstance): void {
     return { ok: true };
   });
 
-  // Nuvio account (Settings → Nuvio) and "Send to Nuvio" (Install). A lost Nuvio session answers 409, not 401:
-  // 401 means the editor's own session.
+  // Nuvio accounts (Settings → Nuvio) and "Send to Nuvio" (Install). A refused Nuvio login answers 422, Nuvio down 502;
+  // never 401, which means the editor's own session.
   const nuvioFail = (reply: import('fastify').FastifyReply, e: unknown) => {
     if (!(e instanceof NuvioError)) throw e;
     const status = e.code === 'auth' ? 409 : e.code === 'invalid' ? 422 : 502;
     return reply.code(status).send({ error: e.code === 'api' ? e.message : e.code });
   };
 
-  app.get('/api/nuvio', async () => nuvioStatus());
+  app.get('/api/nuvio', async () => ({ accounts: nuvioAccounts() }));
 
-  app.post<{ Body: { email?: unknown; password?: unknown; server?: unknown; key?: unknown } }>('/api/nuvio/link', async (req, reply) => {
-    const { email, password, server, key } = req.body ?? {};
-    if (typeof email !== 'string' || !email.trim() || typeof password !== 'string' || !password || password.length > 512) {
+  app.post<{ Body: { email?: unknown; password?: unknown; server?: unknown; key?: unknown } }>('/api/nuvio/accounts', async (req, reply) => {
+    const { email, password, server = '', key = '' } = req.body ?? {};
+    if (typeof email !== 'string' || !email.trim() || email.length > 320 || typeof password !== 'string' || !password || password.length > 512) {
       return reply.code(400).send({ error: 'email and password required' });
     }
-    if (server !== undefined && (typeof server !== 'string' || (server && !/^https?:\/\/[^/\s]+[^\s]*$/.test(server)))) return reply.code(400).send({ error: 'server' });
-    if (key !== undefined && (typeof key !== 'string' || /\s/.test(key) || key.length > 1000)) return reply.code(400).send({ error: 'key' });
+    if (typeof server !== 'string' || (server && !/^https:\/\/[^/\s]+[^\s]*$|^http:\/\/[^/\s]+[^\s]*$/.test(server.trim()))) return reply.code(400).send({ error: 'server' });
+    if (typeof key !== 'string' || /\s/.test(key.trim()) || key.length > 1000) return reply.code(400).send({ error: 'key' });
     try {
-      await nuvioLink(email.trim(), password, server as string | undefined, key as string | undefined);
-      return nuvioStatus();
+      const account = await nuvioAddAccount(email.trim(), password, server.trim(), key.trim());
+      return { account, accounts: nuvioAccounts() };
     } catch (e) {
       return nuvioFail(reply, e);
     }
   });
 
-  app.post('/api/nuvio/unlink', async () => {
-    await nuvioUnlink();
-    return nuvioStatus();
+  app.post<{ Params: { id: string } }>('/api/nuvio/accounts/:id/unlink', async (req, reply) => {
+    if (!(await nuvioRemoveAccount(req.params.id))) return reply.code(404).send({ error: 'not found' });
+    return { accounts: nuvioAccounts() };
   });
 
+  // Nuvio profiles of an account (avatars, names), for Settings.
+  app.get<{ Params: { id: string } }>('/api/nuvio/accounts/:id/profiles', async (req, reply) => {
+    if (!nuvioAccounts().some((a) => a.id === req.params.id)) return reply.code(404).send({ error: 'not found' });
+    try {
+      return { profiles: await nuvioProfiles(req.params.id) };
+    } catch (e) {
+      return nuvioFail(reply, e);
+    }
+  });
+
+  // Install: every account with its Nuvio profiles (an account that fails says why), the chosen ones, the last send.
   app.get<{ Params: { slug: string } }>('/api/profiles/:slug/nuvio', async (req, reply) => {
     const sp = getProfileBySlug(req.params.slug);
     if (!sp) return reply.code(404).send({ error: 'not found' });
-    try {
-      return { profiles: await nuvioProfiles(), ...nuvioTargets(sp.slug) };
-    } catch (e) {
-      return nuvioFail(reply, e);
-    }
+    const accounts = await Promise.all(
+      nuvioAccounts().map(async (a) => {
+        if (a.expired) return { ...a, profiles: [] };
+        try {
+          return { ...a, profiles: await nuvioProfiles(a.id) };
+        } catch (e) {
+          if (!(e instanceof NuvioError)) throw e;
+          return { ...a, expired: e.code === 'auth', profiles: [], ...(e.code === 'auth' ? {} : { error: e.message }) };
+        }
+      }),
+    );
+    return { accounts, ...nuvioTargets(sp.slug) };
   });
 
-  app.post<{ Params: { slug: string }; Body: { profiles?: unknown } }>('/api/profiles/:slug/nuvio', async (req, reply) => {
+  app.post<{ Params: { slug: string }; Body: { targets?: unknown } }>('/api/profiles/:slug/nuvio', async (req, reply) => {
     const sp = getProfileBySlug(req.params.slug);
     const lp = sp && loadProfile(sp.token);
     if (!lp) return reply.code(404).send({ error: 'not found' });
-    const profiles = req.body?.profiles;
-    if (!Array.isArray(profiles) || !profiles.length || profiles.length > 6 || !profiles.every((n) => Number.isInteger(n) && n >= 1 && n <= 6)) {
-      return reply.code(400).send({ error: 'profiles' });
+    const raw = req.body?.targets;
+    const ids = new Set(nuvioAccounts().map((a) => a.id));
+    if (!Array.isArray(raw) || !raw.length || raw.length > 60) return reply.code(400).send({ error: 'targets' });
+    const targets: Array<{ account: string; profile: number }> = [];
+    for (const t of raw as Array<{ account?: unknown; profile?: unknown }>) {
+      if (typeof t?.account !== 'string' || !ids.has(t.account) || !Number.isInteger(t.profile) || (t.profile as number) < 1 || (t.profile as number) > 6) {
+        return reply.code(400).send({ error: 'targets' });
+      }
+      if (!targets.some((x) => x.account === t.account && x.profile === t.profile)) targets.push({ account: t.account, profile: t.profile as number });
     }
-    try {
-      const results = await nuvioPush(lp, [...new Set(profiles as number[])], publicBase(req));
-      if (results.some((r) => r.ok)) recordCollectionsServed(sp.slug, collectionsHash(buildCollections(lp)));
-      return { results, ...nuvioTargets(sp.slug) };
-    } catch (e) {
-      return nuvioFail(reply, e);
-    }
+    const results = await nuvioPush(lp, targets, publicBase(req));
+    if (results.some((r) => r.ok)) recordCollectionsServed(sp.slug, collectionsHash(buildCollections(lp)));
+    return { results, accounts: nuvioAccounts(), ...nuvioTargets(sp.slug) };
   });
 
   // Choices for the guided TMDB discover form: genres in the profile's language, streaming services' provider IDs.
