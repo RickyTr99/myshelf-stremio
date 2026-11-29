@@ -2,7 +2,6 @@
   "nav": {
     "home": "Home",
     "install": "Installa",
-    "collections": "Collection",
     "settings": "Impostazioni",
     "details": "Schede",
     "status": "Stato"
@@ -89,7 +88,10 @@
     "row": "Riga",
     "hide": "Nascondi",
     "show": "Mostra",
-    "hidden_count": "{n} nascoste"
+    "hidden_count": "{n} nascoste",
+    "collection": "Collection",
+    "folders": "{n} cartelle",
+    "count_collections": "{n} collection"
   },
   "type": {
     "movie": "Film",
@@ -208,11 +210,8 @@
     "profile": "Righe del profilo"
   },
   "collections": {
-    "title": "Collection",
-    "summary": "{c} collection · {f} cartelle",
     "new": "Nuova collection",
     "new_folder": "Cartella",
-    "empty": "Nessuna collection",
     "folder_empty": "Nessun catalogo",
     "edit_collection": "Modifica collection",
     "new_collection_title": "Nuova collection",

@@ -116,9 +116,13 @@ test('manifest: home rows first, hidden ones require genre, search at the end', 
 });
 
 test('collections point to this addon and drop unavailable sources', () => {
-  const sp = saveProfile('t2', validateProfile(importXperience(exported)));
+  const imported = validateProfile(importXperience(exported));
+  imported.collections![0]!.homePosition = 2;
+  const sp = saveProfile('t2', imported);
   const cols = buildCollections(loadProfile(sp.token)!);
   assert.equal(cols.length, 1);
+  // The place in the home is MyShelf's: not in collections.json.
+  assert.equal('homePosition' in cols[0], false);
   assert.deepEqual(cols[0].folders.map((f) => f.title), ['Guerra', 'Natura', 'Netflix']);
   assert.ok(cols[0].folders.every((f) => f.catalogSources.every((s) => s.addonId === 'community.myshelf.t2')));
 });
@@ -147,6 +151,9 @@ test('collections: IDs, sources and Nuvio enum values are checked, other fields 
   const bad = (cols: unknown, re: RegExp) => assert.throws(() => validateProfile({ ...base, collections: cols }), re);
   bad([{ id: 'c1', title: 'C', folders: [{ ...folder, tileShape: 'PORTRAIT' }] }], /tileShape/);
   bad([{ id: 'c1', title: 'C', viewMode: 'GRID', folders: [] }], /viewMode/);
+  bad([{ id: 'c1', title: 'C', homePosition: -1, folders: [] }], /homePosition/);
+  bad([{ id: 'c1', title: 'C', homePosition: 1.5, folders: [] }], /homePosition/);
+  assert.equal(validateProfile({ ...base, collections: [{ id: 'c1', title: 'C', homePosition: 3, folders: [] }] }).collections![0].homePosition, 3);
   bad([{ id: 'c1', title: 'C', folders: [folder, folder] }], /unique/);
   bad([{ id: 'c1', title: 'C', folders: [{ ...folder, catalogSources: [{ type: 'anime', catalogId: 'x' }] }] }], /catalogSources\[0\]/);
 });

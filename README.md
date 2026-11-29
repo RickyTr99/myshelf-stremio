@@ -19,7 +19,8 @@ provides the details pages. Everything runs in one container, with your own API 
 - **Merged rows and shuffle:** several catalogs in one row; static lists reshuffled every day or week; no duplicates
   across rows if you want.
 - **Collections for Nuvio:** collections and folders, from about 250 ready-made catalogs (genres, studios,
-  franchises, services, networks), with covers drawn by MyShelf from a backdrop and the studio's logo.
+  franchises, services, networks), with covers drawn by MyShelf from a backdrop and the studio's logo. Rows and
+  collections are ordered together in one home list.
 - **Details pages:** movies and series in your language, with episodes, cast, trailers and IMDb rating. Anime get the
   Kitsu IDs stream addons expect, and episode IDs follow IMDb's numbering when it splits seasons differently.
 - **Never an empty home:** every row keeps its last good answer and serves it when a source is down.

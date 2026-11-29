@@ -298,29 +298,54 @@ const collectionItem = (id: string): HomeItem => ({
   addon_id: '', type: '', catalog_id: '', enabled: true, order: 0, custom_title: '', is_collection: true, collection_id: id, key: `collection_${id}`,
 });
 
+/** MyShelf's home entries in the profile's order: a row, or a collection (pinned ones go to the top in Nuvio). */
+export type OurHomeItem = { row: { type: string; id: string } } | { collection: string; pinned: boolean };
+
 /**
- * Home order with MyShelf's entries as in the profile: pinned collections at the top, then the home rows where
- * MyShelf's rows were (right after the pinned ones the first time), then the other collections. Entries of other
- * addons and of collections made in Nuvio keep their order; the settings' other fields are kept.
+ * Home order with MyShelf's entries as in the profile: pinned collections at the top, then rows and the other
+ * collections mixed as in the profile, where MyShelf's rows were (right after the pinned ones the first time).
+ * Entries of other addons and of collections made in Nuvio keep their order; the settings' other fields are kept.
  */
 export function mergeHomeOrder(
   settings: Record<string, unknown> | null | undefined,
-  ours: { addonId: string; rows: Array<{ type: string; id: string }>; collections: Array<{ id: string; pinned: boolean }>; removed: string[] },
+  ours: { addonId: string; items: OurHomeItem[]; removed: string[] },
 ): Record<string, unknown> {
   const items = (Array.isArray(settings?.items) ? (settings.items as HomeItem[]) : []).slice().sort((a, b) => a.order - b.order);
-  const colIds = new Set([...ours.collections.map((c) => c.id), ...ours.removed]);
+  const colIds = new Set([...ours.items.flatMap((it) => ('collection' in it ? [it.collection] : [])), ...ours.removed]);
   const isOurs = (it: HomeItem) => (it.is_collection ? colIds.has(it.collection_id) : it.addon_id === ours.addonId);
   const firstRow = items.findIndex((it) => !it.is_collection && it.addon_id === ours.addonId);
   const others = items.filter((it) => !isOurs(it));
   const at = firstRow < 0 ? 0 : items.slice(0, firstRow).filter((it) => !isOurs(it)).length;
+  const toItem = (it: OurHomeItem) => ('row' in it ? rowItem(ours.addonId, it.row.type, it.row.id) : collectionItem(it.collection));
+  const pinned = (it: OurHomeItem) => 'collection' in it && it.pinned;
   const next = [
-    ...ours.collections.filter((c) => c.pinned).map((c) => collectionItem(c.id)),
+    ...ours.items.filter(pinned).map(toItem),
     ...others.slice(0, at),
-    ...ours.rows.map((r) => rowItem(ours.addonId, r.type, r.id)),
-    ...ours.collections.filter((c) => !c.pinned).map((c) => collectionItem(c.id)),
+    ...ours.items.filter((it) => !pinned(it)).map(toItem),
     ...others.slice(at),
   ].map((it, i) => ({ ...it, order: i }));
   return { ...(settings ?? {}), items: next };
+}
+
+/**
+ * Home rows (those Nuvio shows) and collections (those sent) in the profile's order: a collection goes after the
+ * number of home rows in its `homePosition`, after the last row without one.
+ */
+export function homeSequence(
+  catalogs: Array<{ type: string; id: string; home?: boolean }>,
+  collections: NuvioCollection[],
+  rows: Array<{ type: string; id: string }>,
+): OurHomeItem[] {
+  const served = new Set(rows.map((r) => `${r.type}:${r.id}`));
+  const shown = catalogs.filter((c) => c.home !== false);
+  const place = (c: NuvioCollection) => Math.min(typeof c.homePosition === 'number' ? c.homePosition : shown.length, shown.length);
+  const out: OurHomeItem[] = [];
+  for (let i = 0; i <= shown.length; i++) {
+    for (const c of collections) if (place(c) === i) out.push({ collection: c.id, pinned: c.pinToTop === true });
+    const r = shown[i];
+    if (r && served.has(`${r.type}:${r.id}`)) out.push({ row: { type: r.type, id: r.id } });
+  }
+  return out;
 }
 
 // ---- Push ----
@@ -357,6 +382,8 @@ export async function nuvioPush(p: LoadedProfile, targets: Target[], base: strin
   const rows = buildManifest(p).catalogs
     .filter((c) => c.showInHome !== false && !c.extraRequired?.length)
     .map((c) => ({ type: c.type, id: c.id }));
+  const sent = new Set(ours.map((c) => c.id));
+  const sequence = homeSequence(p.profile.catalogs, (p.profile.collections ?? []).filter((c) => sent.has(c.id)), rows);
   setSetting(targetsKey(p.slug), JSON.stringify(targets));
 
   const one = async (account: string, index: number, list: NuvioProfile[]): Promise<PushResult> => {
@@ -379,12 +406,7 @@ export async function nuvioPush(p: LoadedProfile, targets: Target[], base: strin
     await rpc(account, 'sync_push_collections', { p_profile_id: index, p_collections_json: merged.collections });
 
     const home = (await rpc<Array<{ settings_json?: Record<string, unknown> }>>(account, 'sync_pull_home_catalog_settings', { p_profile_id: index, p_platform: HOME_PLATFORM }))?.[0];
-    const settings = mergeHomeOrder(home?.settings_json, {
-      addonId: ourId,
-      rows,
-      collections: ours.map((c) => ({ id: c.id, pinned: (c as NuvioCollection).pinToTop === true })),
-      removed: merged.removed,
-    });
+    const settings = mergeHomeOrder(home?.settings_json, { addonId: ourId, items: sequence, removed: merged.removed });
     await rpc(account, 'sync_push_home_catalog_settings', { p_profile_id: index, p_platform: HOME_PLATFORM, p_settings_json: settings });
     log.info(`profile "${p.slug}" sent to a Nuvio profile`);
     return { account, profile: index, ok: true, addon, collections: ours.length, rows: rows.length };

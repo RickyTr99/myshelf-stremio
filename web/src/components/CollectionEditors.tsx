@@ -1,5 +1,5 @@
-// Popups of the Collections page: a collection (title, Nuvio display options) and a folder (title, tile, cover,
-// catalogs with a preview). Nothing is saved here: "Apply" changes the page's draft.
+// Popups of a collection (title, Nuvio display options) and of a folder (title, tile, cover, catalogs with a
+// preview). Nothing is saved here: "Apply" changes the home's draft.
 import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react';
 import type { Builtins, CatalogDef, CatalogSource, Collection, Folder, Kind, TileShape, ViewMode } from '../api';
