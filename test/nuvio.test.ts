@@ -110,6 +110,7 @@ test('two accounts: push to both, an expired session fails only its own profiles
   const writes: Record<string, unknown> = {};
   // Account A: password "pw", access tokens a1/a2; account B: "pw2", its token is refused later.
   let bRefused = false;
+  let limited = 0;
   const f = stubFetch(async (url, init) => {
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     const auth = (init?.headers as Record<string, string>).Authorization ?? '';
@@ -137,6 +138,8 @@ test('two accounts: push to both, an expired session fails only its own profiles
       assert.equal(url.searchParams.get('profile_id'), 'eq.1');
       return [{ url: 'https://other/manifest.json', name: 'Other', enabled: true, sort_order: 0 }];
     }
+    // Rate limit: the first pull of collections is refused once, then retried.
+    if (url.pathname === '/rest/v1/rpc/sync_pull_collections' && limited++ === 0) return new Response('{"message":"Too many requests"}', { status: 429, headers: { 'retry-after': '0' } });
     if (url.pathname === '/rest/v1/rpc/sync_pull_collections') return [{ profile_id: body.p_profile_id, collections_json: [col('user', 'someone')] }];
     if (url.pathname === '/rest/v1/rpc/sync_pull_home_catalog_settings') {
       assert.equal(body.p_platform, 'home_catalog_shared');
@@ -163,6 +166,7 @@ test('two accounts: push to both, an expired session fails only its own profiles
 
     const results = await nuvioPush(lp, [{ account: a.id, profile: 1 }, { account: a.id, profile: 2 }, { account: b.id, profile: 1 }], 'https://shelf.example');
     assert.deepEqual(results.map((r) => [r.account === a.id ? 'A' : 'B', r.profile, r.ok, r.addon]), [['A', 1, true, 'added'], ['A', 2, true, 'shared_missing'], ['B', 1, true, 'added']]);
+    assert.equal(limited > 1, true);
     // Addons: written only for the profile that has its own.
     assert.deepEqual((writes['A:addons:1'] as { p_addons: Array<{ url: string }> }).p_addons.map((x) => x.url), ['https://other/manifest.json', `https://shelf.example/${sp.token}/manifest.json`]);
     assert.equal(writes['A:addons:2'], undefined);
