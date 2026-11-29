@@ -127,11 +127,13 @@ export default function Install() {
                   </a>
                   {sync?.current ? (
                     <span className="flex items-center gap-1.5 text-xs text-green-700 dark:text-green-400">
-                      <CheckCircle2 size={14} /> {t('collections.synced', { x: ago(sync.at, lang) })}
+                      <CheckCircle2 size={14} /> {t('collections.sync_ok')}
+                      <InfoTip label={t('collections.sync_ok')}>{t('collections.synced', { x: ago(sync.at, lang) })}</InfoTip>
                     </span>
                   ) : (detail.profile.collections?.length ?? 0) > 0 ? (
                     <span className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400">
-                      <AlertTriangle size={14} /> {sync ? t('collections.outdated', { x: ago(sync.at, lang) }) : t('collections.never_synced')}
+                      <AlertTriangle size={14} /> {t('collections.sync_old')}
+                      <InfoTip label={t('collections.sync_old')}>{sync ? t('collections.outdated', { x: ago(sync.at, lang) }) : t('collections.never_synced')}</InfoTip>
                     </span>
                   ) : null}
                 </div>
@@ -140,6 +142,7 @@ export default function Install() {
 
             <p className="flex items-center gap-2 text-[13px] sm:text-sm text-amber-700 dark:text-amber-400">
               <ShieldAlert size={16} className="shrink-0" /> {t('install.secret')}
+              <InfoTip label={t('install.secret')}>{t('install.secret_info')}</InfoTip>
             </p>
           </div>
 
