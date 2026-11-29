@@ -312,7 +312,7 @@ export default function Details() {
       )}
 
       {!results && state === 'loading' && <div className="flex justify-center py-16 text-gray-400"><Loader2 className="animate-spin" /></div>}
-      {!results && state === 'missing' && <p className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400"><span className="w-[7px] h-[7px] rounded-full bg-gray-400" /> {t('details.missing')}</p>}
+      {!results && state === 'missing' && <p className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400"><span className="w-[7px] h-[7px] rounded-full bg-gray-400" /> {t('details.missing')} <InfoTip label={t('details.missing')}>{t('details.missing_info')}</InfoTip></p>}
       {!results && state === 'error' && <p className="flex items-center gap-2 text-sm text-red-600 dark:text-red-400"><span className="w-[7px] h-[7px] rounded-full bg-red-500" /> {t('common.error')}</p>}
       {!results && state === 'idle' && meta && (
         <>
