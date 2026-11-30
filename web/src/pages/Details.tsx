@@ -1,5 +1,6 @@
-// Details: the page a client gets for a title (meta resource), found by name or by ID. Shows what Nuvio will show,
-// plus every episode's ID, so a missing stream can be traced to the ID the stream addons receive.
+// Preview: the profile as a client shows it. With an empty box, the home (rows and collections in their order); typing,
+// the search rows; a title opens its page (meta resource) with every episode's ID, so a missing stream can be traced
+// to the ID the stream addons receive.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Check, Copy, Loader2, Play, Search, Star, X } from 'lucide-react';
@@ -10,6 +11,7 @@ import { BTN_PRIMARY, H1, INPUT, copyToClipboard } from '../ui';
 import { Segmented } from '../components/RowEditor';
 import { InfoTip } from '../components/InfoTip';
 import { useDragScroll } from '../components/PosterStrip';
+import { HomePreview } from '../components/HomePreview';
 
 const ID_RE = /^(tt\d+|(tmdb|kitsu|mal|anilist|anidb):\d+)$/i;
 
@@ -346,6 +348,8 @@ export default function Details() {
           </div>
         )
       )}
+
+      {current && !id && !query.trim() && <HomePreview slug={current.slug} />}
 
       {!rows && state === 'loading' && <div className="flex justify-center py-16 text-gray-400"><Loader2 className="animate-spin" /></div>}
       {!rows && state === 'missing' && <p className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400"><span className="w-[7px] h-[7px] rounded-full bg-gray-400" /> {t('details.missing')} <InfoTip label={t('details.missing')}>{t('details.missing_info')}</InfoTip></p>}

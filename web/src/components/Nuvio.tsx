@@ -1,6 +1,6 @@
 // Nuvio accounts: link (a popup), manage (Settings → Nuvio) and send a profile to Nuvio profiles (Install). The server
 // writes the addon, the collections and the home order through Nuvio's sync API.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, ChevronDown, ChevronRight, Link2, Minus, Loader2, Plus, RefreshCw, Send, Unlink, X } from 'lucide-react';
 import { ApiError, api } from '../api';
 import { useI18n } from '../i18n';
@@ -36,6 +36,40 @@ function loadFolded(): string[] {
 function saveFolded(ids: string[]) {
   try {
     localStorage.setItem(FOLDED_KEY, JSON.stringify(ids));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+// The last answers about Nuvio (accounts, their profiles, the Install overview), kept in memory and in the browser:
+// pages show them at once, without a spinner, and refresh them in the background, so changes made in Nuvio (a new
+// profile, a renamed one) still show up a moment later.
+const CACHE_KEY = 'myshelf.nuvio.cache';
+const memo: Record<string, unknown> = (() => {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(CACHE_KEY) ?? '{}');
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+})();
+function cached<T>(key: string): T | null {
+  return (memo[key] as T | undefined) ?? null;
+}
+function remember(key: string, value: unknown) {
+  memo[key] = value;
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(memo));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** On logout: the kept copy names the accounts, it doesn't stay in the browser. */
+export function forgetNuvioCache() {
+  for (const k of Object.keys(memo)) delete memo[k];
+  try {
+    localStorage.removeItem(CACHE_KEY);
   } catch {
     /* storage unavailable */
   }
@@ -177,22 +211,17 @@ function UnlinkButton({ account, onDone }: { account: NuvioAccount; onDone: (lis
   );
 }
 
-// Settings → Nuvio is shown from the last answer kept here (no spinner, no fade-in on every visit) and refreshed in
-// the background, so profiles added or renamed in Nuvio still show up a moment later.
-let accountsCache: NuvioAccount[] | null = null;
-const profilesCache = new Map<string, NuvioProfile[]>();
-
 /** One linked account in Settings: status, its Nuvio profiles, log in again, unlink. */
 function AccountCard({ account, onChange, onRelink }: { account: NuvioAccount; onChange: (list: NuvioAccount[]) => void; onRelink: () => void }) {
   const { t } = useI18n();
-  const [profiles, setProfiles] = useState<NuvioProfile[] | null>(() => profilesCache.get(account.id) ?? null);
+  const [profiles, setProfiles] = useState<NuvioProfile[] | null>(() => cached(`profiles:${account.id}`));
   const [failed, setFailed] = useState<'expired' | 'error' | null>(account.expired ? 'expired' : null);
   useEffect(() => {
     if (account.expired) return setFailed('expired');
     setFailed(null);
     api<{ profiles: NuvioProfile[] }>(`/nuvio/accounts/${account.id}/profiles`)
       .then((r) => {
-        profilesCache.set(account.id, r.profiles);
+        remember(`profiles:${account.id}`, r.profiles);
         setProfiles(r.profiles);
       })
       .catch((e) => setFailed(e instanceof ApiError && e.status === 409 ? 'expired' : 'error'));
@@ -242,11 +271,11 @@ function AccountCard({ account, onChange, onRelink }: { account: NuvioAccount; o
 /** Settings → Nuvio: the linked accounts and "Add account". */
 export function NuvioAccounts() {
   const { t } = useI18n();
-  const [accounts, setList] = useState<NuvioAccount[] | null>(accountsCache);
-  const [fresh] = useState(accountsCache === null);
+  const [accounts, setList] = useState<NuvioAccount[] | null>(() => cached('accounts'));
+  const [fresh] = useState(() => cached('accounts') === null);
   const [modal, setModal] = useState<{ email?: string } | null>(null);
   const setAccounts = useCallback((list: NuvioAccount[]) => {
-    accountsCache = list;
+    remember('accounts', list);
     setList(list);
   }, []);
   const load = useCallback(() => {
@@ -290,10 +319,23 @@ export function NuvioAccounts() {
  * Install: send the current profile to Nuvio. Without accounts, the invitation to link one; with accounts, their
  * profiles as tiles to choose, the send button and how the last send went. `onAccounts`: number of linked accounts.
  */
+/** The profiles to send to: the saved choice where still usable, else the first profile of every account. */
+function pickTargets(d: Overview): Target[] {
+  const usable = (t: Target) => d.accounts.some((a) => a.id === t.account && !a.expired && a.profiles.some((p) => p.index === t.profile));
+  const saved = d.targets.filter(usable);
+  return saved.length ? saved : d.accounts.filter((a) => !a.expired && a.profiles[0]).map((a) => ({ account: a.id, profile: a.profiles[0]!.index }));
+}
+
 export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: number) => void }) {
   const { t, lang } = useI18n();
-  const [data, setData] = useState<Overview | null>(null);
-  const [chosen, setChosen] = useState<Target[]>([]);
+  const [data, setData] = useState<Overview | null>(() => cached(`overview:${slug}`));
+  const [chosen, setChosen] = useState<Target[]>(() => (data ? pickTargets(data) : []));
+  // Once the user picks profiles, the background refresh no longer changes the choice.
+  const touched = useRef(false);
+  const choose = (f: (c: Target[]) => Target[]) => {
+    touched.current = true;
+    setChosen(f);
+  };
   const [state, setState] = useState<'idle' | 'busy' | 'error'>('idle');
   const [progress, setProgress] = useState<PushProgress>({});
   const [modal, setModal] = useState<{ email?: string } | null>(null);
@@ -308,19 +350,22 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
   const load = useCallback(() => {
     api<Overview>(`/profiles/${slug}/nuvio`)
       .then((d) => {
+        remember(`overview:${slug}`, d);
         setData(d);
         onAccounts(d.accounts.length);
-        const usable = (t: Target) => d.accounts.some((a) => a.id === t.account && !a.expired && a.profiles.some((p) => p.index === t.profile));
-        const saved = d.targets.filter(usable);
-        // First time: the first profile of every account.
-        setChosen(saved.length ? saved : d.accounts.filter((a) => !a.expired && a.profiles[0]).map((a) => ({ account: a.id, profile: a.profiles[0]!.index })));
+        if (!touched.current) setChosen(pickTargets(d));
       })
       .catch(() => {
-        setData({ accounts: [], targets: [] });
-        onAccounts(0);
+        setData((old) => old ?? { accounts: [], targets: [] });
+        onAccounts(cached<Overview>(`overview:${slug}`)?.accounts.length ?? 0);
       });
   }, [slug, onAccounts]);
   useEffect(load, [load]);
+  // From the kept copy, Install lays out at once (manual install folded or not) without waiting for the refresh.
+  useEffect(() => {
+    const kept = cached<Overview>(`overview:${slug}`);
+    if (kept) onAccounts(kept.accounts.length);
+  }, [slug, onAccounts]);
 
   // While sending, the server's progress is read every 400 ms.
   useEffect(() => {
@@ -339,7 +384,12 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
     setState('busy');
     try {
       const r = await api<Overview & { results: PushResult[]; accounts: NuvioAccount[] }>(`/profiles/${slug}/nuvio`, { method: 'POST', body: { targets: chosen } });
-      setData((d) => d && { ...d, targets: r.targets, pushed: r.pushed, accounts: d.accounts.map((a) => ({ ...a, expired: r.accounts.find((x) => x.id === a.id)?.expired ?? a.expired })) });
+      setData((d) => {
+        if (!d) return d;
+        const next = { ...d, targets: r.targets, pushed: r.pushed, accounts: d.accounts.map((a) => ({ ...a, expired: r.accounts.find((x) => x.id === a.id)?.expired ?? a.expired })) };
+        remember(`overview:${slug}`, next);
+        return next;
+      });
       setState('idle');
     } catch {
       setState('error');
@@ -393,7 +443,7 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
           const all = usable && picked.length === a.profiles.length;
           const some = picked.length > 0 && !all;
           const setAll = () =>
-            setChosen((c) => {
+            choose((c) => {
               const others = c.filter((x) => x.account !== a.id);
               return all ? others : [...others, ...a.profiles.map((p) => ({ account: a.id, profile: p.index }))];
             });
@@ -440,7 +490,7 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
                       key={p.index}
                       type="button"
                       aria-pressed={on}
-                      onClick={() => setChosen((c) => (on ? c.filter((x) => !sameTarget(x, target)) : [...c, target]))}
+                      onClick={() => choose((c) => (on ? c.filter((x) => !sameTarget(x, target)) : [...c, target]))}
                       className={`press relative rounded-xl px-3 pt-4 pb-3 flex flex-col items-center gap-2 text-center transition-colors ${on ? 'bg-accent-400/[0.08] shadow-[0_0_0_1.5px_var(--color-accent-400)]' : 'well hover:bg-white/[0.03]'}`}
                     >
                       {on && (
