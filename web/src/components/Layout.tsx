@@ -2,7 +2,7 @@
 // profile and the settings gear on the right, TMDB (and TVDB, when its key is set) attribution at the end, as their terms require.
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Activity, Check, ChevronDown, Download, Tv, Home as HomeIcon, Settings2 } from 'lucide-react';
+import { Activity, Check, ChevronDown, Download, Search, Home as HomeIcon, Settings2 } from 'lucide-react';
 import { api } from '../api';
 import tmdbLogo from '../assets/tmdb.svg';
 import { useI18n } from '../i18n';
@@ -186,7 +186,7 @@ export default function Layout() {
 
   const items: NavItem[] = [
     { to: '/home', label: t('nav.home'), Icon: HomeIcon },
-    { to: '/preview', label: t('nav.details'), Icon: Tv },
+    { to: '/search', label: t('nav.details'), Icon: Search },
     { to: '/status', label: t('nav.status'), Icon: Activity },
     { to: '/install', label: t('nav.install'), Icon: Download },
   ];
