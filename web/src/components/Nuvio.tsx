@@ -177,16 +177,24 @@ function UnlinkButton({ account, onDone }: { account: NuvioAccount; onDone: (lis
   );
 }
 
+// Settings → Nuvio is shown from the last answer kept here (no spinner, no fade-in on every visit) and refreshed in
+// the background, so profiles added or renamed in Nuvio still show up a moment later.
+let accountsCache: NuvioAccount[] | null = null;
+const profilesCache = new Map<string, NuvioProfile[]>();
+
 /** One linked account in Settings: status, its Nuvio profiles, log in again, unlink. */
 function AccountCard({ account, onChange, onRelink }: { account: NuvioAccount; onChange: (list: NuvioAccount[]) => void; onRelink: () => void }) {
   const { t } = useI18n();
-  const [profiles, setProfiles] = useState<NuvioProfile[] | null>(null);
+  const [profiles, setProfiles] = useState<NuvioProfile[] | null>(() => profilesCache.get(account.id) ?? null);
   const [failed, setFailed] = useState<'expired' | 'error' | null>(account.expired ? 'expired' : null);
   useEffect(() => {
     if (account.expired) return setFailed('expired');
     setFailed(null);
     api<{ profiles: NuvioProfile[] }>(`/nuvio/accounts/${account.id}/profiles`)
-      .then((r) => setProfiles(r.profiles))
+      .then((r) => {
+        profilesCache.set(account.id, r.profiles);
+        setProfiles(r.profiles);
+      })
       .catch((e) => setFailed(e instanceof ApiError && e.status === 409 ? 'expired' : 'error'));
   }, [account.id, account.expired]);
 
@@ -234,11 +242,16 @@ function AccountCard({ account, onChange, onRelink }: { account: NuvioAccount; o
 /** Settings → Nuvio: the linked accounts and "Add account". */
 export function NuvioAccounts() {
   const { t } = useI18n();
-  const [accounts, setAccounts] = useState<NuvioAccount[] | null>(null);
+  const [accounts, setList] = useState<NuvioAccount[] | null>(accountsCache);
+  const [fresh] = useState(accountsCache === null);
   const [modal, setModal] = useState<{ email?: string } | null>(null);
-  const load = useCallback(() => {
-    api<{ accounts: NuvioAccount[] }>('/nuvio').then((r) => setAccounts(r.accounts)).catch(() => setAccounts([]));
+  const setAccounts = useCallback((list: NuvioAccount[]) => {
+    accountsCache = list;
+    setList(list);
   }, []);
+  const load = useCallback(() => {
+    api<{ accounts: NuvioAccount[] }>('/nuvio').then((r) => setAccounts(r.accounts)).catch(() => setList((l) => l ?? []));
+  }, [setAccounts]);
   useEffect(load, [load]);
   if (!accounts) return null;
   return (
@@ -256,7 +269,7 @@ export function NuvioAccounts() {
         </div>
       ) : (
         <>
-          <div className="flex flex-col gap-3 stagger">
+          <div className={`flex flex-col gap-3 ${fresh ? 'stagger' : ''}`}>
             {accounts.map((a) => (
               <AccountCard key={a.id} account={a} onChange={setAccounts} onRelink={() => setModal({ email: a.email })} />
             ))}

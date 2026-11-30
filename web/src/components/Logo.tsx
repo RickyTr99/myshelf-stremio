@@ -2,7 +2,7 @@
 export function LogoMark({ size = 32 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <g className="fill-accent-400 stroke-accent-400">
+      <g className="fill-[oklch(0.68_calc(0.17*var(--accent-c,1))_var(--accent-h,40))] stroke-[oklch(0.68_calc(0.17*var(--accent-c,1))_var(--accent-h,40))]">
         <rect x="2" y="4" width="3.6" height="14.5" rx="1.1" strokeWidth="0" />
         <rect x="7.4" y="4" width="3.6" height="14.5" rx="1.1" strokeWidth="0" />
         <path d="M12.3 4.6 16.4 17.9 21.99 8.89z" strokeWidth="1.2" strokeLinejoin="round" />
