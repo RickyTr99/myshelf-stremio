@@ -192,7 +192,8 @@ export default function Details() {
   const [params, setParams] = useSearchParams();
   const type = (params.get('type') as Kind | null) ?? 'series';
   const id = params.get('id');
-  const [query, setQuery] = useState(id ?? '');
+  const urlQuery = params.get('q') ?? '';
+  const [query, setQuery] = useState(id ?? urlQuery);
   const [idType, setIdType] = useState<Kind>(type);
   const [results, setResults] = useState<FindResult[] | null>(null);
   const [searching, setSearching] = useState(false);
@@ -201,11 +202,30 @@ export default function Details() {
   const input = useRef<HTMLInputElement>(null);
   const isId = ID_RE.test(query.trim());
 
+  // The search box follows the URL (back/forward): the open title's ID, or the search that led to it.
+  useEffect(() => {
+    setQuery(id ?? urlQuery);
+    setIdType(type);
+  }, [id, urlQuery, type]);
+
+  // The typed search goes in the URL (replacing the entry), so going back from a title returns to its results.
+  useEffect(() => {
+    if (isId || query === id) return;
+    const timer = setTimeout(() => {
+      if (query.trim()) {
+        if (query !== urlQuery || id) setParams({ q: query }, { replace: true });
+      } else if (urlQuery && !id) setParams({}, { replace: true });
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [query, isId, id, urlQuery, setParams]);
+
   // Search by name while typing (not for IDs).
+  const showingId = query.trim() === id;
   useEffect(() => {
     const q = query.trim();
-    if (!current || !q || isId || q === id) {
+    if (!current || !q || isId || showingId) {
       setResults(null);
+      setSearching(false);
       return;
     }
     let live = true;
@@ -220,7 +240,7 @@ export default function Details() {
       live = false;
       clearTimeout(timer);
     };
-  }, [query, isId, current, id]);
+  }, [query, isId, current, showingId]);
 
   // Load the selected title.
   useEffect(() => {
