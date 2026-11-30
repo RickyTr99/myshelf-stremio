@@ -358,7 +358,7 @@ export function RowEditor({
     const url = f.addonUrl.trim();
     if (f.kind !== 'addon' || !/^https?:\/\/[^/]+/.test(url)) return;
     const timer = setTimeout(() => {
-      api<{ name: string; catalogs: AddonCatalog[] }>(`/api/addon-catalogs?url=${encodeURIComponent(url)}`)
+      api<{ name: string; catalogs: AddonCatalog[] }>(`/addon-catalogs?url=${encodeURIComponent(url)}`)
         .then((r) => setAddonInfo({ url, ...r }))
         .catch(() => setAddonInfo({ url, catalogs: [], error: true }));
     }, 400);
