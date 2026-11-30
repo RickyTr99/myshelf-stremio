@@ -17,7 +17,7 @@ import { log } from '../log.ts';
 import { catalogKey, resolveProfile } from '../profile/resolve.ts';
 import { deleteProfile, forgetLoaded, getProfileBySlug, installUrl, listProfiles, loadProfile, parseProfile, saveProfile, slugify } from '../profile/store.ts';
 import { ProfileError, validateProfile } from '../profile/validate.ts';
-import type { Kind, Profile } from '../types.ts';
+import type { Kind, MetaPreview, Profile } from '../types.ts';
 import { VERSION } from '../version.ts';
 import { animeListStatus } from '../anime/mapping.ts';
 import { imdbEpisodesStatus } from '../imdb/episodes.ts';
@@ -356,27 +356,37 @@ export function apiRoutes(app: FastifyInstance): void {
     return { meta };
   });
 
-  // Title search for the details page: the search catalogs' ranking, films and series together.
+  // Title search for the details page: the profile's search rows, as a client shows them (one per search catalog).
+  // Search turned off in the profile: films and series rows with the same ranking.
   app.get<{ Params: { slug: string }; Querystring: { q?: string } }>('/api/profiles/:slug/find', async (req, reply) => {
     const sp = getProfileBySlug(req.params.slug);
+    const lp = sp && loadProfile(sp.token);
     const q = req.query.q?.trim();
-    if (!sp) return reply.code(404).send({ error: 'not found' });
-    if (!q) return { results: [] };
+    if (!sp || !lp) return reply.code(404).send({ error: 'not found' });
+    if (!q) return { rows: [] };
+    const row = (m: MetaPreview) => ({ type: m.type, id: m.id, name: m.name, year: m.releaseInfo?.slice(0, 4) || undefined, poster: m.poster });
+    const searches = lp.catalogs.filter((c) => c.source.kind === 'search');
+    if (searches.length) {
+      const rows = await Promise.all(searches.map(async (c) => ({
+        name: c.name,
+        type: c.type,
+        items: ((await getCatalog(lp, c.type, c.id, { search: q }).catch(() => undefined)) ?? []).map(row),
+      })));
+      return { rows: rows.filter((r) => r.items.length) };
+    }
     const ctx = { language: sp.profile.language, region: sp.profile.region };
-    const [movies, series] = await Promise.all((['movie', 'series'] as const).map((type) =>
-      searchRanked(type, q, ctx).then((list) => list.map((r) => ({ ...r, type })))));
-    return {
-      results: [...movies!, ...series!]
-        .sort((a, b) => b.score - a.score)
-        .slice(0, 12)
-        .map(({ hit: h, type }) => ({
-          type,
-          id: `tmdb:${h.id}`,
-          name: h.title ?? h.name ?? '',
-          year: (h.release_date || h.first_air_date || '').slice(0, 4) || undefined,
-          poster: h.poster_path ? `https://image.tmdb.org/t/p/w185${h.poster_path}` : undefined,
-        })),
-    };
+    const rows = await Promise.all((['movie', 'series'] as const).map(async (type) => ({
+      name: '',
+      type,
+      items: (await searchRanked(type, q, ctx)).slice(0, 20).map(({ hit: h }) => ({
+        type,
+        id: `tmdb:${h.id}`,
+        name: h.title ?? h.name ?? '',
+        year: (h.release_date || h.first_air_date || '').slice(0, 4) || undefined,
+        poster: h.poster_path ? `https://image.tmdb.org/t/p/w185${h.poster_path}` : undefined,
+      })),
+    })));
+    return { rows: rows.filter((r) => r.items.length) };
   });
 
   // Delete a profile. Its file goes to <data>/profiles/deleted/ (a backup), its cached rows are dropped.

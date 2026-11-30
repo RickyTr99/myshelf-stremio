@@ -63,6 +63,22 @@ test('search: the title asked for before a namesake person and loose TMDB matche
   }
 });
 
+test('search: a well-known title named as the query before an actor whose surname it is', async () => {
+  const stub = fakeSearch({
+    titles: () => [{ id: 1, title: 'Dune', release_date: '2021-09-15', vote_count: 14000, popularity: 30 }],
+    // Bit parts in big films: more votes than the title, but "dune" is the film.
+    people: [{ id: 70, name: 'Nea Dune', known_for: [{ vote_count: 23000, original_language: 'en' }, { vote_count: 8000, original_language: 'en' }] }],
+    credits: { 70: { cast: [{ id: 90, title: 'Big Film', vote_count: 23000 }] } },
+  });
+  try {
+    assert.deepEqual((await searchTitles('movie', 'dune', IT)).map((r) => r.tmdb), [1, 90]);
+    // The whole name: the person's works first.
+    assert.deepEqual((await searchTitles('movie', 'nea dune', IT)).map((r) => r.tmdb), [90, 1]);
+  } finally {
+    stub.restore();
+  }
+});
+
 test('search: a year in the query picks that title; an English title counts for the match', async () => {
   const stub = fakeSearch({
     titles: (q, url) => {

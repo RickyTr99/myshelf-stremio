@@ -98,7 +98,7 @@ export function PosterStrip({
  * doesn't select text or open the poster under it), and in popups (`wheel`) the vertical wheel scrolls it too, eased,
  * until it reaches an end.
  */
-function useDragScroll(ref: React.RefObject<HTMLDivElement | null>, wheel: boolean) {
+export function useDragScroll(ref: React.RefObject<HTMLDivElement | null>, wheel: boolean) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;

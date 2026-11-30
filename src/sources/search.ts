@@ -99,7 +99,7 @@ async function byId(type: Kind, query: string, language: string): Promise<Ranked
 
 /** People whose name is the query ("nolan", "christopher nolan"), best known first; local people count more (an
  *  Italian profile searching "Ficarra" means the Italian comedian, not the American director). */
-export function pickPeople(query: string, people: PersonHit[], language: string): Array<{ id: number; score: number }> {
+export function pickPeople(query: string, people: PersonHit[], language: string): Array<{ id: number; score: number; full: boolean }> {
   const lang = language.slice(0, 2);
   const qw = normalize(query).split(' ').filter(Boolean);
   const named = (p: PersonHit) => {
@@ -110,7 +110,7 @@ export function pickPeople(query: string, people: PersonHit[], language: string)
     const kf = p.known_for ?? [];
     const votes = kf.reduce((n, k) => n + (k.vote_count ?? 0), 0);
     const local = kf.filter((k) => k.original_language === lang).length * 2 > kf.length;
-    return { id: p.id, local, score: local ? votes * 10 : votes };
+    return { id: p.id, local, score: local ? votes * 10 : votes, full: normalize(p.name) === normalize(query) };
   }).filter((p) => p.score >= 100).sort((a, b) => b.score - a.score);
   const best = scored[0];
   if (!best) return [];
@@ -194,7 +194,10 @@ export async function searchRanked(type: Kind, query: string, ctx: Ctx, scope: S
   // Best known works first, whoever's they are (a minor namesake's titles end up at the bottom).
   const byPeople = works.flat().sort((a, b) => (b.vote_count ?? 0) - (a.vote_count ?? 0));
   const topTitle = Math.max(0, ...titles.map((t) => t.hit.vote_count ?? 0));
-  const peopleFirst = !!picked.length && picked[0]!.score > topTitle;
+  // A well-known title named exactly as the query is what was asked for ("dune": the film, not an actress called
+  // Nea Dune with bit parts in big films), unless the query is the person's whole name.
+  const exactTitle = titles.some((t) => qualityOf(t.hit) === 4 && (t.hit.vote_count ?? 0) >= 1000);
+  const peopleFirst = !!picked.length && picked[0]!.score > topTitle && (picked[0]!.full || !exactTitle);
   // People's works above every title or below them all, in their own order.
   const scores = titles.map((t) => t.score);
   const n = byPeople.length || 1;

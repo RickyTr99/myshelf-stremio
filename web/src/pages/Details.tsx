@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Check, Copy, Loader2, Play, Search, Star, X } from 'lucide-react';
-import { ApiError, api, type FindResult, type FullMeta, type Kind, type MetaVideo } from '../api';
+import { ApiError, api, type FindRow, type FullMeta, type Kind, type MetaVideo } from '../api';
 import { useI18n } from '../i18n';
 import { useProfiles } from '../profiles';
 import { BTN_PRIMARY, H1, INPUT, copyToClipboard } from '../ui';
 import { Segmented } from '../components/RowEditor';
 import { InfoTip } from '../components/InfoTip';
+import { useDragScroll } from '../components/PosterStrip';
 
 const ID_RE = /^(tt\d+|(tmdb|kitsu|mal|anilist|anidb):\d+)$/i;
 
@@ -186,61 +187,90 @@ function Episodes({ meta }: { meta: FullMeta }) {
   );
 }
 
+function ResultRow({ row, onOpen }: { row: FindRow; onOpen: (k: Kind, id: string) => void }) {
+  const { t } = useI18n();
+  const ref = useRef<HTMLUListElement>(null);
+  useDragScroll(ref as React.RefObject<HTMLDivElement | null>, false);
+  return (
+    <section>
+      <h2 className="font-display text-lg font-medium text-gray-900 dark:text-white mb-3">
+        {[row.name, t(`type.${row.type}`)].filter(Boolean).join(' · ')}
+      </h2>
+      <ul ref={ref} className="flex gap-3 overflow-x-auto select-none [@media(hover:hover)]:cursor-grab data-[dragging]:cursor-grabbing data-[dragging]:*:pointer-events-none -mx-2 px-2 pt-2 -mt-2 pb-1">
+        {row.items.map((r) => (
+          <li key={r.id} className="shrink-0 w-[104px] sm:w-[124px] lg:w-[136px]">
+            <button type="button" onClick={() => onOpen(r.type, r.id)} className="w-full text-left">
+              {r.poster ? (
+                <img src={r.poster} alt="" loading="lazy" draggable={false} className="lift w-full aspect-[2/3] object-cover rounded-xl bg-gray-100 dark:bg-gray-800" />
+              ) : (
+                <div className="lift w-full aspect-[2/3] rounded-xl bg-gray-100 dark:bg-gray-800" />
+              )}
+              <p className="mt-2 text-[13px] font-semibold text-gray-900 dark:text-white line-clamp-2">{r.name}</p>
+              {r.year && <p className="text-[12px] text-gray-500 dark:text-gray-400">{r.year}</p>}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export default function Details() {
   const { t } = useI18n();
   const { current } = useProfiles();
   const [params, setParams] = useSearchParams();
   const type = (params.get('type') as Kind | null) ?? 'series';
   const id = params.get('id');
+  // What the box shows: the search that led to the open title (never the title's ID, unless it was typed).
   const urlQuery = params.get('q') ?? '';
-  const [query, setQuery] = useState(id ?? urlQuery);
+  const [query, setQuery] = useState(urlQuery);
   const [idType, setIdType] = useState<Kind>(type);
-  const [results, setResults] = useState<FindResult[] | null>(null);
+  const [rows, setRows] = useState<FindRow[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [meta, setMeta] = useState<FullMeta | null>(null);
   const [state, setState] = useState<'idle' | 'loading' | 'missing' | 'error'>('idle');
-  const input = useRef<HTMLInputElement>(null);
   const isId = ID_RE.test(query.trim());
+  // A title is open and the box still holds the search that led to it: show the title, not the results.
+  const viewing = !!id && query === urlQuery;
 
-  // The search box follows the URL (back/forward): the open title's ID, or the search that led to it.
+  // The box follows the URL (back/forward).
   useEffect(() => {
-    setQuery(id ?? urlQuery);
-    setIdType(type);
-  }, [id, urlQuery, type]);
+    setQuery(urlQuery);
+  }, [urlQuery, id]);
 
-  // The typed search goes in the URL (replacing the entry), so going back from a title returns to its results.
+  // The typed search goes in the URL, so going back from a title returns to its results. Typing over an open
+  // title adds a history entry (back returns to the title); otherwise the entry is replaced.
   useEffect(() => {
-    if (isId || query === id) return;
+    if (isId || viewing) return;
     const timer = setTimeout(() => {
       if (query.trim()) {
-        if (query !== urlQuery || id) setParams({ q: query }, { replace: true });
+        if (query !== urlQuery || id) setParams({ q: query }, { replace: !id });
       } else if (urlQuery && !id) setParams({}, { replace: true });
     }, 350);
     return () => clearTimeout(timer);
-  }, [query, isId, id, urlQuery, setParams]);
+  }, [query, isId, viewing, id, urlQuery, setParams]);
 
-  // Search by name while typing (not for IDs).
-  const showingId = query.trim() === id;
+  // Search by name while typing (not for IDs): the profile's search rows, as a client shows them.
   useEffect(() => {
     const q = query.trim();
-    if (!current || !q || isId || showingId) {
-      setResults(null);
+    if (!current || !q || isId || viewing) {
+      setRows(null);
       setSearching(false);
       return;
     }
     let live = true;
     setSearching(true);
     const timer = setTimeout(() => {
-      api<{ results: FindResult[] }>(`/profiles/${current.slug}/find?q=${encodeURIComponent(q)}`)
-        .then((r) => live && setResults(r.results))
-        .catch(() => live && setResults([]))
+      api<{ rows: FindRow[] }>(`/profiles/${current.slug}/find?q=${encodeURIComponent(q)}`)
+        .then((r) => live && setRows(r.rows))
+        .catch(() => live && setRows([]))
         .finally(() => live && setSearching(false));
     }, 350);
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [query, isId, current, showingId]);
+  }, [query, isId, current, viewing]);
 
   // Load the selected title.
   useEffect(() => {
@@ -264,9 +294,8 @@ export default function Details() {
   }, [current, type, id]);
 
   const open = (k: Kind, i: string) => {
-    setResults(null);
-    setQuery(i);
-    setParams({ type: k, id: i });
+    setRows(null);
+    setParams({ q: query, type: k, id: i });
   };
 
   return (
@@ -280,13 +309,12 @@ export default function Details() {
         className="flex flex-wrap items-center gap-2.5 -mt-3"
         onSubmit={(e) => {
           e.preventDefault();
-          if (isId) open(idType, query.trim());
+          if (isId && !viewing) open(idType, query.trim());
         }}
       >
         <div className="relative flex-1 min-w-0 basis-64">
           <Search size={18} className="absolute left-5 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
-            ref={input}
             className={`${INPUT} !rounded-full h-12 pl-12 pr-12 text-base`}
             value={query}
             placeholder={t('details.search')}
@@ -301,7 +329,7 @@ export default function Details() {
             </button>
           ) : null}
         </div>
-        {isId && (
+        {isId && !viewing && (
           <>
             <Segmented value={idType} onChange={setIdType} options={[{ value: 'movie', label: t('type.movie') }, { value: 'series', label: t('type.series') }]} />
             <button type="submit" className={BTN_PRIMARY}>{t('details.open')}</button>
@@ -309,32 +337,20 @@ export default function Details() {
         )}
       </form>
 
-      {results && (
-        results.length === 0 ? (
+      {rows && (
+        rows.length === 0 ? (
           <p className="text-sm text-gray-500 dark:text-gray-400">{t('editor.no_results')}</p>
         ) : (
-          <ul className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-4 stagger">
-            {results.map((r) => (
-              <li key={`${r.type}:${r.id}`}>
-                <button type="button" onClick={() => open(r.type, r.id)} className="w-full text-left group">
-                  {r.poster ? (
-                    <img src={r.poster} alt="" loading="lazy" className="lift w-full aspect-[2/3] object-cover rounded-xl bg-gray-100 dark:bg-gray-800" />
-                  ) : (
-                    <div className="lift w-full aspect-[2/3] rounded-xl bg-gray-100 dark:bg-gray-800" />
-                  )}
-                  <p className="mt-2 text-[13px] font-semibold text-gray-900 dark:text-white line-clamp-2">{r.name}</p>
-                  <p className="text-[12px] text-gray-500 dark:text-gray-400">{[t(`type.${r.type}`), r.year].filter(Boolean).join(' · ')}</p>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div className="flex flex-col gap-8 stagger">
+            {rows.map((r) => <ResultRow key={`${r.type}:${r.name}`} row={r} onOpen={open} />)}
+          </div>
         )
       )}
 
-      {!results && state === 'loading' && <div className="flex justify-center py-16 text-gray-400"><Loader2 className="animate-spin" /></div>}
-      {!results && state === 'missing' && <p className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400"><span className="w-[7px] h-[7px] rounded-full bg-gray-400" /> {t('details.missing')} <InfoTip label={t('details.missing')}>{t('details.missing_info')}</InfoTip></p>}
-      {!results && state === 'error' && <p className="flex items-center gap-2 text-sm text-red-600 dark:text-red-400"><span className="w-[7px] h-[7px] rounded-full bg-red-500" /> {t('common.error')}</p>}
-      {!results && state === 'idle' && meta && (
+      {!rows && state === 'loading' && <div className="flex justify-center py-16 text-gray-400"><Loader2 className="animate-spin" /></div>}
+      {!rows && state === 'missing' && <p className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400"><span className="w-[7px] h-[7px] rounded-full bg-gray-400" /> {t('details.missing')} <InfoTip label={t('details.missing')}>{t('details.missing_info')}</InfoTip></p>}
+      {!rows && state === 'error' && <p className="flex items-center gap-2 text-sm text-red-600 dark:text-red-400"><span className="w-[7px] h-[7px] rounded-full bg-red-500" /> {t('common.error')}</p>}
+      {!rows && state === 'idle' && meta && (
         <>
           <Hero meta={meta} />
           <People meta={meta} />
