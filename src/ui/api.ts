@@ -23,6 +23,7 @@ import { animeListStatus } from '../anime/mapping.ts';
 import { imdbEpisodesStatus } from '../imdb/episodes.ts';
 import { getMeta } from '../meta/index.ts';
 import { tmdbGet } from '../sources/tmdb.ts';
+import { searchRanked } from '../sources/search.ts';
 import { catalogFailure, catalogLastGood, clientStatus, collectionsHash, collectionsServed, sourcesStatus, startedAt } from '../status.ts';
 import { buildCollections } from '../addon/manifest.ts';
 import { NuvioError, type PushProgress, nuvioAccounts, nuvioAddAccount, nuvioProfiles, nuvioPush, nuvioRemoveAccount, nuvioTargets } from '../nuvio.ts';
@@ -355,23 +356,24 @@ export function apiRoutes(app: FastifyInstance): void {
     return { meta };
   });
 
-  // Title search for the details page: TMDB movies and series in the profile's language.
+  // Title search for the details page: the search catalogs' ranking, films and series together.
   app.get<{ Params: { slug: string }; Querystring: { q?: string } }>('/api/profiles/:slug/find', async (req, reply) => {
     const sp = getProfileBySlug(req.params.slug);
     const q = req.query.q?.trim();
     if (!sp) return reply.code(404).send({ error: 'not found' });
     if (!q) return { results: [] };
-    interface Hit { id: number; media_type: string; title?: string; name?: string; release_date?: string; first_air_date?: string; poster_path?: string | null; popularity?: number }
-    const r = await tmdbGet<{ results: Hit[] }>('/search/multi', { query: q, language: sp.profile.language, include_adult: false }, 3600);
+    const ctx = { language: sp.profile.language, region: sp.profile.region };
+    const [movies, series] = await Promise.all((['movie', 'series'] as const).map((type) =>
+      searchRanked(type, q, ctx).then((list) => list.map((r) => ({ ...r, type })))));
     return {
-      results: r.results
-        .filter((h) => h.media_type === 'movie' || h.media_type === 'tv')
+      results: [...movies!, ...series!]
+        .sort((a, b) => b.score - a.score)
         .slice(0, 12)
-        .map((h) => ({
-          type: h.media_type === 'movie' ? 'movie' : 'series',
+        .map(({ hit: h, type }) => ({
+          type,
           id: `tmdb:${h.id}`,
           name: h.title ?? h.name ?? '',
-          year: (h.release_date ?? h.first_air_date ?? '').slice(0, 4) || undefined,
+          year: (h.release_date || h.first_air_date || '').slice(0, 4) || undefined,
           poster: h.poster_path ? `https://image.tmdb.org/t/p/w185${h.poster_path}` : undefined,
         })),
     };
