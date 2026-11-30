@@ -45,8 +45,8 @@ export type SourceDef =
   | { kind: 'addon'; url: string; catalog: string; maxItems?: number }
   /** Several catalogs of this profile in one row. */
   | { kind: 'merged'; members: string[]; strategy?: 'interleave' | 'sequential' }
-  /** Text search (needs the `search` extra). */
-  | { kind: 'search'; anime?: boolean }
+  /** Text search (needs the `search` extra): only anime, or all but anime when they have their own row. */
+  | { kind: 'search'; anime?: boolean; noAnime?: boolean }
   /** Resolve from the catalog ID (predefined catalogs: genre_*, studio_*, streaming_*…). */
   | { kind: 'builtin' };
 

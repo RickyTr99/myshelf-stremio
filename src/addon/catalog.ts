@@ -11,7 +11,8 @@ import { listAnimeAiring } from '../sources/anime.ts';
 import { listAddon } from '../sources/addon.ts';
 import { listChart } from '../sources/chart.ts';
 import { listMdblist } from '../sources/mdblist.ts';
-import { listTmdb, listTmdbCollections, searchTmdb } from '../sources/tmdb.ts';
+import { listTmdb, listTmdbCollections } from '../sources/tmdb.ts';
+import { searchTitles } from '../sources/search.ts';
 import { listTrakt } from '../sources/trakt.ts';
 import type { Ctx, MetaPreview, Ref } from '../types.ts';
 import { isoDate, isoWeek } from '../util/dates.ts';
@@ -179,7 +180,7 @@ export async function getCatalog(p: LoadedProfile, type: string, id: string, ext
   if (c.source.kind === 'search') {
     const q = extra.search?.trim();
     if (!q) return [];
-    const refs = await searchTmdb(c.type, q, ctx, !!c.source.anime);
+    const refs = await searchTitles(c.type, q, ctx, c.source.anime ? 'anime' : c.source.noAnime ? 'no_anime' : 'all');
     return finalize(c, visible(c, await enrich(refs.slice(skip, skip + config.pageSize), ctx.language)));
   }
 

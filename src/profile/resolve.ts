@@ -124,14 +124,21 @@ export function resolveProfile(profile: Profile): ResolvedProfile {
   }
 
   if (profile.search?.enabled !== false && keys.tmdb()) {
-    const search = (id: string, type: Kind, name: string, anime: boolean) => {
-      const c: ResolvedCatalog = { id, type, name, home: false, source: { kind: 'search', anime } };
+    // Anime in a row of their own (films and series), and then not among the other results.
+    const anime = profile.search?.anime !== false;
+    const search = (id: string, type: Kind, name: string, source: ResolvedCatalog['source']) => {
+      const c: ResolvedCatalog = { id, type, name, home: false, source };
       catalogs.push(c);
       byKey.set(catalogKey(type, id), c);
     };
-    search(SEARCH_ID, 'movie', t(lang, 'builtin.search'), false);
-    search(SEARCH_ID, 'series', t(lang, 'builtin.search'), false);
-    if (profile.search?.anime !== false) search(SEARCH_ANIME_ID, 'series', t(lang, 'builtin.search_anime'), true);
+    for (const type of ['movie', 'series'] as const) {
+      search(SEARCH_ID, type, t(lang, 'builtin.search'), { kind: 'search', ...(anime ? { noAnime: true } : {}) });
+    }
+    if (anime) {
+      for (const type of ['movie', 'series'] as const) {
+        search(SEARCH_ANIME_ID, type, t(lang, 'builtin.search_anime'), { kind: 'search', anime: true });
+      }
+    }
   }
 
   if (unavailable.length) {

@@ -23,6 +23,8 @@ provides the details pages. Everything runs in one container, with your own API 
   collections are ordered together in one home list.
 - **Details pages:** movies and series in your language, with episodes, cast, trailers and IMDb rating. Anime get the
   Kitsu IDs stream addons expect, and episode IDs follow IMDb's numbering when it splits seasons differently.
+- **Search:** results ranked by how well the title matches, with films of an actor or director when you type a
+  name, a year ("Dune 2021"), IMDb IDs and links, and anime (films and series) in a row of their own.
 - **Never an empty home:** every row keeps its last good answer and serves it when a source is down.
 - **Profiles:** one profile is one home, each with its own private install address. Profiles exported from
   Xperience can be imported.
@@ -161,7 +163,8 @@ docker compose exec myshelf node dist/cli.js token home --new  # new private add
 
 `"dedupe": true` leaves out titles already among the first 20 of the rows above (same type). `"home": false` keeps a
 catalog out of the home, reachable from collections. The token (the private part of the address) is kept in the
-database; add `"token": "…"` (16+ characters) to pin it. See [`examples/profile.json`](examples/profile.json).
+database; add `"token": "…"` (16+ characters) to pin it. `"search"`: `"enabled": false` turns the search rows off,
+`"anime": false` keeps anime among the other results instead of a row of their own. See [`examples/profile.json`](examples/profile.json).
 
 | `source.kind` | Fields | Notes |
 |---|---|---|

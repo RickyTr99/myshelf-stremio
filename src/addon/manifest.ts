@@ -28,7 +28,12 @@ function supportsGenre(c: ResolvedCatalog): boolean {
 
 export function manifestCatalog(c: ResolvedCatalog): ManifestCatalog {
   if (c.source.kind === 'search') {
-    return { id: c.id, type: c.type, name: c.name, extra: [{ name: 'search', isRequired: true }], extraSupported: ['search'], extraRequired: ['search'] };
+    return {
+      id: c.id, type: c.type, name: c.name, showInHome: false,
+      extra: [{ name: 'search', isRequired: true }, { name: 'skip', isRequired: false }],
+      extraSupported: ['search', 'skip'],
+      extraRequired: ['search'],
+    };
   }
   const genres = supportsGenre(c) ? genreNames(c.type) : [];
   if (c.home) {
