@@ -123,27 +123,39 @@ test('preview returns the first posters in a small size', async () => {
   }
 });
 
-test('details page search: films and series together, ranked like the search rows', async () => {
+test('details page search: the profile search rows, or films and series rows with search turned off', async () => {
   saveProfile('finder', profile, 'tok_finder_test_1234567');
+  saveProfile('finder-off', { ...profile, search: { enabled: false } }, 'tok_finder_off_test_1234567');
+  const details: Record<string, object> = {
+    '/3/movie/101': { id: 101, title: 'The Gentleman Bandit', poster_path: '/b.jpg', external_ids: { imdb_id: 'tt101' } },
+    '/3/movie/102': { id: 102, title: 'The Gentleman', release_date: '2025-05-01', poster_path: '/g.jpg', external_ids: { imdb_id: 'tt102' } },
+    '/3/tv/103': { id: 103, name: 'The Gentlemen', first_air_date: '2024-03-07', poster_path: '/s.jpg', external_ids: { imdb_id: 'tt103' } },
+  };
   const f = stubFetch((url) => {
+    if (details[url.pathname]) return { images: { logos: [] }, ...details[url.pathname] };
     if (url.pathname === '/3/search/movie' && url.searchParams.get('page') !== '2') {
       return { results: [
-        { id: 1, title: 'The Gentleman Bandit', vote_count: 5, poster_path: '/b.jpg' },
-        { id: 2, title: 'The Gentleman', release_date: '2025-05-01', vote_count: 150, popularity: 20, poster_path: '/g.jpg' },
+        { id: 101, title: 'The Gentleman Bandit', vote_count: 5, poster_path: '/b.jpg' },
+        { id: 102, title: 'The Gentleman', release_date: '2025-05-01', vote_count: 150, popularity: 20, poster_path: '/g.jpg' },
       ] };
     }
     if (url.pathname === '/3/search/tv' && url.searchParams.get('page') !== '2') {
-      return { results: [{ id: 3, name: 'The Gentlemen', first_air_date: '2024-03-07', vote_count: 900 }] };
+      return { results: [{ id: 103, name: 'The Gentlemen', first_air_date: '2024-03-07', vote_count: 900 }] };
     }
     return { results: [] };
   });
   try {
     const app = buildServer();
     const cookie = String((await login(app)).headers['set-cookie']).split(';')[0]!;
-    const r = await app.inject({ url: '/api/profiles/finder/find?q=the%20gentleman', headers: { cookie } });
-    assert.deepEqual(r.json().results.map((x: { type: string; id: string }) => `${x.type}:${x.id}`), ['movie:tmdb:2', 'movie:tmdb:1', 'series:tmdb:3']);
-    assert.equal(r.json().results[0].year, '2025');
-    assert.match(r.json().results[0].poster, /w185\/g\.jpg$/);
+    const rows = async (slug: string) => (await app.inject({ url: `/api/profiles/${slug}/find?q=the%20gentleman`, headers: { cookie } })).json().rows as
+      Array<{ name: string; type: string; items: Array<{ id: string; year?: string; poster?: string }> }>;
+    const on = await rows('finder');
+    assert.deepEqual(on.map((r) => `${r.type}:${r.items.map((x) => x.id).join(',')}`), ['movie:tt102,tt101', 'series:tt103']);
+    assert.ok(on[0]!.name);
+    assert.equal(on[0]!.items[0]!.year, '2025');
+    const off = await rows('finder-off');
+    assert.deepEqual(off.map((r) => `${r.type}:${r.items.map((x) => x.id).join(',')}`), ['movie:tmdb:102,tmdb:101', 'series:tmdb:103']);
+    assert.match(off[0]!.items[0]!.poster!, /w185\/g\.jpg$/);
   } finally {
     f.restore();
   }

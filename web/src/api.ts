@@ -141,3 +141,4 @@ export interface FullMeta {
   videos?: MetaVideo[];
 }
 export interface FindResult { type: Kind; id: string; name: string; year?: string; poster?: string }
+export interface FindRow { name: string; type: Kind; items: FindResult[] }
