@@ -1,0 +1,21 @@
+name: Feature request
+description: An idea for MyShelf.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you'd like
+      description: What you want to do and why.
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Data source
+      description: If it needs a new source, a link to its API and its terms of use.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Other ways you've tried or considered.

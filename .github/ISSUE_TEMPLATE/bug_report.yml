@@ -1,0 +1,51 @@
+name: Bug report
+description: Something doesn't work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Don't paste API keys, install tokens or your server address.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the editor…
+        2. …
+  - type: input
+    id: version
+    attributes:
+      label: MyShelf version
+      description: Shown on the Status page, or the image tag.
+      placeholder: 0.3.0
+    validations:
+      required: true
+  - type: dropdown
+    id: client
+    attributes:
+      label: Client
+      options:
+        - Stremio
+        - Nuvio
+        - Editor only
+        - Other
+  - type: dropdown
+    id: install
+    attributes:
+      label: Installation
+      options:
+        - Docker / Docker Compose
+        - From source
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant lines from `docker compose logs myshelf`, with tokens removed.
+      render: text
