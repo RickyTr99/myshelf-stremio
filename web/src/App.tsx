@@ -24,10 +24,10 @@ function RequireAuth() {
   );
 }
 
-// The preview page used to be /details, then /search: old links and bookmarks keep their query.
+// The search page was /details (and briefly /preview): old links and bookmarks keep their query.
 function DetailsRedirect() {
   const { search } = useLocation();
-  return <Navigate to={`/preview${search}`} replace />;
+  return <Navigate to={`/search${search}`} replace />;
 }
 
 const router = createBrowserRouter([
@@ -42,8 +42,8 @@ const router = createBrowserRouter([
           { path: '/', element: <Navigate to="/home" replace /> },
           { path: '/home', element: <Home /> },
           { path: '/collections', element: <Navigate to="/home" replace /> },
-          { path: '/preview', element: <Details /> },
-          { path: '/search', element: <DetailsRedirect /> },
+          { path: '/search', element: <Details /> },
+          { path: '/preview', element: <DetailsRedirect /> },
           { path: '/details', element: <DetailsRedirect /> },
           { path: '/status', element: <Status /> },
           { path: '/install', element: <Install /> },

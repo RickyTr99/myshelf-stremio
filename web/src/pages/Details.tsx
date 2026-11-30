@@ -1,17 +1,17 @@
-// Preview: the profile as a client shows it. With an empty box, the home (rows and collections in their order); typing,
-// the search rows; a title opens its page (meta resource) with every episode's ID, so a missing stream can be traced
-// to the ID the stream addons receive.
+// Search: the profile's search rows as a client shows them; a title opens its page (meta resource) with every
+// episode's ID, so a missing stream can be traced to the ID the stream addons receive. With an empty box, the last
+// titles opened and the last searches (kept in this browser).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Check, Copy, Loader2, Play, Search, Star, X } from 'lucide-react';
+import { Check, Copy, History, Loader2, Play, Search, Star, Trash2, X } from 'lucide-react';
 import { ApiError, api, type FindRow, type FullMeta, type Kind, type MetaVideo } from '../api';
 import { useI18n } from '../i18n';
 import { useProfiles } from '../profiles';
-import { BTN_PRIMARY, H1, INPUT, copyToClipboard } from '../ui';
+import { BTN_GHOST, BTN_PRIMARY, H1, INPUT, copyToClipboard } from '../ui';
 import { Segmented } from '../components/RowEditor';
 import { InfoTip } from '../components/InfoTip';
 import { useDragScroll } from '../components/PosterStrip';
-import { HomePreview } from '../components/HomePreview';
+import { addSearch, addTitle, clearRecent, loadRecent, type Recent } from '../recent';
 
 const ID_RE = /^(tt\d+|(tmdb|kitsu|mal|anilist|anidb):\d+)$/i;
 
@@ -217,6 +217,50 @@ function ResultRow({ row, onOpen }: { row: FindRow; onOpen: (k: Kind, id: string
   );
 }
 
+function RecentView({ recent, onOpen, onSearch, onClear }: { recent: Recent; onOpen: (k: Kind, id: string) => void; onSearch: (q: string) => void; onClear: () => void }) {
+  const { t } = useI18n();
+  const ref = useRef<HTMLUListElement>(null);
+  useDragScroll(ref as React.RefObject<HTMLDivElement | null>, false);
+  return (
+    <div className="flex flex-col gap-8 animate-fadeIn">
+      {recent.searches.length > 0 && (
+        <div className="flex flex-wrap gap-2 -mt-3">
+          {recent.searches.map((s) => (
+            <button key={s} type="button" onClick={() => onSearch(s)} className="btn-key press inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-sm text-gray-300">
+              <History size={13} className="text-gray-500" /> {s}
+            </button>
+          ))}
+        </div>
+      )}
+      {recent.titles.length > 0 && (
+        <section>
+          <h2 className="font-display text-lg font-medium text-gray-900 dark:text-white mb-3">{t('details.recent')}</h2>
+          <ul ref={ref} className="flex gap-3 overflow-x-auto select-none [@media(hover:hover)]:cursor-grab data-[dragging]:cursor-grabbing data-[dragging]:*:pointer-events-none -mx-2 px-2 pt-2 -mt-2 pb-1">
+            {recent.titles.map((r) => (
+              <li key={`${r.type}:${r.id}`} className="shrink-0 w-[104px] sm:w-[124px] lg:w-[136px]">
+                <button type="button" onClick={() => onOpen(r.type, r.id)} className="w-full text-left">
+                  {r.poster ? (
+                    <img src={r.poster} alt="" loading="lazy" draggable={false} className="lift w-full aspect-[2/3] object-cover rounded-xl bg-gray-800" />
+                  ) : (
+                    <div className="lift w-full aspect-[2/3] rounded-xl bg-gray-800" />
+                  )}
+                  <p className="mt-2 text-[13px] font-semibold text-white line-clamp-2">{r.name}</p>
+                  {r.year && <p className="text-[12px] text-gray-400">{r.year}</p>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <div>
+        <button type="button" className={BTN_GHOST} onClick={onClear}>
+          <Trash2 size={15} /> {t('details.clear_recent')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function Details() {
   const { t } = useI18n();
   const { current } = useProfiles();
@@ -231,6 +275,10 @@ export default function Details() {
   const [searching, setSearching] = useState(false);
   const [meta, setMeta] = useState<FullMeta | null>(null);
   const [state, setState] = useState<'idle' | 'loading' | 'missing' | 'error'>('idle');
+  const [recent, setRecent] = useState<Recent>({ searches: [], titles: [] });
+  useEffect(() => {
+    if (current) setRecent(loadRecent(current.slug));
+  }, [current]);
   const isId = ID_RE.test(query.trim());
   // A title is open and the box still holds the search that led to it: show the title, not the results.
   const viewing = !!id && query === urlQuery;
@@ -288,6 +336,8 @@ export default function Details() {
         if (!live) return;
         setMeta(r.meta);
         setState('idle');
+        const m = r.meta;
+        setRecent(addTitle(current.slug, { type, id, name: m.name, poster: m.poster, year: m.releaseInfo?.slice(0, 4) }));
       })
       .catch((e) => live && setState(e instanceof ApiError && e.status === 404 ? 'missing' : 'error'));
     return () => {
@@ -296,6 +346,7 @@ export default function Details() {
   }, [current, type, id]);
 
   const open = (k: Kind, i: string) => {
+    if (current && query.trim() && !isId) setRecent(addSearch(current.slug, query));
     setRows(null);
     setParams({ q: query, type: k, id: i });
   };
@@ -349,7 +400,9 @@ export default function Details() {
         )
       )}
 
-      {current && !id && !query.trim() && <HomePreview slug={current.slug} />}
+      {current && !id && !query.trim() && (recent.titles.length > 0 || recent.searches.length > 0) && (
+        <RecentView recent={recent} onOpen={(k, i) => setParams({ type: k, id: i })} onSearch={setQuery} onClear={() => setRecent(clearRecent(current.slug))} />
+      )}
 
       {!rows && state === 'loading' && <div className="flex justify-center py-16 text-gray-400"><Loader2 className="animate-spin" /></div>}
       {!rows && state === 'missing' && <p className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400"><span className="w-[7px] h-[7px] rounded-full bg-gray-400" /> {t('details.missing')} <InfoTip label={t('details.missing')}>{t('details.missing_info')}</InfoTip></p>}

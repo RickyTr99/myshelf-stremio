@@ -3,7 +3,7 @@
     "home": "Home",
     "install": "Installa",
     "settings": "Impostazioni",
-    "details": "Anteprima",
+    "details": "Cerca",
     "status": "Stato"
   },
   "menu": {
@@ -376,8 +376,10 @@
     "use_imdb": "numerazione episodi"
   },
   "details": {
-    "title": "Anteprima",
-    "subtitle": "Home, ricerca e schede come le mostra il client, con l'ID di ogni episodio",
+    "title": "Cerca",
+    "subtitle": "Ricerca e schede come le mostra il client, con l'ID di ogni episodio",
+    "recent": "Aperti di recente",
+    "clear_recent": "Cancella cronologia",
     "search": "Cerca un titolo o un ID",
     "open": "Apri",
     "missing": "Nessuna scheda per questo ID",
