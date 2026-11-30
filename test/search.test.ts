@@ -24,6 +24,8 @@ function fakeSearch(o: {
     if (credits) return o.credits?.[Number(credits[1])] ?? {};
     const find = /^\/find\/(tt\d+)$/.exec(p);
     if (find) return { movie_results: o.find?.[find[1]!] ?? [], tv_results: [] };
+    const details = /^\/(movie|tv)\/(\d+)$/.exec(p);
+    if (details) return { id: Number(details[2]), title: 'Inception' };
     throw new Error('unexpected ' + p);
   });
 }

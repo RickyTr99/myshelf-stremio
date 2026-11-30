@@ -5,8 +5,9 @@
 import type { Ctx, Kind, Ref } from '../types.ts';
 import { tmdbGet, tmdbType } from './tmdb.ts';
 
-interface Hit {
+export interface Hit {
   id: number;
+  poster_path?: string | null;
   title?: string;
   name?: string;
   original_title?: string;
@@ -78,14 +79,22 @@ export function splitYear(query: string): { text: string; year?: number } {
 
 const yearOf = (h: Hit) => Number((h.release_date || h.first_air_date || '').slice(0, 4)) || undefined;
 
+/** A search result with its score (comparable between films and series of the same query). */
+export interface Ranked { hit: Hit; score: number }
+const BY_ID = 100;
+
 /** A title asked for by ID: tt…, an IMDb link or a TMDB link. */
-async function byId(type: Kind, query: string): Promise<Ref[] | undefined> {
+async function byId(type: Kind, query: string, language: string): Promise<Ranked[] | undefined> {
   const tmdbLink = /themoviedb\.org\/(movie|tv)\/(\d+)/.exec(query);
-  if (tmdbLink) return (tmdbLink[1] === 'movie') === (type === 'movie') ? [{ type, tmdb: Number(tmdbLink[2]) }] : [];
+  if (tmdbLink) {
+    if ((tmdbLink[1] === 'movie') !== (type === 'movie')) return [];
+    const hit = await tmdbGet<Hit>(`/${tmdbLink[1]}/${tmdbLink[2]}`, { language }, 86400).catch(() => ({ id: Number(tmdbLink[2]) }));
+    return [{ hit, score: BY_ID }];
+  }
   const imdb = /^(?:https?:\/\/\S*imdb\.com\/title\/)?(tt\d{5,})\b/.exec(query.trim());
   if (!imdb) return undefined;
-  const r = await tmdbGet<{ movie_results?: Hit[]; tv_results?: Hit[] }>(`/find/${imdb[1]}`, { external_source: 'imdb_id' }, 86400);
-  return (type === 'movie' ? r.movie_results : r.tv_results)?.map((h) => ({ type, tmdb: h.id })) ?? [];
+  const r = await tmdbGet<{ movie_results?: Hit[]; tv_results?: Hit[] }>(`/find/${imdb[1]}`, { external_source: 'imdb_id', language }, 86400);
+  return (type === 'movie' ? r.movie_results : r.tv_results)?.map((hit) => ({ hit, score: BY_ID })) ?? [];
 }
 
 /** People whose name is the query ("nolan", "christopher nolan"), best known first; local people count more (an
@@ -124,11 +133,16 @@ async function personWorks(id: number, type: Kind, ctx: Ctx): Promise<Hit[]> {
     .slice(0, MAX_PER_PERSON);
 }
 
+/** Search one type, best first. */
+export async function searchTitles(type: Kind, query: string, ctx: Ctx, scope: SearchScope = 'all'): Promise<Ref[]> {
+  return (await searchRanked(type, query, ctx, scope)).map((r) => ({ type, tmdb: r.hit.id }));
+}
+
 /** Search one type. Titles are ranked by match (any of their names), then votes and current popularity, with a
  *  boost for the year asked; a person's works come first when the query is a name better known than any title. */
-export async function searchTitles(type: Kind, query: string, ctx: Ctx, scope: SearchScope = 'all'): Promise<Ref[]> {
+export async function searchRanked(type: Kind, query: string, ctx: Ctx, scope: SearchScope = 'all'): Promise<Ranked[]> {
   const keep = (h: Hit) => scope === 'all' || (scope === 'anime') === isAnime(h);
-  const ids = await byId(type, query);
+  const ids = await byId(type, query, ctx.language);
   if (ids) return ids;
 
   const { text, year } = splitYear(query);
@@ -173,16 +187,21 @@ export async function searchTitles(type: Kind, query: string, ctx: Ctx, scope: S
       // TMDB's own order breaks near ties.
       + 0.3 * (1 - Math.min(rank, 20) / 20);
   };
-  const titles = [...hits.values()].map((h) => ({ hit: h.hit, score: scoreOf(h) }))
-    .sort((a, b) => b.score - a.score).map((s) => s.hit);
+  const titles = [...hits.values()].filter((h) => keep(h.hit)).map((h) => ({ hit: h.hit, score: scoreOf(h) }));
 
   const picked = pickPeople(text, people.results ?? [], ctx.language);
   const works = await Promise.all(picked.map((p) => personWorks(p.id, type, ctx).catch(() => [] as Hit[])));
   // Best known works first, whoever's they are (a minor namesake's titles end up at the bottom).
   const byPeople = works.flat().sort((a, b) => (b.vote_count ?? 0) - (a.vote_count ?? 0));
-  const topTitle = Math.max(0, ...titles.filter((h) => keep(h)).map((h) => h.vote_count ?? 0));
+  const topTitle = Math.max(0, ...titles.map((t) => t.hit.vote_count ?? 0));
   const peopleFirst = !!picked.length && picked[0]!.score > topTitle;
-  const all = peopleFirst ? [...byPeople, ...titles] : [...titles, ...byPeople];
+  // People's works above every title or below them all, in their own order.
+  const scores = titles.map((t) => t.score);
+  const n = byPeople.length || 1;
+  const fromPeople = byPeople.filter(keep).map((hit, i) => ({
+    hit,
+    score: peopleFirst ? Math.max(0, ...scores) + 2 - i / n : Math.min(0, ...scores) - 1 - i / n,
+  }));
   const seen = new Set<number>();
-  return all.filter((h) => keep(h) && !seen.has(h.id) && seen.add(h.id)).map((h) => ({ type, tmdb: h.id }));
+  return [...titles, ...fromPeople].sort((a, b) => b.score - a.score).filter((r) => !seen.has(r.hit.id) && seen.add(r.hit.id));
 }

@@ -1,8 +1,8 @@
-// Settings, one section at a time (/settings/<section>): the profile (name, language, country), its title details,
+// Settings, one section at a time (/settings/<section>): the profile (name, language, country), its title details, search,
 // the API keys, the Nuvio account, profiles (new, import, delete) and the app itself (accent color, interface language, log out, account).
 // A menu on the left from md up, a row of tabs above the section below.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, Clapperboard, FileDown, FileUp, KeyRound, Link2, Loader2, LogOut, MonitorSmartphone, MonitorX, Plus, Trash2, User, Users, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, Check, Clapperboard, Search, FileDown, FileUp, KeyRound, Link2, Loader2, LogOut, MonitorSmartphone, MonitorX, Plus, Trash2, User, Users, type LucideIcon } from 'lucide-react';
 import { Navigate, NavLink, useParams } from 'react-router-dom';
 import { ApiError, api, type ProfileDetail } from '../api';
 import { ConfirmPopover } from '../components/ConfirmPopover';
@@ -32,8 +32,9 @@ function Section({ title, children }: { title?: string; children: React.ReactNod
 }
 
 
-/** The profile's own fields: `profile` (name, language, country) or `details` (title details, episode source). */
-function ProfileForm({ part }: { part: 'profile' | 'details' }) {
+/** The profile's own fields: `profile` (name, language, country), `details` (title details, episode source) or
+ *  `search` (search rows, anime apart). */
+function ProfileForm({ part }: { part: 'profile' | 'details' | 'search' }) {
   const { t, lang } = useI18n();
   const { current, reload } = useProfiles();
   const [detail, setDetail] = useState<ProfileDetail | null>(null);
@@ -106,6 +107,9 @@ function ProfileForm({ part }: { part: 'profile' | 'details' }) {
               {regions.map((r) => <option key={r} value={r}>{displayName(r, lang, 'region')}</option>)}
             </Select>
           </Field>
+        </FieldList>
+      ) : part === 'search' ? (
+        <FieldList>
           <Field label={t('settings.search')} hint={t('settings.search_info')}>
             <Toggle checked={search} onChange={setSearch} label={t('settings.search')} />
           </Field>
@@ -461,10 +465,11 @@ function AppSection() {
   );
 }
 
-type SectionId = 'profile' | 'details' | 'keys' | 'nuvio' | 'profiles' | 'app';
+type SectionId = 'profile' | 'details' | 'search' | 'keys' | 'nuvio' | 'profiles' | 'app';
 const SECTIONS: { id: SectionId; Icon: LucideIcon }[] = [
   { id: 'profile', Icon: User },
   { id: 'details', Icon: Clapperboard },
+  { id: 'search', Icon: Search },
   { id: 'keys', Icon: KeyRound },
   { id: 'nuvio', Icon: Link2 },
   { id: 'profiles', Icon: Users },
@@ -525,6 +530,7 @@ export default function Settings() {
             <h2 className="font-display text-xl md:text-2xl font-normal text-gray-900 dark:text-white">{t(`settings.section_${current.id}`)}</h2>
             {current.id === 'profile' && <ProfileForm part="profile" />}
             {current.id === 'details' && <ProfileForm part="details" />}
+            {current.id === 'search' && <ProfileForm part="search" />}
             {current.id === 'keys' && <KeysSection />}
             {current.id === 'nuvio' && <NuvioAccounts />}
             {current.id === 'profiles' && (

@@ -123,6 +123,32 @@ test('preview returns the first posters in a small size', async () => {
   }
 });
 
+test('details page search: films and series together, ranked like the search rows', async () => {
+  saveProfile('finder', profile, 'tok_finder_test_1234567');
+  const f = stubFetch((url) => {
+    if (url.pathname === '/3/search/movie' && url.searchParams.get('page') !== '2') {
+      return { results: [
+        { id: 1, title: 'The Gentleman Bandit', vote_count: 5, poster_path: '/b.jpg' },
+        { id: 2, title: 'The Gentleman', release_date: '2025-05-01', vote_count: 150, popularity: 20, poster_path: '/g.jpg' },
+      ] };
+    }
+    if (url.pathname === '/3/search/tv' && url.searchParams.get('page') !== '2') {
+      return { results: [{ id: 3, name: 'The Gentlemen', first_air_date: '2024-03-07', vote_count: 900 }] };
+    }
+    return { results: [] };
+  });
+  try {
+    const app = buildServer();
+    const cookie = String((await login(app)).headers['set-cookie']).split(';')[0]!;
+    const r = await app.inject({ url: '/api/profiles/finder/find?q=the%20gentleman', headers: { cookie } });
+    assert.deepEqual(r.json().results.map((x: { type: string; id: string }) => `${x.type}:${x.id}`), ['movie:tmdb:2', 'movie:tmdb:1', 'series:tmdb:3']);
+    assert.equal(r.json().results[0].year, '2025');
+    assert.match(r.json().results[0].poster, /w185\/g\.jpg$/);
+  } finally {
+    f.restore();
+  }
+});
+
 test('preview of an unsaved row uses the draft, and stores no last good response', async () => {
   saveProfile('draft', profile, 'tok_draft_test_1234567');
   const f = stubFetch((url) => {
