@@ -7,7 +7,7 @@ editor, with rows from TMDB, Trakt, MDBList, AniList and other addons, and with 
 provides the details pages. Everything runs in one container, with your own API keys.
 
 <p align="center">
-  <img src=".github/screenshots/home.webp" alt="Home: the rows of a profile with a live preview" width="100%">
+  <img src=".github/screenshots/home.webp" alt="Home: collections and rows in one list, with a live preview" width="100%">
 </p>
 
 ## Features
@@ -18,6 +18,8 @@ provides the details pages. Everything runs in one container, with your own API 
   form (genres, period, rating, language, streaming services).
 - **Merged rows and shuffle:** several catalogs in one row; static lists reshuffled every day or week; no duplicates
   across rows if you want.
+- **Send to Nuvio:** link one or more Nuvio accounts and send the addon, the collections and the home order to the
+  Nuvio profiles you choose, all at once. Other addons and collections made in Nuvio are left alone.
 - **Collections for Nuvio:** collections and folders, from about 250 ready-made catalogs (genres, studios,
   franchises, services, networks), with covers drawn by MyShelf from a backdrop and the studio's logo. Rows and
   collections are ordered together in one home list.
@@ -32,15 +34,18 @@ provides the details pages. Everything runs in one container, with your own API 
 ## Screenshots
 
 <p align="center">
-  <img src=".github/screenshots/collections.webp" alt="Collections: folders with drawn covers" width="49%">
-  <img src=".github/screenshots/details.webp" alt="Search: a series as the client gets it" width="49%">
+  <img src=".github/screenshots/install.webp" alt="Send to Nuvio: profiles of two linked accounts, sending in progress" width="80%">
 </p>
 <p align="center">
-  <img src=".github/screenshots/editor.webp" alt="Row editor: ready-made catalogs and options" width="49%">
-  <img src=".github/screenshots/status.webp" alt="Status: sources, quotas and rows to check" width="49%">
+  <img src=".github/screenshots/collections.webp" alt="A collection: folders with drawn covers" width="49%">
+  <img src=".github/screenshots/editor.webp" alt="Row editor: a TMDB query built with the guided form" width="49%">
 </p>
 <p align="center">
-  <img src=".github/screenshots/install.webp" alt="Install: address, QR code and a guide for Nuvio and Stremio" width="49%">
+  <img src=".github/screenshots/search.webp" alt="Search: results in rows, as in the client" width="49%">
+  <img src=".github/screenshots/details.webp" alt="Details: a series as the client gets it" width="49%">
+</p>
+<p align="center">
+  <img src=".github/screenshots/status.webp" alt="Status: clients, sources, quotas and rows to check" width="49%">
 </p>
 
 ## Installation
