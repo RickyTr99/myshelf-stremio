@@ -3,7 +3,7 @@
     "home": "Home",
     "install": "Installa",
     "settings": "Impostazioni",
-    "details": "Cerca",
+    "details": "Anteprima",
     "status": "Stato"
   },
   "menu": {
@@ -376,9 +376,9 @@
     "use_imdb": "numerazione episodi"
   },
   "details": {
-    "title": "Cerca",
-    "subtitle": "La ricerca e le schede dei titoli come le riceve il client, con l'ID di ogni episodio",
-    "search": "Titolo o ID",
+    "title": "Anteprima",
+    "subtitle": "Home, ricerca e schede come le mostra il client, con l'ID di ogni episodio",
+    "search": "Cerca un titolo o un ID",
     "open": "Apri",
     "missing": "Nessuna scheda per questo ID",
     "missing_info": "Il client userà la scheda di un altro addon",
