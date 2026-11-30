@@ -378,8 +378,8 @@
   "details": {
     "title": "Search",
     "subtitle": "Search and title pages as the client shows them, with every episode's ID",
-    "recent": "Recently opened",
-    "clear_recent": "Clear history",
+    "recent": "Recent",
+    "clear_recent": "Clear",
     "search": "Search a title or ID",
     "open": "Open",
     "missing": "No details for this ID",

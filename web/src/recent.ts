@@ -49,3 +49,8 @@ export function addTitle(slug: string, t: RecentTitle): Recent {
 export function clearRecent(slug: string): Recent {
   return save(slug, { searches: [], titles: [] });
 }
+
+export function removeSearch(slug: string, q: string): Recent {
+  const r = loadRecent(slug);
+  return save(slug, { ...r, searches: r.searches.filter((s) => s !== q) });
+}

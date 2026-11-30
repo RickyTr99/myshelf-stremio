@@ -7,11 +7,11 @@ import { Check, Copy, History, Loader2, Play, Search, Star, Trash2, X } from 'lu
 import { ApiError, api, type FindRow, type FullMeta, type Kind, type MetaVideo } from '../api';
 import { useI18n } from '../i18n';
 import { useProfiles } from '../profiles';
-import { BTN_GHOST, BTN_PRIMARY, H1, INPUT, copyToClipboard } from '../ui';
+import { BTN_PRIMARY, H1, INPUT, copyToClipboard } from '../ui';
 import { Segmented } from '../components/RowEditor';
 import { InfoTip } from '../components/InfoTip';
 import { useDragScroll } from '../components/PosterStrip';
-import { addSearch, addTitle, clearRecent, loadRecent, type Recent } from '../recent';
+import { addSearch, addTitle, clearRecent, loadRecent, removeSearch, type Recent } from '../recent';
 
 const ID_RE = /^(tt\d+|(tmdb|kitsu|mal|anilist|anidb):\d+)$/i;
 
@@ -217,47 +217,50 @@ function ResultRow({ row, onOpen }: { row: FindRow; onOpen: (k: Kind, id: string
   );
 }
 
-function RecentView({ recent, onOpen, onSearch, onClear }: { recent: Recent; onOpen: (k: Kind, id: string) => void; onSearch: (q: string) => void; onClear: () => void }) {
+function RecentView({ recent, onOpen, onSearch, onRemove, onClear }: { recent: Recent; onOpen: (k: Kind, id: string) => void; onSearch: (q: string) => void; onRemove: (q: string) => void; onClear: () => void }) {
   const { t } = useI18n();
   const ref = useRef<HTMLUListElement>(null);
   useDragScroll(ref as React.RefObject<HTMLDivElement | null>, false);
   return (
-    <div className="flex flex-col gap-8 animate-fadeIn">
+    <section className="flex flex-col gap-4 animate-fadeIn">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-display text-lg font-medium text-white">{t('details.recent')}</h2>
+        <button type="button" onClick={onClear} className="press inline-flex items-center gap-1.5 h-8 px-2.5 -mr-2.5 rounded-lg whitespace-nowrap text-[13px] text-gray-500 hover:text-gray-100 hover:bg-white/[0.06]">
+          <Trash2 size={14} /> {t('details.clear_recent')}
+        </button>
+      </div>
       {recent.searches.length > 0 && (
-        <div className="flex flex-wrap gap-2 -mt-3">
-          {recent.searches.map((s) => (
-            <button key={s} type="button" onClick={() => onSearch(s)} className="btn-key press inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-sm text-gray-300">
-              <History size={13} className="text-gray-500" /> {s}
-            </button>
+        <div className="flex flex-wrap gap-2">
+          {recent.searches.map((q) => (
+            <span key={q} className="btn-key inline-flex items-center h-8 rounded-lg text-sm text-gray-300">
+              <button type="button" onClick={() => onSearch(q)} className="inline-flex items-center gap-1.5 h-full pl-3 pr-1.5">
+                <History size={13} className="text-gray-500" /> {q}
+              </button>
+              <button type="button" onClick={() => onRemove(q)} aria-label={t('common.close')} className="h-full pl-0.5 pr-2 text-gray-500 hover:text-gray-100">
+                <X size={13} />
+              </button>
+            </span>
           ))}
         </div>
       )}
       {recent.titles.length > 0 && (
-        <section>
-          <h2 className="font-display text-lg font-medium text-gray-900 dark:text-white mb-3">{t('details.recent')}</h2>
-          <ul ref={ref} className="flex gap-3 overflow-x-auto select-none [@media(hover:hover)]:cursor-grab data-[dragging]:cursor-grabbing data-[dragging]:*:pointer-events-none -mx-2 px-2 pt-2 -mt-2 pb-1">
-            {recent.titles.map((r) => (
-              <li key={`${r.type}:${r.id}`} className="shrink-0 w-[104px] sm:w-[124px] lg:w-[136px]">
-                <button type="button" onClick={() => onOpen(r.type, r.id)} className="w-full text-left">
-                  {r.poster ? (
-                    <img src={r.poster} alt="" loading="lazy" draggable={false} className="lift w-full aspect-[2/3] object-cover rounded-xl bg-gray-800" />
-                  ) : (
-                    <div className="lift w-full aspect-[2/3] rounded-xl bg-gray-800" />
-                  )}
-                  <p className="mt-2 text-[13px] font-semibold text-white line-clamp-2">{r.name}</p>
-                  {r.year && <p className="text-[12px] text-gray-400">{r.year}</p>}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <ul ref={ref} className="flex gap-3 overflow-x-auto select-none [@media(hover:hover)]:cursor-grab data-[dragging]:cursor-grabbing data-[dragging]:*:pointer-events-none -mx-2 px-2 pt-2 pb-1">
+          {recent.titles.map((r) => (
+            <li key={`${r.type}:${r.id}`} className="shrink-0 w-[104px] sm:w-[124px] lg:w-[136px]">
+              <button type="button" onClick={() => onOpen(r.type, r.id)} className="w-full text-left">
+                {r.poster ? (
+                  <img src={r.poster} alt="" loading="lazy" draggable={false} className="lift w-full aspect-[2/3] object-cover rounded-xl bg-gray-800" />
+                ) : (
+                  <div className="lift w-full aspect-[2/3] rounded-xl bg-gray-800" />
+                )}
+                <p className="mt-2 text-[13px] font-semibold text-white line-clamp-2">{r.name}</p>
+                {r.year && <p className="text-[12px] text-gray-400">{r.year}</p>}
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
-      <div>
-        <button type="button" className={BTN_GHOST} onClick={onClear}>
-          <Trash2 size={15} /> {t('details.clear_recent')}
-        </button>
-      </div>
-    </div>
+    </section>
   );
 }
 
@@ -401,7 +404,7 @@ export default function Details() {
       )}
 
       {current && !id && !query.trim() && (recent.titles.length > 0 || recent.searches.length > 0) && (
-        <RecentView recent={recent} onOpen={(k, i) => setParams({ type: k, id: i })} onSearch={setQuery} onClear={() => setRecent(clearRecent(current.slug))} />
+        <RecentView recent={recent} onOpen={(k, i) => setParams({ type: k, id: i })} onSearch={setQuery} onRemove={(q) => setRecent(removeSearch(current.slug, q))} onClear={() => setRecent(clearRecent(current.slug))} />
       )}
 
       {!rows && state === 'loading' && <div className="flex justify-center py-16 text-gray-400"><Loader2 className="animate-spin" /></div>}
