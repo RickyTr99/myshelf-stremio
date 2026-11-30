@@ -1,6 +1,6 @@
 // Collections in the home: a compact card in the list (name, folders, small covers) and a large panel to edit one
 // (folders ordered by dragging, collection and folder editors on top). Changes go to the home's draft.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   DndContext, KeyboardSensor, MouseSensor, TouchSensor, closestCenter, useSensor, useSensors, type DragEndEvent,
 } from '@dnd-kit/core';
@@ -12,6 +12,7 @@ import { useI18n } from '../i18n';
 import { BTN_GHOST, CHIP } from '../ui';
 import { CollectionEditor, FolderEditor } from './CollectionEditors';
 import { Modal } from './Modal';
+import { useDragScroll } from './PosterStrip';
 
 const ASPECT: Record<string, string> = { POSTER: 'aspect-[2/3]', SQUARE: 'aspect-square', LANDSCAPE: 'aspect-video' };
 const WIDTH: Record<string, string> = { POSTER: 'w-[88px] sm:w-[104px]', SQUARE: 'w-[120px] sm:w-[136px]', LANDSCAPE: 'w-[150px] sm:w-[184px]' };
@@ -27,6 +28,8 @@ function meta(t: (k: string, v?: Record<string, string | number>) => string, col
 export function CollectionCard({ col, covers, onOpen, index }: { col: Collection; covers: Record<string, string>; onOpen: () => void; index: number }) {
   const { t } = useI18n();
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: `collection:${col.id}` });
+  const strip = useRef<HTMLDivElement>(null);
+  useDragScroll(strip, false);
   return (
     <li
       ref={setNodeRef}
@@ -61,7 +64,8 @@ export function CollectionCard({ col, covers, onOpen, index }: { col: Collection
           </button>
         </div>
       </div>
-      <button type="button" onClick={onOpen} aria-label={col.title} className="mt-4 w-full flex gap-2 overflow-hidden text-left">
+      {/* Covers scroll sideways (swipe, or drag with the mouse); a tap opens the panel. */}
+      <div ref={strip} onClick={onOpen} className="mt-4 -mx-2 px-2 flex gap-2 overflow-x-auto select-none cursor-pointer [@media(hover:hover)]:cursor-grab data-[dragging]:cursor-grabbing data-[dragging]:*:pointer-events-none">
         {col.folders.length === 0 && <span className="text-sm text-gray-500">{t('collections.folder_empty')}</span>}
         {col.folders.map((f) => {
           const src = coverSrc(f, covers[f.id]);
@@ -71,14 +75,14 @@ export function CollectionCard({ col, covers, onOpen, index }: { col: Collection
               className={`relative shrink-0 h-[64px] sm:h-[76px] ${ASPECT[f.tileShape ?? 'SQUARE']} rounded-lg overflow-hidden bg-gray-800 ring-1 ring-white/10`}
             >
               {src ? (
-                <img src={src} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
+                <img src={src} alt="" loading="lazy" draggable={false} className="absolute inset-0 w-full h-full object-cover" />
               ) : (
                 <span className="absolute inset-0 flex items-center justify-center p-1 text-center text-[11px] font-semibold leading-tight text-gray-400">{f.title}</span>
               )}
             </span>
           );
         })}
-      </button>
+      </div>
     </li>
   );
 }
