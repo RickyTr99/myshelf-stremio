@@ -1,6 +1,6 @@
 {
   "name": "myshelf",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Self-hosted catalog addon for Stremio and Nuvio, with daily rotation, merged rows and collections",
   "license": "AGPL-3.0-or-later",
   "type": "module",
