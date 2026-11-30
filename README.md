@@ -7,7 +7,7 @@ editor, with rows from TMDB, Trakt, MDBList, AniList and other addons, and with 
 provides the details pages. Everything runs in one container, with your own API keys.
 
 <p align="center">
-  <img src=".github/screenshots/home.webp" alt="Home: collections and rows in one list, with a live preview" width="100%">
+  <img src=".github/screenshots/home-v2.webp" alt="Home: collections and rows in one list, with a live preview" width="100%">
 </p>
 
 ## Features
@@ -34,7 +34,7 @@ provides the details pages. Everything runs in one container, with your own API 
 ## Screenshots
 
 <p align="center">
-  <img src=".github/screenshots/install.webp" alt="Send to Nuvio: profiles of two linked accounts, sending in progress" width="80%">
+  <img src=".github/screenshots/install-v2.webp" alt="Send to Nuvio: profiles of two linked accounts, sending in progress" width="80%">
 </p>
 <p align="center">
   <img src=".github/screenshots/collections.webp" alt="A collection: folders with drawn covers" width="49%">
