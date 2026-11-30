@@ -378,8 +378,8 @@
   "details": {
     "title": "Cerca",
     "subtitle": "Ricerca e schede come le mostra il client, con l'ID di ogni episodio",
-    "recent": "Aperti di recente",
-    "clear_recent": "Cancella cronologia",
+    "recent": "Recenti",
+    "clear_recent": "Cancella",
     "search": "Cerca un titolo o un ID",
     "open": "Apri",
     "missing": "Nessuna scheda per questo ID",
