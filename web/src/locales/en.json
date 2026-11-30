@@ -3,7 +3,7 @@
     "home": "Home",
     "install": "Install",
     "settings": "Settings",
-    "details": "Details",
+    "details": "Search",
     "status": "Status"
   },
   "menu": {
@@ -376,8 +376,8 @@
     "use_imdb": "episode numbering"
   },
   "details": {
-    "title": "Details",
-    "subtitle": "A title's page as the client receives it, with every episode's ID",
+    "title": "Search",
+    "subtitle": "Search and title pages as the client gets them, with every episode's ID",
     "search": "Title or ID",
     "open": "Open",
     "missing": "No details for this ID",

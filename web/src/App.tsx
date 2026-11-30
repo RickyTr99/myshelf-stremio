@@ -24,6 +24,12 @@ function RequireAuth() {
   );
 }
 
+// The search page used to be /details: old links and bookmarks keep their query.
+function DetailsRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={`/search${search}`} replace />;
+}
+
 const router = createBrowserRouter([
   { path: '/setup', element: <Setup /> },
   { path: '/login', element: <Login /> },
@@ -36,7 +42,8 @@ const router = createBrowserRouter([
           { path: '/', element: <Navigate to="/home" replace /> },
           { path: '/home', element: <Home /> },
           { path: '/collections', element: <Navigate to="/home" replace /> },
-          { path: '/details', element: <Details /> },
+          { path: '/search', element: <Details /> },
+          { path: '/details', element: <DetailsRedirect /> },
           { path: '/status', element: <Status /> },
           { path: '/install', element: <Install /> },
           { path: '/settings', element: <Navigate to="/settings/profile" replace /> },

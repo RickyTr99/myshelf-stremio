@@ -33,7 +33,7 @@ provides the details pages. Everything runs in one container, with your own API 
 
 <p align="center">
   <img src=".github/screenshots/collections.webp" alt="Collections: folders with drawn covers" width="49%">
-  <img src=".github/screenshots/details.webp" alt="Details: a series as the client gets it" width="49%">
+  <img src=".github/screenshots/details.webp" alt="Search: a series as the client gets it" width="49%">
 </p>
 <p align="center">
   <img src=".github/screenshots/editor.webp" alt="Row editor: ready-made catalogs and options" width="49%">
