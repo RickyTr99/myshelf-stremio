@@ -112,6 +112,8 @@ test('manifest: home rows first, hidden ones require genre, search at the end', 
   assert.deepEqual(hidden.extraRequired, ['genre']);
   assert.equal(hidden.extra[0].options![0], 'None');
   assert.equal(m.catalogs.at(-1)!.id, 'myshelf.search.anime');
+  assert.deepEqual(m.catalogs.slice(-4).map((c) => `${c.type}:${c.id}`), ['movie:myshelf.search', 'series:myshelf.search', 'movie:myshelf.search.anime', 'series:myshelf.search.anime']);
+  assert.deepEqual(manifestCatalog(lp.byKey.get('movie:myshelf.search')!).extraSupported, ['search', 'skip']);
   assert.deepEqual(manifestCatalog(lp.byKey.get('movie:myshelf.search')!).extraRequired, ['search']);
 });
 

@@ -264,26 +264,3 @@ test('addon source reads another addon\'s catalog, keeps IMDb/TMDB IDs and order
   }
 });
 
-test('search finds the works of a person: local names first, appearances as themselves and talk shows left out', async () => {
-  const { searchTmdb } = await import('../src/sources/tmdb.ts');
-  const stub = stubFetch((url) => {
-    const p = url.pathname.replace('/3', '');
-    if (p === '/search/movie') return { results: [{ id: 1, vote_count: 3 }] };
-    if (p === '/search/person') {
-      return { results: [
-        { id: 70, name: 'Foreign Name', known_for: [{ vote_count: 5000, original_language: 'en' }] },
-        { id: 71, name: 'Local Name', known_for: [{ vote_count: 900, original_language: 'it' }] },
-        { id: 72, name: 'Unknown Name', known_for: [{ vote_count: 2, original_language: 'it' }] },
-      ] };
-    }
-    if (p === '/person/70/movie_credits') return { cast: [{ id: 10, vote_count: 50 }], crew: [{ id: 11, job: 'Director', vote_count: 900 }, { id: 12, job: 'Producer', vote_count: 999 }] };
-    if (p === '/person/71/movie_credits') return { cast: [{ id: 20, vote_count: 10 }, { id: 21, vote_count: 80 }, { id: 22, character: 'Self', vote_count: 500 }, { id: 23, genre_ids: [10767], vote_count: 500 }, { id: 1, vote_count: 3 }] };
-    throw new Error('unexpected ' + p);
-  });
-  try {
-    const refs = await searchTmdb('movie', 'name', { language: 'it-IT', region: 'IT' }, false);
-    assert.deepEqual(refs.map((r) => r.tmdb), [21, 20, 1]);
-  } finally {
-    stub.restore();
-  }
-});

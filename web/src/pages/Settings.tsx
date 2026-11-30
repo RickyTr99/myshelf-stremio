@@ -42,6 +42,8 @@ function ProfileForm({ part }: { part: 'profile' | 'details' }) {
   const [region, setRegion] = useState('');
   const [meta, setMeta] = useState(true);
   const [episodes, setEpisodes] = useState<'tmdb' | 'tvdb'>('tmdb');
+  const [search, setSearch] = useState(true);
+  const [searchAnime, setSearchAnime] = useState(true);
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error' | 'conflict'>('idle');
 
   const load = useCallback(() => {
@@ -53,6 +55,8 @@ function ProfileForm({ part }: { part: 'profile' | 'details' }) {
       setRegion(d.profile.region);
       setMeta(d.profile.meta !== false);
       setEpisodes(d.profile.episodes === 'tvdb' ? 'tvdb' : 'tmdb');
+      setSearch(d.profile.search?.enabled !== false);
+      setSearchAnime(d.profile.search?.anime !== false);
       setState('idle');
     });
   }, [current]);
@@ -61,13 +65,19 @@ function ProfileForm({ part }: { part: 'profile' | 'details' }) {
   if (!detail || !current) return null;
   const dirty = name.trim() !== detail.profile.name || language !== detail.profile.language || region !== detail.profile.region
     || meta !== (detail.profile.meta !== false)
-    || episodes !== (detail.profile.episodes === 'tvdb' ? 'tvdb' : 'tmdb');
+    || episodes !== (detail.profile.episodes === 'tvdb' ? 'tvdb' : 'tmdb')
+    || search !== (detail.profile.search?.enabled !== false)
+    || searchAnime !== (detail.profile.search?.anime !== false);
 
   const save = async () => {
     setState('saving');
     try {
-      const { meta: _m, episodes: _e, ...rest } = detail.profile;
-      const profile = { ...rest, name: name.trim(), language, region, ...(meta ? {} : { meta: false }), ...(episodes === 'tvdb' ? { episodes } : {}) };
+      const { meta: _m, episodes: _e, search: _s, ...rest } = detail.profile;
+      const searchDef = search && searchAnime ? undefined : { enabled: search, anime: searchAnime };
+      const profile = {
+        ...rest, name: name.trim(), language, region,
+        ...(meta ? {} : { meta: false }), ...(episodes === 'tvdb' ? { episodes } : {}), ...(searchDef ? { search: searchDef } : {}),
+      };
       const r = await api<{ updatedAt: number }>(`/profiles/${current.slug}`, { method: 'PUT', body: { profile, updatedAt: detail.updatedAt } });
       setDetail({ ...detail, profile, updatedAt: r.updatedAt });
       setState('saved');
@@ -96,6 +106,14 @@ function ProfileForm({ part }: { part: 'profile' | 'details' }) {
               {regions.map((r) => <option key={r} value={r}>{displayName(r, lang, 'region')}</option>)}
             </Select>
           </Field>
+          <Field label={t('settings.search')} hint={t('settings.search_info')}>
+            <Toggle checked={search} onChange={setSearch} label={t('settings.search')} />
+          </Field>
+          {search && (
+            <Field label={t('settings.search_anime')} hint={t('settings.search_anime_info')}>
+              <Toggle checked={searchAnime} onChange={setSearchAnime} label={t('settings.search_anime')} />
+            </Field>
+          )}
         </FieldList>
       ) : (
         <FieldList>
