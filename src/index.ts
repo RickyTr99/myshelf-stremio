@@ -1,5 +1,6 @@
 // Entry point: open the database, load profile files, start the server, prune the cache daily.
 import { cacheBytes, cachePrune, MAX_KEEP_DAYS } from './cache.ts';
+import { pruneTokens } from './mcp/tokens.ts';
 import { pruneOldMeta } from './meta/index.ts';
 import { pruneCovers } from './addon/billboard.ts';
 import { config } from './config.ts';
@@ -58,6 +59,7 @@ function prune(): void {
   const n = pruneOldMeta() + cachePrune(config.cacheMaxMb * 1024 * 1024);
   const c = pruneCovers(MAX_KEEP_DAYS);
   if (n || c) log.info(`cache: pruned ${n} entries, ${c} old covers; ${(cacheBytes() / 1048576).toFixed(1)} MB left`);
+  pruneTokens();
 }
 setTimeout(prune, 60_000).unref();
 setInterval(prune, 24 * 3600_000).unref();

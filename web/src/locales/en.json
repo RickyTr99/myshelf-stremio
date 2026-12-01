@@ -300,7 +300,8 @@
     "other_sessions_info": "Ends every session except this one.",
     "logout_others": "Log out other devices",
     "other_sessions_done": "Done",
-    "section_nuvio": "Nuvio"
+    "section_nuvio": "Nuvio",
+    "section_ai": "AI"
   },
   "keys": {
     "tmdb": "TMDB",
@@ -504,5 +505,24 @@
     "author_file": "File",
     "author_import": "Import",
     "author_cli": "Command line"
+  },
+  "ai": {
+    "enabled": "AI access (MCP)",
+    "enabled_info": "An AI assistant (Claude, Claude Code…) can read the profiles, search titles and try rows. It never sees the API keys, the editor account or the Nuvio login.",
+    "address": "Address",
+    "address_info": "Claude: Settings → Connectors → Add custom connector, paste the address. Claude Code: create a token below and use the ready command.",
+    "base_missing": "No https BASE_URL",
+    "base_info": "Assistants connect from outside: set BASE_URL to the public https address. Without it, only requests from this computer are answered.",
+    "tokens": "Personal tokens",
+    "tokens_info": "For clients that take a header (Claude Code, Cursor…). A token is shown once; revoke it if you lose it.",
+    "new_token": "New token",
+    "token_name": "Name (e.g. Claude Code on the laptop)",
+    "create": "Create",
+    "token": "Token",
+    "token_once": "Copy it now: it will not be shown again.",
+    "used": "used {x}",
+    "never_used": "never used",
+    "revoke": "Revoke",
+    "revoke_confirm": "Revoke \"{x}\"? The client will no longer connect."
   }
 }

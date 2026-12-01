@@ -48,6 +48,25 @@ export function openDb(file = path.join(config.dataDir, 'myshelf.db')): Database
       notes TEXT
     );
     CREATE INDEX IF NOT EXISTS profile_versions_slug ON profile_versions(slug, id);
+    CREATE TABLE IF NOT EXISTS mcp_clients (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      redirect_uris TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      cimd INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS mcp_tokens (
+      hash TEXT PRIMARY KEY,
+      kind TEXT NOT NULL,
+      grant_id TEXT NOT NULL,
+      client_id TEXT,
+      name TEXT,
+      data TEXT,
+      created_at INTEGER NOT NULL,
+      expires_at INTEGER,
+      last_used_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS mcp_tokens_grant ON mcp_tokens(grant_id);
   `);
   // keep: seconds the entry is useful (TTL, stale-while-revalidate included); older databases lack it.
   if (!(db.pragma('table_info(cache)') as { name: string }[]).some((c) => c.name === 'keep')) db.exec('ALTER TABLE cache ADD COLUMN keep INTEGER');

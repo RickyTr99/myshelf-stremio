@@ -9,7 +9,6 @@ import { folderCoversQuick } from '../addon/covers.ts';
 import { listBuiltins } from '../catalogs/registry.ts';
 import { addonCatalogs } from '../sources/addon.ts';
 import { SERVICES } from '../catalogs/services.ts';
-import { MOVIE_GENRES, TV_GENRES } from '../catalogs/genres.ts';
 import { getCatalog } from '../addon/catalog.ts';
 import { publicBase } from '../addon/routes.ts';
 import { log } from '../log.ts';
@@ -20,7 +19,6 @@ import { VERSION } from '../version.ts';
 import { animeListStatus } from '../anime/mapping.ts';
 import { imdbEpisodesStatus } from '../imdb/episodes.ts';
 import { getMeta } from '../meta/index.ts';
-import { tmdbGet } from '../sources/tmdb.ts';
 import { searchRanked } from '../sources/search.ts';
 import { catalogFailure, catalogLastGood, clientStatus, sourcesStatus, startedAt } from '../status.ts';
 import { NuvioError, nuvioAccounts, nuvioAddAccount, nuvioProfiles, nuvioRemoveAccount, nuvioTargets } from '../nuvio.ts';
@@ -33,6 +31,7 @@ import { listItems } from '../sources/list.ts';
 import { LIST_ITEM, LIST_MAX } from '../profile/validate.ts';
 import { mapLimit } from '../util/async.ts';
 import { pushProgress, sendToNuvio } from '../actions/nuvio.ts';
+import { discoverOptions } from '../actions/discover.ts';
 
 /** The editor shows posters ~70px wide: ask TMDB for its smallest useful size. */
 const smallPoster = (url?: string) => url?.replace(/(image\.tmdb\.org\/t\/p\/)w\d+\//, '$1w185/');
@@ -413,19 +412,10 @@ export function apiRoutes(app: FastifyInstance): void {
 
   // Choices for the guided TMDB discover form: genres in the profile's language, streaming services' provider IDs.
   app.get<{ Params: { slug: string } }>('/api/profiles/:slug/discover-options', async (req, reply) => {
-    const sp = getProfileBySlug(req.params.slug);
-    if (!sp) return reply.code(404).send({ error: 'not found' });
-    const genres = async (t: 'movie' | 'tv', fallback: Array<[number, string]>) => {
-      try {
-        const r = await tmdbGet<{ genres: Array<{ id: number; name: string }> }>(`/genre/${t}/list`, { language: sp.profile.language }, 7 * 86400);
-        return r.genres;
-      } catch {
-        return fallback.map(([id, name]) => ({ id, name }));
-      }
-    };
-    return {
-      genres: { movie: await genres('movie', MOVIE_GENRES), series: await genres('tv', TV_GENRES) },
-      services: Object.values(SERVICES).map((s) => ({ label: s.label, provider: String(s.provider) })),
-    };
+    try {
+      return await discoverOptions(req.params.slug);
+    } catch (e) {
+      return fail(reply, e);
+    }
   });
 }

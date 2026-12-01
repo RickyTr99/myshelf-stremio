@@ -1,8 +1,8 @@
 // Settings, one section at a time (/settings/<section>): the profile (name, language, country), its title details, search,
-// the API keys, the Nuvio account, profiles (new, import, delete) and the app itself (accent color, interface language, log out, account).
+// the API keys, the Nuvio account, AI access (MCP), profiles (new, import, delete) and the app itself (accent color, interface language, log out, account).
 // A menu on the left from md up, a row of tabs above the section below.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, Clapperboard, Search, FileDown, FileUp, KeyRound, Link2, Loader2, LogOut, MonitorSmartphone, MonitorX, Plus, Trash2, User, Users, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, Check, Clapperboard, Search, FileDown, FileUp, KeyRound, Link2, Loader2, LogOut, MonitorSmartphone, MonitorX, Plus, Sparkles, Trash2, User, Users, type LucideIcon } from 'lucide-react';
 import { Navigate, NavLink, useParams } from 'react-router-dom';
 import { ApiError, api, type ProfileDetail } from '../api';
 import { ConfirmPopover } from '../components/ConfirmPopover';
@@ -21,6 +21,7 @@ import { LANGUAGES, REGIONS, browserLocale, displayName } from '../regions';
 import { KeyRow, type KeyName, type KeyStatus } from '../components/KeyRow';
 import { NuvioAccounts } from '../components/Nuvio';
 import { Versions } from '../components/Versions';
+import { AiAccess } from '../components/AiAccess';
 
 
 function Section({ title, children }: { title?: string; children: React.ReactNode }) {
@@ -466,13 +467,14 @@ function AppSection() {
   );
 }
 
-type SectionId = 'profile' | 'details' | 'search' | 'keys' | 'nuvio' | 'profiles' | 'app';
+type SectionId = 'profile' | 'details' | 'search' | 'keys' | 'nuvio' | 'ai' | 'profiles' | 'app';
 const SECTIONS: { id: SectionId; Icon: LucideIcon }[] = [
   { id: 'profile', Icon: User },
   { id: 'details', Icon: Clapperboard },
   { id: 'search', Icon: Search },
   { id: 'keys', Icon: KeyRound },
   { id: 'nuvio', Icon: Link2 },
+  { id: 'ai', Icon: Sparkles },
   { id: 'profiles', Icon: Users },
   { id: 'app', Icon: MonitorSmartphone },
 ];
@@ -539,6 +541,7 @@ export default function Settings() {
             {current.id === 'search' && <ProfileForm part="search" />}
             {current.id === 'keys' && <KeysSection />}
             {current.id === 'nuvio' && <NuvioAccounts />}
+            {current.id === 'ai' && <AiAccess />}
             {current.id === 'profiles' && (
               <>
                 <NewProfileSection />

@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { deleteSetting, getSetting, setSetting } from '../db.ts';
 import { log } from '../log.ts';
+import { revokeAllTokens } from '../mcp/tokens.ts';
 
 const COOKIE = 'myshelf_session';
 const SESSION_DAYS = 30;
@@ -37,6 +38,7 @@ export function getAccount(): Account | undefined {
 
 /** Forget the account: the next visit to the editor opens the setup wizard again (CLI "reset-login"). */
 export function resetAccount(): void {
+  revokeAllTokens();
   deleteSetting('account');
   deleteSetting('setup_code');
 }
@@ -224,6 +226,8 @@ export function authRoutes(app: FastifyInstance): void {
     if (password && (password.length < MIN_PASSWORD || password.length > MAX_FIELD)) return reply.code(400).send({ error: 'password' });
     const next = { username, hash: password ? await hashPassword(password) : a.hash };
     setSetting('account', JSON.stringify(next));
+    // Like the other sessions, AI clients must connect again.
+    if (password) revokeAllTokens();
     log.info(`editor: account updated${username !== a.username ? ` (now "${username}")` : ''}`);
     startSession(req, reply, next);
     return { ok: true, username };
@@ -237,7 +241,8 @@ export function authRoutes(app: FastifyInstance): void {
   // Log out every other device: a new signing key invalidates every cookie, this session gets a fresh one.
   app.post('/api/logout-others', async (req, reply) => {
     setSetting('session_secret', crypto.randomBytes(32).toString('base64url'));
-    log.info('editor: every other session logged out');
+    revokeAllTokens();
+    log.info('editor: every other session and AI client logged out');
     startSession(req, reply, getAccount()!);
     return { ok: true };
   });
