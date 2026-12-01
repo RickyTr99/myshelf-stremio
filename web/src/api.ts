@@ -112,8 +112,11 @@ export interface ServerStatus {
   keys: { tmdb: boolean; trakt: boolean; mdblist: boolean; tvdb: boolean };
   sources: Partial<Record<SourceName, SourceState>>;
   animeList: { entries: number; loadedAt: number; fileAt: number | null };
+  /** What AI clients did over MCP (only with AI access on). */
+  ai?: AiAction[];
   profiles: ProfileStatus[];
 }
+export interface AiAction { at: number; client: string; tool: string; profile?: string; ok: boolean; error?: string }
 export interface RowStatus { type: Kind; id: string; lastGood: LastGood | null; failure: Failure | null }
 
 // Details page (GET /api/profiles/:slug/meta/:type/:id), as the client receives it.

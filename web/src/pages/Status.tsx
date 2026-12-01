@@ -1,9 +1,9 @@
 // Status: first-run checklist, whether a client uses the addon, how each external source is doing, rows whose last
-// refresh failed (with a button to try again), server facts. Refreshed every 30 seconds.
+// refresh failed (with a button to try again), server facts, what AI clients did (AI access on). Refreshed every 30 seconds.
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Loader2, RefreshCw } from 'lucide-react';
-import { api, type ProfileStatus, type ServerStatus, type SourceName, type SourceState } from '../api';
+import { api, type AiAction, type ProfileStatus, type ServerStatus, type SourceName, type SourceState } from '../api';
 import { useI18n, type T } from '../i18n';
 import { useProfiles } from '../profiles';
 import { InfoTip } from '../components/InfoTip';
@@ -52,6 +52,46 @@ function Section({ title, tip, aside, children, className = '' }: { title: strin
       </h2>
       {children}
     </section>
+  );
+}
+
+const AI_SHOWN = 8;
+
+/** Last tool calls of AI clients that changed something or failed, newest first. */
+function AiLog({ actions, profiles }: { actions: AiAction[]; profiles: number }) {
+  const { t, lang } = useI18n();
+  const [all, setAll] = useState(false);
+  const shown = all ? actions : actions.slice(0, AI_SHOWN);
+  return (
+    <Section title={t('status.ai')} tip={t('status.ai_info')}>
+      {actions.length === 0 ? (
+        <p className="py-4 text-sm text-gray-500 dark:text-gray-400">{t('status.ai_none')}</p>
+      ) : (
+        <>
+          <ul>
+            {shown.map((a, i) => (
+              <li key={`${a.at}-${i}`} className="flex items-center gap-3 py-3 border-b border-gray-200 dark:border-white/[0.07] last:border-b-0">
+                <span className={`w-2 h-2 rounded-full shrink-0 ${a.ok ? 'bg-green-500' : 'bg-red-500'}`} />
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-2 min-w-0">
+                    <span className="font-mono text-[13px] text-gray-900 dark:text-white truncate">{a.tool}</span>
+                    {a.error && <InfoTip label={a.tool}>{a.error}</InfoTip>}
+                  </p>
+                  <p className="text-[13px] text-gray-500 dark:text-gray-400 truncate">
+                    {a.client}{profiles > 1 && a.profile ? ` · ${a.profile}` : ''} · {ago(a.at, lang)}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {actions.length > AI_SHOWN && (
+            <button type="button" className={`${BTN_GHOST} self-start mt-2`} onClick={() => setAll(!all)}>
+              {all ? t('status.ai_less') : t('status.ai_all', { n: actions.length })}
+            </button>
+          )}
+        </>
+      )}
+    </Section>
   );
 }
 
@@ -250,6 +290,7 @@ export default function Status() {
           </Section>
         </div>
 
+        <div className="flex flex-col gap-10">
         <Section title={t('status.sources')}>
           <ul>
             {shown.map((s) => (
@@ -267,6 +308,8 @@ export default function Status() {
             ))}
           </ul>
         </Section>
+        {status.ai && <AiLog actions={status.ai} profiles={status.profiles.length} />}
+        </div>
       </div>
     </div>
   );

@@ -385,7 +385,12 @@
     "use_arm": "ID degli anime",
     "use_kitsu": "episodi degli anime",
     "use_animelists": "mappatura anime",
-    "use_imdb": "numerazione episodi"
+    "use_imdb": "numerazione episodi",
+    "ai": "IA",
+    "ai_info": "Modifiche e azioni dei client IA collegati via MCP, e le chiamate fallite. Ultime 50, si azzerano al riavvio.",
+    "ai_none": "Nessuna azione dall'avvio",
+    "ai_all": "Tutte ({n})",
+    "ai_less": "Meno"
   },
   "details": {
     "title": "Cerca",
@@ -518,7 +523,7 @@
   },
   "ai": {
     "enabled": "Accesso IA (MCP)",
-    "enabled_info": "Un assistente IA (Claude…) può leggere e modificare i profili: righe, collection, impostazioni. Ogni modifica si salva subito e si annulla dalle Versioni. Non vede le chiavi API, l'account dell'editor né il login di Nuvio, e non elimina profili.",
+    "enabled_info": "Un assistente IA (Claude…) può leggere e modificare i profili (righe, collection, impostazioni), aggiornare righe e inviare a Nuvio. Ogni modifica si salva subito e si annulla dalle Versioni. Non vede le chiavi API, l'account dell'editor né il login di Nuvio, e non elimina profili.",
     "address": "Indirizzo",
     "address_info": "Claude (web, desktop, telefono): Impostazioni → Connettori → Aggiungi connettore personalizzato, incolla l'indirizzo e accedi. Altri client con intestazioni: crea un token qui sotto.",
     "base_missing": "BASE_URL https mancante",
@@ -540,9 +545,13 @@
   },
   "authorize": {
     "title": "Collegare {x}?",
-    "can_read": "Leggere profili, cercare titoli, provare righe",
-    "can_edit": "Modificare righe, collection e impostazioni (annullabile dalle Versioni)",
-    "cannot": "Niente chiavi API, account dell'editor, login di Nuvio né eliminazione di profili",
+    "can_read": "Vedere profili e titoli",
+    "can_edit": "Modificare la home",
+    "can_nuvio": "Inviare a Nuvio",
+    "cannot_keys": "Chiavi e account",
+    "cannot_delete": "Eliminare profili",
+    "edit_info": "Righe, collection, cartelle e impostazioni dei profili. Ogni modifica si annulla da Impostazioni → Profilo → Versioni.",
+    "keys_info": "Chiavi API, utente e password dell'editor, login degli account Nuvio: mai visibili né modificabili dall'IA.",
     "allow": "Consenti",
     "expired": "Richiesta scaduta o non valida: ricomincia dal client."
   }

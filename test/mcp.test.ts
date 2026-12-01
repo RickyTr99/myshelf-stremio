@@ -2,7 +2,9 @@ import { stubFetch } from './helpers.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { deleteSetting, setSetting } from '../src/db.ts';
+import { aiActions, clearAiActions } from '../src/mcp/log.ts';
 import { revokeAllTokens, newPersonalToken } from '../src/mcp/tokens.ts';
+import { nuvioAddAccount, nuvioTargets } from '../src/nuvio.ts';
 import { getProfileBySlug, saveProfile } from '../src/profile/store.ts';
 import { listVersions } from '../src/profile/versions.ts';
 import { getKey } from '../src/secrets.ts';
@@ -51,7 +53,11 @@ async function call(app: App, token: string, name: string, args: Record<string, 
 }
 
 function fakeTmdb() {
-  return stubFetch((url) => {
+  return stubFetch(tmdbHandler);
+}
+
+function tmdbHandler(url: URL): unknown {
+  {
     const p = url.pathname.replace('/3', '');
     let m: RegExpExecArray | null;
     if (p === '/movie/popular') return { results: [{ id: 1 }, { id: 2 }], total_pages: 1 };
@@ -65,7 +71,7 @@ function fakeTmdb() {
       return { id, title: `Movie ${id}`, poster_path: `/p${id}.jpg`, release_date: '2001-01-01', external_ids: { imdb_id: `tt${id}` }, images: { logos: [] } };
     }
     return { results: [], genres: [] };
-  });
+  }
 }
 
 test('mcp: 404 while off, 401 with the OAuth hint, 405 on GET, no CORS', async () => {
@@ -104,10 +110,10 @@ test('mcp: initialize, tools with annotations, read tools', async () => {
     const init = answer((await rpc(app, token, 'initialize', { protocolVersion: P, capabilities: {}, clientInfo: { name: 't', version: '1' } })).body);
     assert.match(String(init.result!.instructions), /^MyShelf builds the home/);
     const tools = (answer((await rpc(app, token, 'tools/list')).body).result!.tools as Array<{ name: string; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } }>);
-    const reading = ['discover_options', 'get_profile', 'get_title', 'list_addon_catalogs', 'list_builtins', 'list_profiles', 'list_versions', 'preview_row', 'search_titles'];
+    const reading = ['discover_options', 'get_profile', 'get_status', 'get_title', 'list_addon_catalogs', 'list_builtins', 'list_nuvio_targets', 'list_profiles', 'list_versions', 'preview_row', 'search_titles'];
     assert.deepEqual(tools.filter((t) => t.annotations?.readOnlyHint === true).map((t) => t.name).sort(), reading);
     const destructive = tools.filter((t) => t.annotations?.destructiveHint === true).map((t) => t.name).sort();
-    assert.deepEqual(destructive, ['apply_changes', 'remove_collection', 'remove_folder', 'remove_row', 'replace_profile', 'restore_version']);
+    assert.deepEqual(destructive, ['apply_changes', 'remove_collection', 'remove_folder', 'remove_row', 'replace_profile', 'restore_version', 'send_to_nuvio']);
     assert.ok(tools.some((t) => t.name === 'add_row' && t.annotations?.readOnlyHint === false && t.annotations.destructiveHint === false));
 
     // Several profiles: `profile` is required.
@@ -142,8 +148,8 @@ test('mcp: initialize, tools with annotations, read tools', async () => {
 
     // No answer carries an API key.
     const key = getKey('tmdb')!;
-    for (const name of ['list_profiles', 'discover_options', 'list_versions']) {
-      assert.ok(!(await call(app, token, name, name === 'list_profiles' ? {} : { profile: 'mcp' })).text.includes(key));
+    for (const name of ['list_profiles', 'discover_options', 'list_versions', 'get_status']) {
+      assert.ok(!(await call(app, token, name, name === 'list_profiles' || name === 'get_status' ? {} : { profile: 'mcp' })).text.includes(key));
     }
   } finally {
     f.restore();
@@ -316,4 +322,81 @@ test('activity: the Home sees which AI client works on the profile, the AI is to
   // Another profile is not affected.
   saveProfile('act2', { ...profile, name: 'Act two' }, 'tok_mcp_act2_1234567890', { author: 'editor' });
   assert.deepEqual((await app.inject({ url: '/api/profiles/act2/updated', headers: h })).json().ai, []);
+});
+
+test('mcp actions: refresh a row, server status, Nuvio targets and send (busy while one runs), the AI log', async () => {
+  saveProfile('act4', { ...profile, name: 'Act four' }, 'tok_mcp_act4_1234567890', { author: 'editor' });
+  setSetting('mcp.enabled', '1');
+  clearAiActions();
+  let hold: Promise<void> | undefined;
+  const pushes: string[] = [];
+  const nuvio = stubFetch(async (url, init) => {
+    if (url.host !== 'api.nuvio.tv') return tmdbHandler(url);
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    if (url.pathname === '/auth/v1/token') return { access_token: 'a', refresh_token: 'r', expires_in: 3600 };
+    if (url.pathname === '/rest/v1/rpc/get_avatar_catalog') return [];
+    if (url.pathname === '/rest/v1/rpc/sync_pull_profiles') {
+      await hold;
+      return [{ profile_index: 1, name: 'Main' }, { profile_index: 2, name: 'Kid' }];
+    }
+    if (url.pathname === '/rest/v1/addons') return [];
+    if (url.pathname === '/rest/v1/rpc/sync_pull_collections') return [];
+    if (url.pathname === '/rest/v1/rpc/sync_pull_home_catalog_settings') return [];
+    if (url.pathname.startsWith('/rest/v1/rpc/sync_push_')) {
+      pushes.push(`${url.pathname.slice(23)}:${body.p_profile_id}`);
+      return new Response(null, { status: 204 });
+    }
+    throw new Error(`unexpected ${url.pathname}`);
+  });
+  try {
+    const app = buildServer();
+    const { token } = newPersonalToken('Claude');
+    const r = await call(app, token, 'refresh_row', { profile: 'act4', row: 'movie:pop_movies' });
+    assert.deepEqual((r.data!.titles as Array<{ id: string }>).map((t) => t.id), ['tt1', 'tt2']);
+    assert.equal(r.data!.failure, undefined);
+    assert.match((await call(app, token, 'refresh_row', { profile: 'act4', row: 'movie:nope' })).text, /^not_found/);
+
+    const st = await call(app, token, 'get_status');
+    assert.equal((st.data!.keys as { tmdb: boolean }).tmdb, true);
+    assert.ok((st.data!.profiles as Array<{ slug: string }>).some((p) => p.slug === 'act4'));
+
+    // No account yet: nothing to send to.
+    assert.match((await call(app, token, 'send_to_nuvio', { profile: 'act4' })).text, /^invalid: no targets/);
+    const acc = await nuvioAddAccount('someone@example.com', 'pw');
+    const list = await call(app, token, 'list_nuvio_targets', { profile: 'act4' });
+    const accounts = list.data!.accounts as Array<{ account: string; email: string; profiles: Array<{ profile: number; name: string }> }>;
+    assert.equal(accounts[0]!.email, 'so…@example.com');
+    assert.deepEqual(accounts[0]!.profiles, [{ profile: 1, name: 'Main' }, { profile: 2, name: 'Kid' }]);
+    assert.ok(!list.text.includes('someone@'));
+
+    // A send in course: a second one is refused.
+    let release!: () => void;
+    hold = new Promise((res) => (release = res));
+    const first = call(app, token, 'send_to_nuvio', { profile: 'act4', targets: [{ account: acc.id, profile: 2 }] });
+    await new Promise((res) => setTimeout(res, 20));
+    assert.match((await call(app, token, 'send_to_nuvio', { profile: 'act4', targets: [{ account: acc.id, profile: 2 }] })).text, /^busy/);
+    release();
+    const sent = await first;
+    assert.equal(sent.data!.ok, true);
+    assert.deepEqual((sent.data!.results as Array<{ profile: number; ok: boolean }>).map((x) => [x.profile, x.ok]), [[2, true]]);
+    assert.ok(pushes.includes('addons:2'));
+    // Without targets: the last ones.
+    assert.deepEqual(nuvioTargets('act4').targets, [{ account: acc.id, profile: 2 }]);
+    assert.equal((await call(app, token, 'send_to_nuvio', { profile: 'act4' })).data!.ok, true);
+
+    // The log: actions and failures, not reads, newest first.
+    assert.deepEqual(aiActions().map((a) => [a.tool, a.ok]).reverse(), [
+      ['refresh_row', true], ['refresh_row', false], ['send_to_nuvio', false], ['send_to_nuvio', false], ['send_to_nuvio', true], ['send_to_nuvio', true],
+    ]);
+    assert.equal(aiActions()[0]!.client, 'Claude');
+    assert.equal(aiActions()[0]!.profile, 'act4');
+    // In the status page only with AI access on.
+    const h = { cookie: await session(app) };
+    assert.equal((await app.inject({ url: '/api/status', headers: h })).json().ai.length, 6);
+    deleteSetting('mcp.enabled');
+    assert.equal((await app.inject({ url: '/api/status', headers: h })).json().ai, undefined);
+  } finally {
+    nuvio.restore();
+    deleteSetting('nuvio.accounts');
+  }
 });

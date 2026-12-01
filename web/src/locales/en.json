@@ -385,7 +385,12 @@
     "use_arm": "anime IDs",
     "use_kitsu": "anime episodes",
     "use_animelists": "anime mapping",
-    "use_imdb": "episode numbering"
+    "use_imdb": "episode numbering",
+    "ai": "AI",
+    "ai_info": "Edits and actions of AI clients connected over MCP, and failed calls. Last 50, cleared on restart.",
+    "ai_none": "No actions since start",
+    "ai_all": "All ({n})",
+    "ai_less": "Fewer"
   },
   "details": {
     "title": "Search",
@@ -518,7 +523,7 @@
   },
   "ai": {
     "enabled": "AI access (MCP)",
-    "enabled_info": "An AI assistant (Claude…) can read and edit profiles: rows, collections, settings. Every edit is saved at once and can be undone from Versions. It can't see API keys, the editor account or the Nuvio login, and can't delete profiles.",
+    "enabled_info": "An AI assistant (Claude…) can read and edit profiles (rows, collections, settings), refresh rows and send to Nuvio. Every edit is saved at once and can be undone from Versions. It can't see API keys, the editor account or the Nuvio login, and can't delete profiles.",
     "address": "Address",
     "address_info": "Claude (web, desktop, phone): Settings → Connectors → Add custom connector, paste the address and sign in. Other clients that take a header: create a token below.",
     "base_missing": "No https BASE_URL",
@@ -540,9 +545,13 @@
   },
   "authorize": {
     "title": "Connect {x}?",
-    "can_read": "Read profiles, search titles, try rows",
-    "can_edit": "Edit rows, collections and settings (undo from Versions)",
-    "cannot": "No API keys, editor account, Nuvio login or profile deletion",
+    "can_read": "View profiles and titles",
+    "can_edit": "Edit the home",
+    "can_nuvio": "Send to Nuvio",
+    "cannot_keys": "Keys and accounts",
+    "cannot_delete": "Delete profiles",
+    "edit_info": "Rows, collections, folders and profile settings. Every change can be undone from Settings → Profile → Versions.",
+    "keys_info": "API keys, editor username and password, Nuvio account logins: never visible to or changeable by the AI.",
     "allow": "Allow",
     "expired": "Request expired or not valid: start again from the client."
   }
