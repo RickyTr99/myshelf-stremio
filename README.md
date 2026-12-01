@@ -30,6 +30,8 @@ provides the details pages. Everything runs in one container, with your own API 
 - **Search:** results ranked by how well the title matches, with films of an actor or director when you type a
   name, a year ("Dune 2021"), IMDb IDs and links, and anime (films and series) in a row of their own.
 - **Never an empty home:** every row keeps its last good answer and serves it when a source is down.
+- **AI assistant (optional):** connect Claude over MCP and ask in chat for new rows, a collection or a whole new
+  home; every change can be undone from the version history.
 - **Profiles:** one profile is one home, each with its own private install address. Profiles exported from
   Xperience can be imported.
 
@@ -48,6 +50,7 @@ provides the details pages. Everything runs in one container, with your own API 
 </p>
 <p align="center">
   <img src=".github/screenshots/status.webp" alt="Status: clients, sources, quotas and rows to check" width="49%">
+  <img src=".github/screenshots/ai.webp" alt="Settings → AI: MCP address, connected clients and personal tokens" width="49%">
 </p>
 
 ## Installation
@@ -127,7 +130,7 @@ Keys, profiles and the account are managed in the editor (**Settings**). Environ
 
 | Variable | Default | |
 |---|---|---|
-| `BASE_URL` | — | public address, used in install links |
+| `BASE_URL` | — | public address, used in install links and by AI clients (HTTPS) |
 | `TMDB_TOKEN` / `TMDB_API_KEY` | — | TMDB key, copied into the database at startup (or set it in the editor) |
 | `TRAKT_CLIENT_ID`, `MDBLIST_API_KEY`, `TVDB_API_KEY` | — | optional sources, same as above |
 | `TRUST_PROXY` | private networks | which proxies may set `X-Forwarded-*` |
@@ -208,6 +211,31 @@ titles. If another addon you use serves real charts, give the row the `addon` so
 and collections keep working.
 
 </details>
+
+## AI assistant (MCP)
+
+MyShelf can be driven by an AI assistant through the [Model Context Protocol](https://modelcontextprotocol.io). It is
+off by default: turn it on in **Settings → AI**. Then you can ask things like "add a row of Korean thrillers since
+2000", "make a collection of the Studio Ghibli films", "move the anime rows to the top", "undo that" or "send it to
+my Nuvio profiles".
+
+The assistant can read profiles, search titles, preview rows before adding them, edit rows, collections, folders and
+settings, create profiles, refresh rows, read the server status and send a profile to Nuvio. Changes are saved at
+once and each one lands in the version history (**Settings → Profile → Versions**), so it can be undone from there
+or by asking. If the editor has unsaved changes to the same profile, the assistant is told to warn you, and the Home
+shows which assistant is working on the profile. It never sees or changes API keys, the editor's account or Nuvio
+logins, and cannot delete profiles. **Status** lists the last changes and actions of AI clients.
+
+The assistant connects from outside, so MyShelf needs a public HTTPS address in `BASE_URL`.
+
+- **Claude** (web, desktop and mobile apps): copy the address from Settings → AI (`https://<your server>/mcp`).
+  In Claude, open Settings → Connectors → Add custom connector, paste it and connect: you sign in to the MyShelf
+  editor and allow access. The connector then works in every Claude app of your account.
+- **Claude Code:** in Settings → AI create a personal token; the dialog shows the command to run, like
+  `claude mcp add --transport http myshelf https://<your server>/mcp --header "Authorization: Bearer msp_…"`.
+
+Connected clients and tokens can be revoked in Settings → AI. Changing the editor's password, "Log out other
+devices" and `reset-login` revoke all of them.
 
 ## Development
 
