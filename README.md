@@ -2,32 +2,21 @@
   <img src=".github/banner.png" alt="MyShelf" width="640">
 </p>
 
-MyShelf is a catalog addon for [Stremio](https://www.stremio.com) and Nuvio that you host yourself. You put together
-your home in a web editor, with rows from TMDB, Trakt, MDBList, AniList or other addons and, for Nuvio, collections.
-It also serves the details pages. One container, your own API keys.
+MyShelf is a catalog addon for [Stremio](https://www.stremio.com) and Nuvio. It lets you customize your home with
+providers like TMDB, Trakt, MDBList, AniList and the catalogs of other Stremio addons. All without depending on
+someone else's service: your container, your control.
+
+You build your home in a web editor and see every row as you edit it. Rows can be merged, shuffled every day and
+kept free of titles already shown above. On Nuvio you also get collections and folders, with about 250 catalogs
+ready to use, and one click sends everything to your profiles.
+
+MyShelf also serves the details pages, in your language, with episodes, cast, trailers and IMDb ratings. If a
+source goes down, the last good copy is served, so your home is never empty. You can even ask Claude to build rows
+or a whole new home for you.
 
 <p align="center">
   <img src=".github/screenshots/home-v2.webp" alt="Home: collections and rows in one list, with a live preview" width="100%">
 </p>
-
-## Features
-
-- Rows from TMDB (trending, popular or any `discover` query, with dates like "last 30 days"), Trakt, MDBList,
-  AniList (anime airing this week), the top 10 of a streaming service, catalogs of other Stremio addons, or a list
-  of titles you pick yourself.
-- Web editor with a live preview of every row and a form for TMDB queries (genres, years, rating, language,
-  services). Each save is kept in a version history, so you can go back.
-- Merged rows, daily or weekly shuffle, and an option to skip titles already shown in the rows above.
-- Nuvio collections and folders, with about 250 ready-made catalogs (genres, studios, franchises, services,
-  networks) and covers made from a backdrop and the studio's logo.
-- Send to Nuvio: link your Nuvio accounts and push the addon, the collections and the home order to the profiles
-  you choose. Your other addons and collections in Nuvio stay as they are.
-- Details pages in your language, with episodes, cast, trailers and IMDb rating. Anime get Kitsu IDs, and episode
-  IDs follow IMDb's numbering when its seasons differ.
-- Search that ranks by title match and also understands an actor's name, "Dune 2021", IMDb IDs and links.
-- When a source is down, the row is served from its last good copy.
-- Optional AI access over MCP: ask Claude for new rows, a collection or a whole new home.
-- Several profiles, each with its own private install link. Xperience exports can be imported.
 
 ## Screenshots
 
