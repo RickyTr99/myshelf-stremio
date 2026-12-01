@@ -1,18 +1,21 @@
-// MCP tools. M1: read only (profiles, search, title details, previews, predefined catalogs, discover choices, other
-// addons' catalogs, versions). Answers are compact JSON (text, and structured content); errors of the shared actions
-// become tool errors with a short reason the model can act on.
+// MCP tools: reading (profiles, search, title details, previews, predefined catalogs, discover choices, other addons'
+// catalogs, versions) and editing (rows, collections, folders, settings, several changes at once, whole profile,
+// restore a version, new profile). Edits save at once (src/mcp/edit.ts). Answers are compact JSON (text, and
+// structured content); errors of the shared actions become tool errors with a short reason the model can act on.
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/server';
 import { ActionError } from '../actions/errors.ts';
 import { discoverOptions } from '../actions/discover.ts';
 import { savedRowPreview, previewRow } from '../actions/preview.ts';
-import { editorRows, requireProfile } from '../actions/profiles.ts';
+import { createProfileAction, editorRows, requireProfile, restoreVersionAction, saveProfileAction } from '../actions/profiles.ts';
+import { config } from '../config.ts';
 import { listBuiltins } from '../catalogs/registry.ts';
 import { log } from '../log.ts';
 import { getMeta } from '../meta/index.ts';
-import { listProfiles } from '../profile/store.ts';
+import { installUrl, listProfiles } from '../profile/store.ts';
 import { ProfileError } from '../profile/validate.ts';
-import { listVersions } from '../profile/versions.ts';
+import { getVersion, listVersions } from '../profile/versions.ts';
+import { editProfile, OPS, parseChange, type Change, type OpName } from './edit.ts';
 import { addonCatalogs } from '../sources/addon.ts';
 import { searchRanked } from '../sources/search.ts';
 import type { CatalogDef, Kind, MetaPreview, SourceDef } from '../types.ts';
@@ -20,6 +23,7 @@ import type { CatalogDef, Kind, MetaPreview, SourceDef } from '../types.ts';
 type Json = Record<string, unknown>;
 
 const READ = { readOnlyHint: true, destructiveHint: false, openWorldHint: false } as const;
+const EDIT = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
 
 const ok = (data: Json) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data) }], structuredContent: data });
 const toolError = (text: string) => ({ content: [{ type: 'text' as const, text }], isError: true });
@@ -61,7 +65,7 @@ const typeArg = z.enum(['movie', 'series']);
 const SOURCE_HELP = `Row source, as stored in the profile. Kinds:
 - {"kind":"tmdb","path":"/discover/movie","params":{"with_genres":"27","primary_release_date.gte":"2000-01-01","vote_average.gte":6.5,"vote_count.gte":200,"sort_by":"popularity.desc"}} (any TMDB list path: /discover/movie, /discover/tv, /trending/movie/week, /movie/top_rated…; params may use $today, $today-30d, $today+1w, $today-6m, $region; genre and provider IDs from discover_options; providers need "watch_region":"$region")
 - {"kind":"list","items":["tt0111161","tmdb:603"]} (hand-picked titles in order, IDs from search_titles, max 500)
-- {"kind":"builtin"} (a predefined catalog: its ID from list_builtins is the row ID)
+- {"kind":"builtin","id":"genre_horror_movies"} (a predefined catalog from list_builtins; it keeps its ID as row ID)
 - {"kind":"tmdb_collections","ids":[10,1241]}, {"kind":"trakt","path":"/movies/trending"}, {"kind":"mdblist","listId":123},
   {"kind":"chart","service":"netflix"}, {"kind":"addon","url":"https://…/manifest.json","catalog":"<id>"} (see list_addon_catalogs),
   {"kind":"merged","members":["<row id>",…],"strategy":"interleave"|"sequential"}`;
@@ -198,6 +202,11 @@ export function registerTools(server: McpServer): void {
     }
     if (!source || !type) throw new ActionError('invalid', 'give row, or source and type');
     const sp = requireProfile(slug);
+    if (source.kind === 'builtin') {
+      const bid = String(source.id ?? '');
+      const catalogs = [...sp.profile.catalogs.filter((c) => !(c.type === type && c.id === bid)), { id: bid, type, name: '', source: { kind: 'builtin' as const } }];
+      return { titles: (await previewRow(slug, catalogs, type, bid)).map(titleItem) };
+    }
     const id = '__preview';
     const catalogs = [...sp.profile.catalogs.filter((c) => !(c.type === type && c.id === id)), { id, type, name: 'Preview', source: source as unknown as SourceDef }];
     return { titles: (await previewRow(slug, catalogs, type, id)).map(titleItem) };
@@ -262,4 +271,81 @@ export function registerTools(server: McpServer): void {
       ...(v.notes.length ? { aiChangesAfter: v.notes } : {}),
     })),
   })));
+
+  // Edits: one tool per operation, the same operations in apply_changes.
+  for (const [name, o] of Object.entries(OPS) as [OpName, (typeof OPS)[OpName]][]) {
+    server.registerTool(name, {
+      title: o.title,
+      description: `${o.description} Saves at once; the answer has the version that undoes it.${name === 'add_row' || name === 'update_row' ? `\n${SOURCE_HELP}` : ''}`,
+      inputSchema: z.object({ profile: profileArg, ...o.args }),
+      annotations: { ...EDIT, destructiveHint: 'destructive' in o && o.destructive === true },
+    }, (input: Record<string, unknown>) => run(name, () => {
+      const { profile, ...args } = input;
+      return editProfile(profileSlug(profile as string | undefined), [{ op: name, args }]) as unknown as Json;
+    }));
+  }
+
+  server.registerTool('apply_changes', {
+    title: 'Apply changes',
+    description: `Several edits in one save, in order: all of them or none (the first invalid one is reported). Each change is {"op":"<tool name>", …that tool's arguments without profile}, ops: ${Object.keys(OPS).join(', ')}. Use it for bigger requests ("redo the home like this"). Rows added earlier in the list can be used by later changes (IDs: see add_row).`,
+    inputSchema: z.object({
+      profile: profileArg,
+      changes: z.array(z.record(z.string(), z.unknown())).min(1).max(100).describe('e.g. [{"op":"add_row","type":"movie","name":"Korean thrillers","source":{…}},{"op":"move_row","row":"movie:korean_thrillers_movies","after":"top"}]'),
+    }),
+    annotations: { ...EDIT, destructiveHint: true },
+  }, ({ profile, changes }) => run('apply_changes', () => {
+    const parsed: Change[] = changes.map((c, i) => parseChange(c, i));
+    return editProfile(profileSlug(profile), parsed) as unknown as Json;
+  }));
+
+  server.registerTool('replace_profile', {
+    title: 'Replace profile',
+    description: 'Save a whole profile JSON (as get_profile full:true returns it) over the current one, for changes the other tools do not cover. Saves at once; the answer has the version that undoes it.',
+    inputSchema: z.object({ profile: profileArg, profile_json: z.record(z.string(), z.unknown()).describe('The whole profile: name, language, region, catalogs, collections…') }),
+    annotations: { ...EDIT, destructiveHint: true },
+  }, ({ profile, profile_json }) => run('replace_profile', () => {
+    const saved = saveProfileAction(profileSlug(profile), profile_json, { author: 'ai', note: 'replaced the whole profile' });
+    const v = saved.version != null ? getVersion(saved.slug, saved.version) : undefined;
+    return {
+      profile: saved.slug,
+      changed: saved.version != null,
+      ...(v ? { version: v.id, undoes: Math.max(1, v.changes) } : {}),
+      updatedAt: new Date(saved.updatedAt).toISOString(),
+    };
+  }));
+
+  server.registerTool('restore_version', {
+    title: 'Restore version',
+    description: 'Go back to an earlier version of the profile (list_versions, or the version an edit returned): undoes the changes made after it. The replaced profile stays in the history, so this can be undone too.',
+    inputSchema: z.object({ profile: profileArg, version: z.number().int().positive() }),
+    annotations: { ...EDIT, destructiveHint: true },
+  }, ({ profile, version }) => run('restore_version', () => {
+    const saved = restoreVersionAction(profileSlug(profile), version, { author: 'ai' });
+    return {
+      profile: saved.slug,
+      restored: version,
+      changed: saved.version != null,
+      ...(saved.version != null ? { version: saved.version } : {}),
+      updatedAt: new Date(saved.updatedAt).toISOString(),
+    };
+  }));
+
+  server.registerTool('create_profile', {
+    title: 'Create profile',
+    description: 'New profile (a separate addon installation with its own home): empty, or a copy of another profile. Returns its slug and install URL.',
+    inputSchema: z.object({
+      name: z.string().min(1).max(60),
+      copy_from: z.string().optional().describe('Slug of a profile to copy'),
+      language: z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/).optional().describe('e.g. en-US (default: the copied profile\'s, or en-US)'),
+      region: z.string().regex(/^[A-Z]{2}$/).optional().describe('e.g. US'),
+    }),
+    annotations: EDIT,
+  }, ({ name, copy_from, language, region }) => run('create_profile', () => {
+    const from = copy_from ? requireProfile(copy_from).profile : undefined;
+    const saved = createProfileAction(
+      from ? { name, region, data: { ...from, name, ...(language ? { language } : {}) } } : { name, language, region },
+      'ai',
+    );
+    return { profile: saved.slug, name: saved.profile.name, rows: saved.profile.catalogs.length, install_url: installUrl(saved.token, config.baseUrl) };
+  }));
 }

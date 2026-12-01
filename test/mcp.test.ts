@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { deleteSetting, setSetting } from '../src/db.ts';
 import { revokeAllTokens, newPersonalToken } from '../src/mcp/tokens.ts';
-import { saveProfile } from '../src/profile/store.ts';
+import { getProfileBySlug, saveProfile } from '../src/profile/store.ts';
+import { listVersions } from '../src/profile/versions.ts';
 import { getKey } from '../src/secrets.ts';
 import { buildServer } from '../src/server.ts';
 import { setupCode } from '../src/ui/auth.ts';
@@ -101,10 +102,13 @@ test('mcp: initialize, tools with annotations, read tools', async () => {
     const app = buildServer();
     const { token } = newPersonalToken('tools');
     const init = answer((await rpc(app, token, 'initialize', { protocolVersion: P, capabilities: {}, clientInfo: { name: 't', version: '1' } })).body);
-    assert.match(String(init.result!.instructions), /^MyShelf builds the home screen/);
-    const tools = (answer((await rpc(app, token, 'tools/list')).body).result!.tools as Array<{ name: string; annotations?: { readOnlyHint?: boolean } }>);
-    assert.deepEqual(tools.map((t) => t.name).sort(), ['discover_options', 'get_profile', 'get_title', 'list_addon_catalogs', 'list_builtins', 'list_profiles', 'list_versions', 'preview_row', 'search_titles']);
-    assert.ok(tools.every((t) => t.annotations?.readOnlyHint === true));
+    assert.match(String(init.result!.instructions), /^MyShelf builds the home/);
+    const tools = (answer((await rpc(app, token, 'tools/list')).body).result!.tools as Array<{ name: string; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } }>);
+    const reading = ['discover_options', 'get_profile', 'get_title', 'list_addon_catalogs', 'list_builtins', 'list_profiles', 'list_versions', 'preview_row', 'search_titles'];
+    assert.deepEqual(tools.filter((t) => t.annotations?.readOnlyHint === true).map((t) => t.name).sort(), reading);
+    const destructive = tools.filter((t) => t.annotations?.destructiveHint === true).map((t) => t.name).sort();
+    assert.deepEqual(destructive, ['apply_changes', 'remove_collection', 'remove_folder', 'remove_row', 'replace_profile', 'restore_version']);
+    assert.ok(tools.some((t) => t.name === 'add_row' && t.annotations?.readOnlyHint === false && t.annotations.destructiveHint === false));
 
     // Several profiles: `profile` is required.
     saveProfile('other', { ...profile, name: 'Other' });
@@ -146,6 +150,78 @@ test('mcp: initialize, tools with annotations, read tools', async () => {
   }
 });
 
+test('mcp edits: add, move, one version for the round, restore; collections and folders', async () => {
+  saveProfile('edit', { ...profile, name: 'Edit' }, 'tok_mcp_edit_1234567890', { author: 'editor' });
+  setSetting('mcp.enabled', '1');
+  const f = fakeTmdb();
+  try {
+    const app = buildServer();
+    const { token } = newPersonalToken('edits');
+    const before = getProfileBySlug('edit')!.profile;
+
+    const added = await call(app, token, 'add_row', { profile: 'edit', type: 'movie', name: 'Korean thrillers', source: { kind: 'tmdb', path: '/discover/movie', params: { with_genres: '53', with_original_language: 'ko' } } });
+    assert.equal(added.error, false, added.text);
+    assert.deepEqual(added.data!.created, [{ row: 'movie:korean_thrillers_movies' }]);
+    assert.equal(added.data!.changed, true);
+    const v = added.data!.version as number;
+    const moved = await call(app, token, 'move_row', { profile: 'edit', row: 'movie:korean_thrillers_movies', after: 'top' });
+    assert.equal(moved.data!.version, v, 'AI edits close together share one version');
+    assert.equal(moved.data!.undoes, 2);
+    // Home order changes; the hidden row keeps its slot among the rows.
+    assert.deepEqual(getProfileBySlug('edit')!.profile.catalogs.filter((c) => c.home !== false).map((c) => c.id), ['korean_thrillers_movies', 'pop_movies']);
+    assert.equal(listVersions('edit').length, 1);
+    assert.deepEqual(listVersions('edit')[0]!.notes, ['added row Korean thrillers', 'moved row Korean thrillers']);
+
+    // A series path in a movie row, an unknown row, a duplicate: nothing saved.
+    assert.match((await call(app, token, 'add_row', { profile: 'edit', type: 'movie', name: 'X', source: { kind: 'tmdb', path: '/discover/tv' } })).text, /^invalid: source\.path/);
+    assert.match((await call(app, token, 'move_row', { profile: 'edit', row: 'movie:nope', after: 'top' })).text, /^not_found/);
+    assert.match((await call(app, token, 'add_row', { profile: 'edit', type: 'movie', source: { kind: 'builtin', id: 'genre_nope_movies' } })).text, /^invalid: source\.id/);
+
+    // Predefined catalog: keeps its ID; a missing key is reported as a problem of the new row.
+    const trakt = await call(app, token, 'add_row', { profile: 'edit', type: 'movie', name: 'Trending', source: { kind: 'trakt', path: '/movies/trending' }, home: false });
+    assert.deepEqual(trakt.data!.problems, [{ row: 'movie:trending_movies', reason: 'TRAKT_CLIENT_ID missing' }]);
+
+    // Collection with a folder, placed after the first row; a folder added on top; removing a row takes it out of folders.
+    const col = await call(app, token, 'add_collection', { profile: 'edit', title: 'Moods', after: 'movie:korean_thrillers_movies', folders: [{ title: 'Dark', rows: ['movie:korean_thrillers_movies', 'movie:picks'] }] });
+    assert.equal(col.error, false, col.text);
+    const colId = (col.data!.created as Array<{ collection: string }>)[0]!.collection;
+    let saved = getProfileBySlug('edit')!.profile;
+    assert.equal(saved.collections!.find((c) => c.id === colId)!.homePosition, 1);
+    assert.equal((await call(app, token, 'add_folder', { profile: 'edit', collection: colId, title: 'Genre', rows: ['movie:genre_horror_movies'], after: 'top' })).error, false);
+    const removed = await call(app, token, 'remove_row', { profile: 'edit', row: 'movie:korean_thrillers_movies' });
+    assert.match((removed.data!.changes as string[])[0]!, /also from folder Moods › Dark/);
+    saved = getProfileBySlug('edit')!.profile;
+    const moods = saved.collections!.find((c) => c.id === colId)!;
+    assert.deepEqual(moods.folders.map((x) => [x.title, x.catalogSources.map((s) => s.catalogId)]), [['Genre', ['genre_horror_movies']], ['Dark', ['picks']]]);
+    assert.equal(moods.homePosition, 0, 'the collection stays right after the rows above it');
+
+    // apply_changes: one invalid change saves nothing.
+    const at = getProfileBySlug('edit')!.updatedAt;
+    const bad = await call(app, token, 'apply_changes', { profile: 'edit', changes: [{ op: 'update_settings', name: 'Renamed' }, { op: 'move_row', row: 'movie:nope', after: 'top' }] });
+    assert.match(bad.text, /^not_found: changes\[1\] \(move_row\)/);
+    assert.equal(getProfileBySlug('edit')!.updatedAt, at);
+    assert.match((await call(app, token, 'apply_changes', { profile: 'edit', changes: [{ op: 'fly' }] })).text, /^invalid: changes\[0\]\.op/);
+    const both = await call(app, token, 'apply_changes', { profile: 'edit', changes: [{ op: 'update_settings', name: 'Renamed' }, { op: 'update_row', row: 'movie:pop_movies', name: 'Hot', shuffle: 'daily' }] });
+    assert.equal(both.error, false, both.text);
+    assert.equal(getProfileBySlug('edit')!.profile.name, 'Renamed');
+
+    // Undo the whole round: the profile is back as the editor saved it, and the restore is a version too.
+    const back = await call(app, token, 'restore_version', { profile: 'edit', version: v });
+    assert.equal(back.error, false, back.text);
+    assert.deepEqual(getProfileBySlug('edit')!.profile, before);
+    assert.equal(listVersions('edit')[0]!.id, back.data!.version);
+
+    // New profile, copy of another; existing names are refused (no overwrite).
+    const made = await call(app, token, 'create_profile', { name: 'Kids', copy_from: 'edit' });
+    assert.equal(made.data!.profile, 'kids');
+    assert.match(String(made.data!.install_url), /\/manifest\.json$/);
+    assert.equal(getProfileBySlug('kids')!.profile.catalogs.length, before.catalogs.length);
+    assert.match((await call(app, token, 'create_profile', { name: 'Kids' })).text, /^conflict/);
+  } finally {
+    f.restore();
+  }
+});
+
 test('mcp: 20 wrong tokens from one address lock it out', async () => {
   setSetting('mcp.enabled', '1');
   const app = buildServer();
@@ -165,6 +241,25 @@ async function session(app: App) {
   const r = await app.inject({ method: 'POST', url: '/api/login', payload: { username: 'admin', password: 'test-password' } });
   return String(r.headers['set-cookie']).split(';')[0]!;
 }
+
+test('editor: /updated tells when and by whom the profile was saved, and the version that undoes it', async () => {
+  saveProfile('upd', { ...profile, name: 'Upd' }, 'tok_mcp_upd_12345678901', { author: 'editor' });
+  setSetting('mcp.enabled', '1');
+  const app = buildServer();
+  const h = { cookie: await session(app) };
+  const { token } = newPersonalToken('upd');
+  const first = (await app.inject({ url: '/api/profiles/upd/updated', headers: h })).json();
+  assert.equal(first.author, 'editor');
+  const a = await call(app, token, 'update_settings', { profile: 'upd', name: 'Upd 2' });
+  await call(app, token, 'update_row', { profile: 'upd', row: 'movie:pop_movies', name: 'Hot' });
+  const u = (await app.inject({ url: '/api/profiles/upd/updated', headers: h })).json();
+  assert.equal(u.author, 'ai');
+  assert.ok(u.updatedAt > first.updatedAt);
+  assert.equal(u.undo, a.data!.version, 'grouped AI saves: the version before the first one');
+  const back = await app.inject({ method: 'POST', url: `/api/profiles/upd/versions/${u.undo}/restore`, headers: h, payload: { updatedAt: u.updatedAt } });
+  assert.equal(back.statusCode, 200);
+  assert.equal(getProfileBySlug('upd')!.profile.name, 'Upd');
+});
 
 test('mcp settings: switch, personal tokens shown once, revoke; logging others out revokes every token', async () => {
   revokeAllTokens();

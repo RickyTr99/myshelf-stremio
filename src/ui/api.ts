@@ -102,6 +102,18 @@ export function apiRoutes(app: FastifyInstance): void {
     }
   });
 
+  // When the profile was last saved, and by whom: the Home checks it to notice saves made elsewhere (an AI, another
+  // tab). `undo` is the version that undoes that save.
+  app.get<{ Params: { slug: string } }>('/api/profiles/:slug/updated', async (req, reply) => {
+    const sp = getProfileBySlug(req.params.slug);
+    if (!sp) return reply.code(404).send({ error: 'not found' });
+    const last = listVersions(sp.slug)[0];
+    reply.header('Cache-Control', 'no-store');
+    // AI saves close together share the version made before the first one.
+    const undoes = last && (last.replacedAt === sp.updatedAt || (sp.author === 'ai' && last.replacedBy === 'ai' && !last.restore));
+    return { updatedAt: sp.updatedAt, author: sp.author, undo: undoes ? last.id : null };
+  });
+
   // Version history: the profile as it was before each save (newest first), and restoring one.
   app.get<{ Params: { slug: string } }>('/api/profiles/:slug/versions', async (req, reply) => {
     const sp = getProfileBySlug(req.params.slug);
