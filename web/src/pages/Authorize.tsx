@@ -1,7 +1,8 @@
 // OAuth consent (/authorize?req=…): an AI client (Claude's connector…) asks to use MyShelf. The server checked the
 // request; here the user allows or refuses, then the browser goes back to the client.
 import { useEffect, useState } from 'react';
-import { Loader2, Sparkles } from 'lucide-react';
+import { Check, Loader2, Sparkles, X } from 'lucide-react';
+import { InfoTip } from '../components/InfoTip';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { useI18n } from '../i18n';
@@ -45,10 +46,21 @@ export default function Authorize() {
             <h1 className="text-lg font-medium text-white break-words">{t('authorize.title', { x: req.client })}</h1>
             <span className="font-mono text-[12px] text-gray-500 break-all">{req.redirectHost}</span>
           </div>
-          <ul className="flex flex-col gap-1.5 text-sm text-gray-300">
-            <li>{t('authorize.can_read')}</li>
-            <li>{t('authorize.can_edit')}</li>
-            <li className="text-gray-500">{t('authorize.cannot')}</li>
+          <ul className="well rounded-lg flex flex-col divide-y divide-white/5 text-sm">
+            {(['read', 'edit', 'nuvio'] as const).map((k) => (
+              <li key={k} className="flex items-center gap-2.5 px-3 py-2.5 text-gray-200">
+                <Check size={16} className="shrink-0 text-accent-300" />
+                <span className="flex-1">{t(`authorize.can_${k}`)}</span>
+                {k === 'edit' && <InfoTip>{t('authorize.edit_info')}</InfoTip>}
+              </li>
+            ))}
+            {(['keys', 'delete'] as const).map((k) => (
+              <li key={k} className="flex items-center gap-2.5 px-3 py-2.5 text-gray-500">
+                <X size={16} className="shrink-0" />
+                <span className="flex-1">{t(`authorize.cannot_${k}`)}</span>
+                {k === 'keys' && <InfoTip>{t('authorize.keys_info')}</InfoTip>}
+              </li>
+            ))}
           </ul>
           <div className="grid grid-cols-2 gap-2">
             <button type="button" className={BTN_SECONDARY} disabled={busy !== null} onClick={() => void decide(false)}>

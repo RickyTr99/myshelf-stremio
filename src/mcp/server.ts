@@ -47,14 +47,15 @@ function failed(ip: string): void {
 
 const isLocal = (req: FastifyRequest) => req.ip === '127.0.0.1' || req.ip === '::1' || req.ip === '::ffff:127.0.0.1';
 
-function buildServer(client: string): McpServer {
+function buildServer(client: string, base?: string): McpServer {
   const server = new McpServer({ name: 'myshelf', title: 'MyShelf', version: VERSION }, { instructions: INSTRUCTIONS });
-  registerTools(server, client);
+  registerTools(server, client, base || undefined);
   return server;
 }
 
-// The client's name (a personal token's, or the OAuth client's) travels in authInfo: the editor shows it.
-const handler = createMcpHandler((ctx) => buildServer(String(ctx.authInfo?.extra?.client ?? 'AI')), {
+// The client's name (a personal token's, or the OAuth client's) travels in authInfo: the editor shows it. So does the
+// public address of the server (sending to Nuvio needs it).
+const handler = createMcpHandler((ctx) => buildServer(String(ctx.authInfo?.extra?.client ?? 'AI'), ctx.authInfo?.extra?.base as string | undefined), {
   onerror: (e) => log.debug(`mcp: ${e.message}`),
   maxRequestBodySize: BODY_LIMIT,
 });
@@ -103,7 +104,7 @@ export function mcpRoutes(app: FastifyInstance): void {
       if (req.method !== 'POST') return reply.code(405).header('Allow', 'POST').send({ error: 'method not allowed' });
       const res = await handler.fetch(webRequest(req), {
         parsedBody: req.body,
-        authInfo: { token: auth!, clientId: token.clientId ?? `personal:${token.grantId}`, scopes: ['myshelf'], extra: { client: token.name || 'AI' } },
+        authInfo: { token: auth!, clientId: token.clientId ?? `personal:${token.grantId}`, scopes: ['myshelf'], extra: { client: token.name || 'AI', base } },
       });
       return sendWeb(reply, res);
     },

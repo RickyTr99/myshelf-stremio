@@ -1,10 +1,13 @@
 // MCP tools: reading (profiles, search, title details, previews, predefined catalogs, discover choices, other addons'
 // catalogs, versions) and editing (rows, collections, folders, settings, several changes at once, whole profile,
-// restore a version, new profile). Edits save at once (src/mcp/edit.ts). Answers are compact JSON (text, and
+// restore a version, new profile) and actions (refresh a row, send to Nuvio, server status). Edits save at once
+// (src/mcp/edit.ts); edits, actions and failures go to the AI log of the status page (src/mcp/log.ts). Answers are compact JSON (text, and
 // structured content); errors of the shared actions become tool errors with a short reason the model can act on.
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/server';
 import { ActionError } from '../actions/errors.ts';
+import { pushProgress, sendToNuvio } from '../actions/nuvio.ts';
+import { refreshRow } from '../actions/rows.ts';
 import { discoverOptions } from '../actions/discover.ts';
 import { savedRowPreview, previewRow } from '../actions/preview.ts';
 import { createProfileAction, editorRows, requireProfile, restoreVersionAction, saveProfileAction } from '../actions/profiles.ts';
@@ -12,11 +15,15 @@ import { config } from '../config.ts';
 import { listBuiltins } from '../catalogs/registry.ts';
 import { log } from '../log.ts';
 import { getMeta } from '../meta/index.ts';
-import { installUrl, listProfiles } from '../profile/store.ts';
+import { NuvioError, nuvioAccounts, nuvioProfiles, nuvioTargets } from '../nuvio.ts';
+import { installUrl, listProfiles, loadProfile } from '../profile/store.ts';
+import { keys } from '../secrets.ts';
+import { catalogFailure, catalogLastGood, sourcesStatus } from '../status.ts';
 import { ProfileError } from '../profile/validate.ts';
 import { getVersion, listVersions } from '../profile/versions.ts';
 import { aiSeen, editorDirty } from './activity.ts';
 import { editProfile, OPS, parseChange, type Change, type OpName } from './edit.ts';
+import { recordAiAction } from './log.ts';
 import { addonCatalogs } from '../sources/addon.ts';
 import { searchRanked } from '../sources/search.ts';
 import type { CatalogDef, Kind, MetaPreview, SourceDef } from '../types.ts';
@@ -25,12 +32,13 @@ type Json = Record<string, unknown>;
 
 const READ = { readOnlyHint: true, destructiveHint: false, openWorldHint: false } as const;
 const EDIT = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
+const ACTION = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true } as const;
 
 const ok = (data: Json) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data) }], structuredContent: data });
 const toolError = (text: string) => ({ content: [{ type: 'text' as const, text }], isError: true });
 
 /** Run a tool body; expected failures (bad input, unknown profile or row, source unavailable) become tool errors. */
-async function run(name: string, fn: () => Promise<Json> | Json) {
+async function runTool(name: string, fn: () => Promise<Json> | Json) {
   try {
     return ok(await fn());
   } catch (e) {
@@ -73,13 +81,31 @@ const SOURCE_HELP = `Row source, as stored in the profile. Kinds:
 
 const EDITOR_WARNING = 'The user has unsaved changes to this profile open in the MyShelf editor: tell them you changed it, so that they reload instead of saving over your changes.';
 
-/** client: the name the editor shows for this AI client while it works on a profile. */
-export function registerTools(server: McpServer, client = 'AI'): void {
+/** "someone@example.com" → "so…@example.com": enough to tell accounts apart. */
+const maskEmail = (email: string) => email.replace(/^([^@]{0,2})[^@]*(@.*)?$/, (_, a: string, d = '') => `${a}…${d}`);
+
+const iso = (ms?: number) => (ms ? new Date(ms).toISOString() : undefined);
+
+/**
+ * client: the name the editor shows for this AI client while it works on a profile. base: public address of this
+ * server (addon URL and covers sent to Nuvio). The server is built for each request, so the state here is per call.
+ */
+export function registerTools(server: McpServer, client = 'AI', base = config.baseUrl): void {
+  let current: string | undefined;
   // Every tool that names a profile marks the client as working on it (the editor's Home shows it).
   const profileSlug = (slug?: string): string => {
     const s = resolveSlug(slug);
     aiSeen(s, client);
+    current = s;
     return s;
+  };
+  // runTool, plus the AI log: every call of a tool that changes something (logged), and every failure.
+  const run = async (name: string, fn: () => Promise<Json> | Json, logged = false) => {
+    const result = await runTool(name, fn);
+    if (logged || 'isError' in result) {
+      recordAiAction({ at: Date.now(), client, tool: name, profile: current, ok: !('isError' in result), ...('isError' in result ? { error: result.content[0]!.text } : {}) });
+    }
+    return result;
   };
   /** After a save: mark it, and warn the model when the editor has unsaved changes on the same profile. */
   const saved = <T extends Json>(slug: string, result: T): T => {
@@ -301,7 +327,7 @@ export function registerTools(server: McpServer, client = 'AI'): void {
       const { profile, ...args } = input;
       const slug = profileSlug(profile as string | undefined);
       return saved(slug, editProfile(slug, [{ op: name, args }]) as unknown as Json);
-    }));
+    }, true));
   }
 
   server.registerTool('apply_changes', {
@@ -316,7 +342,7 @@ export function registerTools(server: McpServer, client = 'AI'): void {
     const parsed: Change[] = changes.map((c, i) => parseChange(c, i));
     const slug = profileSlug(profile);
     return saved(slug, editProfile(slug, parsed) as unknown as Json);
-  }));
+  }, true));
 
   server.registerTool('replace_profile', {
     title: 'Replace profile',
@@ -332,7 +358,7 @@ export function registerTools(server: McpServer, client = 'AI'): void {
       ...(v ? { version: v.id, undoes: Math.max(1, v.changes) } : {}),
       updatedAt: new Date(done.updatedAt).toISOString(),
     });
-  }));
+  }, true));
 
   server.registerTool('restore_version', {
     title: 'Restore version',
@@ -348,7 +374,7 @@ export function registerTools(server: McpServer, client = 'AI'): void {
       ...(done.version != null ? { version: done.version } : {}),
       updatedAt: new Date(done.updatedAt).toISOString(),
     });
-  }));
+  }, true));
 
   server.registerTool('create_profile', {
     title: 'Create profile',
@@ -367,6 +393,96 @@ export function registerTools(server: McpServer, client = 'AI'): void {
       'ai',
     );
     aiSeen(made.slug, client, true);
-    return { profile: made.slug, name: made.profile.name, rows: made.profile.catalogs.length, install_url: installUrl(made.token, config.baseUrl) };
+    current = made.slug;
+    return { profile: made.slug, name: made.profile.name, rows: made.profile.catalogs.length, install_url: installUrl(made.token, base) };
+  }, true));
+
+  server.registerTool('refresh_row', {
+    title: 'Refresh row',
+    description: 'Rebuild a row now, asking its source again (like "refresh now" in the editor). Returns its first titles, and the error if the source still fails.',
+    inputSchema: z.object({ profile: profileArg, row: z.string().describe('"<movie|series>:<id>"') }),
+    annotations: { ...ACTION, destructiveHint: false, idempotentHint: true },
+  }, ({ profile, row }) => run('refresh_row', async () => {
+    const slug = profileSlug(profile);
+    const r = parseRow(row);
+    const done = await refreshRow(slug, r.type, r.id);
+    return {
+      row,
+      titles: done.metas.map(titleItem),
+      ...(done.lastGood ? { lastGood: { titles: done.lastGood.count, at: iso(done.lastGood.at) } } : {}),
+      ...(done.failure ? { failure: { message: done.failure.message, at: iso(done.failure.at), stale: done.failure.stale } } : {}),
+    };
+  }, true));
+
+  server.registerTool('get_status', {
+    title: 'Server status',
+    description: 'How the server is doing: which API keys are set (never the keys), external sources with errors and quotas, and per profile the rows whose last refresh failed (served from their last good copy) and rows unavailable for a missing key.',
+    inputSchema: z.object({}),
+    annotations: READ,
+  }, () => run('get_status', () => ({
+    keys: { tmdb: keys.tmdb(), trakt: keys.trakt(), mdblist: keys.mdblist(), tvdb: keys.tvdb() },
+    sources: Object.fromEntries(Object.entries(sourcesStatus()).map(([name, st]) => [name, {
+      ok: st!.ok,
+      errors: st!.errors,
+      ...(st!.lastOk ? { lastOk: iso(st!.lastOk) } : {}),
+      ...(st!.lastError ? { lastError: iso(st!.lastError), lastMessage: st!.lastMessage } : {}),
+      ...(st!.quota ? { quota: { limit: st!.quota.limit, remaining: st!.quota.remaining } } : {}),
+    }])),
+    profiles: listProfiles().map((sp) => {
+      const lp = loadProfile(sp.token)!;
+      return {
+        slug: sp.slug,
+        failing: lp.catalogs.flatMap((c) => {
+          const f = catalogFailure(sp.slug, c.type, c.id);
+          if (!f) return [];
+          const lg = catalogLastGood(sp.slug, c.type, c.id);
+          return [{ row: rowName(c.type, c.id), name: c.name, message: f.message, at: iso(f.at), stale: f.stale, ...(lg ? { servingTitles: lg.count } : {}) }];
+        }),
+        unavailable: lp.unavailable.map((u) => ({ row: rowName(u.type, u.id), reason: u.reason })),
+      };
+    }),
+  })));
+
+  server.registerTool('list_nuvio_targets', {
+    title: 'List Nuvio targets',
+    description: 'Nuvio accounts linked in MyShelf (email shortened) with their profiles, the Nuvio profiles this MyShelf profile was last sent to, and how that send went. Targets for send_to_nuvio are {account, profile}.',
+    inputSchema: z.object({ profile: profileArg }),
+    annotations: { ...READ, openWorldHint: true },
+  }, ({ profile }) => run('list_nuvio_targets', async () => {
+    const slug = profileSlug(profile);
+    const accounts = await Promise.all(nuvioAccounts().map(async (a) => {
+      const head = { account: a.id, email: maskEmail(a.email), ...(a.server ? { server: a.server } : {}) };
+      if (a.expired) return { ...head, expired: true, profiles: [] };
+      try {
+        return { ...head, profiles: (await nuvioProfiles(a.id)).map((p) => ({ profile: p.index, name: p.name })) };
+      } catch (e) {
+        if (!(e instanceof NuvioError)) throw e;
+        return { ...head, ...(e.code === 'auth' ? { expired: true } : { error: e.message }), profiles: [] };
+      }
+    }));
+    const { targets, pushed } = nuvioTargets(slug);
+    return {
+      accounts,
+      lastTargets: targets,
+      ...(pushed ? { lastSend: { at: iso(pushed.at), results: pushed.results } } : {}),
+      ...(pushProgress(slug).total !== undefined ? { sending: true } : {}),
+    };
   }));
+
+  server.registerTool('send_to_nuvio', {
+    title: 'Send to Nuvio',
+    description: 'Push the saved profile to Nuvio profiles (like Install → Send to Nuvio): adds the addon if missing, replaces MyShelf\'s collections and its part of the home order. targets: [{account, profile}] from list_nuvio_targets; left out, the ones of the last send. Waits for the end (can take a minute) and returns the outcome per Nuvio profile (error "auth": that account needs a new login in the MyShelf editor, Settings → Nuvio). Ask the user before sending.',
+    inputSchema: z.object({
+      profile: profileArg,
+      targets: z.array(z.object({ account: z.string(), profile: z.number().int().min(1).max(6) })).min(1).max(60).optional(),
+    }),
+    annotations: ACTION,
+  }, ({ profile, targets }) => run('send_to_nuvio', async () => {
+    const slug = profileSlug(profile);
+    const chosen = targets ?? nuvioTargets(slug).targets;
+    if (!chosen.length) throw new ActionError('invalid', 'no targets: choose them with list_nuvio_targets');
+    if (pushProgress(slug).total !== undefined) throw new ActionError('busy', 'a send to Nuvio of this profile is already running');
+    const results = await sendToNuvio(slug, chosen, base);
+    return { profile: slug, results, ok: results.every((r) => r.ok) };
+  }, true));
 }

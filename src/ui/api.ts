@@ -26,6 +26,7 @@ import { ActionError, HTTP_STATUS } from '../actions/errors.ts';
 import { EXAMPLE, collectionsSync, createProfileAction, editorRows, profileFile, restoreVersionAction, saveProfileAction, type CreateRequest } from '../actions/profiles.ts';
 import { previewRow, savedRowPreview } from '../actions/preview.ts';
 import { refreshRow } from '../actions/rows.ts';
+import { aiActions } from '../mcp/log.ts';
 import { aiActive, editorSeen, forgetActivity } from '../mcp/activity.ts';
 import { mcpEnabled } from '../mcp/server.ts';
 import { enrichOne } from '../enrich.ts';
@@ -58,6 +59,7 @@ export function apiRoutes(app: FastifyInstance): void {
     sources: sourcesStatus(),
     animeList: animeListStatus(),
     imdbEpisodes: imdbEpisodesStatus(),
+    ...(mcpEnabled() ? { ai: aiActions() } : {}),
     profiles: listProfiles().map((sp) => {
       const lp = loadProfile(sp.token)!;
       const failing = lp.catalogs
