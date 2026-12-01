@@ -13,8 +13,10 @@ provides the details pages. Everything runs in one container, with your own API 
 ## Features
 
 - **Rows from many sources:** TMDB (trending, popular, any `discover` query with rolling dates), Trakt, MDBList
-  lists, anime airing this week (AniList), top 10 of streaming services, and catalogs of other Stremio addons.
-- **Web editor:** add, edit, reorder and hide rows with a live preview. TMDB queries can be built with a guided
+  lists, anime airing this week (AniList), top 10 of streaming services, catalogs of other Stremio addons, and
+  hand-picked lists of titles.
+- **Web editor:** add, edit, reorder and hide rows with a live preview; every save is kept in the version history
+  and can be restored. TMDB queries can be built with a guided
   form (genres, period, rating, language, streaming services).
 - **Merged rows and shuffle:** several catalogs in one row; static lists reshuffled every day or week; no duplicates
   across rows if you want.
@@ -181,6 +183,7 @@ database; add `"token": "…"` (16+ characters) to pin it. `"search"`: `"enabled
 | `anime_airing` | `days` | anime with an episode in the last N days |
 | `chart` | `service`, `region` | top 10 of a service (below) |
 | `addon` | `url`, `catalog`, `maxItems` | a catalog of another Stremio addon: its `manifest.json` address and the catalog ID |
+| `list` | `items` | hand-picked titles in this order: IMDb (`tt…`) or TMDB (`tmdb:…`) IDs, up to 500 |
 | `merged` | `members`, `strategy` | `interleave` (default) or `sequential`; members are catalog IDs |
 
 Ready-made IDs are `<family>_<key>[_<variant>]_<type>`, with `<type>` `movies` or `series`:

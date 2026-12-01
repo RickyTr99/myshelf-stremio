@@ -1,38 +1,38 @@
 // Editor API: profiles (read, save), catalog previews, server status. Mounted under /api, session required.
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import { config } from '../config.ts';
 import { KEY_NAMES, checkKey, getKey, keyHint, keys, setKey, type KeyName } from '../secrets.ts';
-import { cacheDelete, forceRefresh } from '../cache.ts';
-import { getCatalog, previewCatalog } from '../addon/catalog.ts';
+import { cacheDelete } from '../cache.ts';
 import { folderCoversQuick } from '../addon/covers.ts';
-import { listBuiltins, resolveBuiltin } from '../catalogs/registry.ts';
+import { listBuiltins } from '../catalogs/registry.ts';
 import { addonCatalogs } from '../sources/addon.ts';
 import { SERVICES } from '../catalogs/services.ts';
 import { MOVIE_GENRES, TV_GENRES } from '../catalogs/genres.ts';
+import { getCatalog } from '../addon/catalog.ts';
 import { publicBase } from '../addon/routes.ts';
 import { log } from '../log.ts';
-import { catalogKey, resolveProfile } from '../profile/resolve.ts';
-import { deleteProfile, forgetLoaded, getProfileBySlug, installUrl, listProfiles, loadProfile, parseProfile, saveProfile, slugify } from '../profile/store.ts';
-import { ProfileError, validateProfile } from '../profile/validate.ts';
-import type { Kind, MetaPreview, Profile } from '../types.ts';
+import { deleteProfile, forgetLoaded, getProfileBySlug, installUrl, listProfiles, loadProfile } from '../profile/store.ts';
+import { getVersion, listVersions } from '../profile/versions.ts';
+import type { MetaPreview } from '../types.ts';
 import { VERSION } from '../version.ts';
 import { animeListStatus } from '../anime/mapping.ts';
 import { imdbEpisodesStatus } from '../imdb/episodes.ts';
 import { getMeta } from '../meta/index.ts';
 import { tmdbGet } from '../sources/tmdb.ts';
 import { searchRanked } from '../sources/search.ts';
-import { catalogFailure, catalogLastGood, clientStatus, collectionsHash, collectionsServed, sourcesStatus, startedAt } from '../status.ts';
-import { buildCollections } from '../addon/manifest.ts';
-import { NuvioError, type PushProgress, nuvioAccounts, nuvioAddAccount, nuvioProfiles, nuvioPush, nuvioRemoveAccount, nuvioTargets } from '../nuvio.ts';
-import { recordCollectionsServed } from '../status.ts';
-
-const PREVIEW_MAX = 20;
-
-/** Starter profile offered by the setup wizard (examples/profile.json, also in the Docker image). */
-const EXAMPLE = fileURLToPath(new URL('../../examples/profile.json', import.meta.url));
+import { catalogFailure, catalogLastGood, clientStatus, sourcesStatus, startedAt } from '../status.ts';
+import { NuvioError, nuvioAccounts, nuvioAddAccount, nuvioProfiles, nuvioRemoveAccount, nuvioTargets } from '../nuvio.ts';
+import { ActionError, HTTP_STATUS } from '../actions/errors.ts';
+import { EXAMPLE, collectionsSync, createProfileAction, editorRows, profileFile, restoreVersionAction, saveProfileAction, type CreateRequest } from '../actions/profiles.ts';
+import { previewRow, savedRowPreview } from '../actions/preview.ts';
+import { refreshRow } from '../actions/rows.ts';
+import { enrichOne } from '../enrich.ts';
+import { listItems } from '../sources/list.ts';
+import { LIST_ITEM, LIST_MAX } from '../profile/validate.ts';
+import { mapLimit } from '../util/async.ts';
+import { pushProgress, sendToNuvio } from '../actions/nuvio.ts';
 
 /** The editor shows posters ~70px wide: ask TMDB for its smallest useful size. */
 const smallPoster = (url?: string) => url?.replace(/(image\.tmdb\.org\/t\/p\/)w\d+\//, '$1w185/');
@@ -40,69 +40,12 @@ const smallPoster = (url?: string) => url?.replace(/(image\.tmdb\.org\/t\/p\/)w\
 /** TMDB backdrops (w780/w1280) in the size the editor tiles need. */
 const smallBackdrop = (url: string) => url.replace(/(image\.tmdb\.org\/t\/p\/)w\d+\//, '$1w300/');
 
-/** The file a profile was loaded from (<data>/profiles/<name>.json), if any. */
-function profileFile(slug: string): string | undefined {
-  const dir = path.join(config.dataDir, 'profiles');
-  if (!fs.existsSync(dir)) return undefined;
-  const f = fs.readdirSync(dir).find((f) => f.endsWith('.json') && slugify(path.basename(f, '.json')) === slug);
-  return f && path.join(dir, f);
-}
+const posterItem = (m: MetaPreview) => ({ id: m.id, name: m.name, poster: smallPoster(m.poster), year: m.releaseInfo });
 
-/**
- * Profile files are loaded at every start and would overwrite what the editor saved: the editor writes the file
- * too, with the token, so the files alone are a full backup (the install address survives a lost database).
- */
-function writeProfileFile(slug: string, profile: Profile, token: string): void {
-  const dir = path.join(config.dataDir, 'profiles');
-  fs.mkdirSync(dir, { recursive: true });
-  const file = profileFile(slug) ?? path.join(dir, `${slug}.json`);
-  const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify({ token, ...profile }, null, 2) + '\n', { mode: 0o600 });
-  fs.renameSync(tmp, file);
-}
-
-/** When collections.json was last fetched, and whether the collections changed since. */
-function collectionsSync(slug: string, token: string): { at: number; current: boolean } | null {
-  const served = collectionsServed(slug);
-  const lp = loadProfile(token);
-  if (!served || !lp) return null;
-  return { at: served.at, current: served.hash === collectionsHash(buildCollections(lp)) };
-}
-
-/** Where each catalog is used in the collections: "Collection › Folder". */
-function usage(profile: Profile): Map<string, string[]> {
-  const out = new Map<string, string[]>();
-  for (const c of profile.collections ?? []) {
-    for (const f of c.folders) {
-      for (const s of f.catalogSources) {
-        const k = catalogKey(s.type as Kind, s.catalogId);
-        out.set(k, [...(out.get(k) ?? []), `${c.title} › ${f.title}`]);
-      }
-    }
-  }
-  return out;
-}
-
-/** Declared catalogs as the editor shows them: resolved name and source, or why they are off. */
-function editorRows(slug: string) {
-  const sp = getProfileBySlug(slug);
-  if (!sp) return undefined;
-  const lp = loadProfile(sp.token)!;
-  const used = usage(sp.profile);
-  return sp.profile.catalogs.map((def) => {
-    const r = lp.byKey.get(catalogKey(def.type, def.id));
-    const off = lp.unavailable.find((u) => u.id === def.id && u.type === def.type);
-    return {
-      id: def.id,
-      type: def.type,
-      name: r?.name || def.name || def.id,
-      // An unavailable predefined catalog still has a known source (e.g. Trakt without its key).
-      kind: r?.source.kind ?? (def.source.kind === 'builtin' ? resolveBuiltin(def.id, sp.profile.language)?.source.kind : undefined) ?? def.source.kind,
-      available: Boolean(r),
-      ...(off ? { reason: off.reason } : {}),
-      usedIn: used.get(catalogKey(def.type, def.id)) ?? [],
-    };
-  });
+/** An action's error as an HTTP answer; anything else is thrown on. */
+function fail(reply: FastifyReply, e: unknown) {
+  if (!(e instanceof ActionError)) throw e;
+  return reply.code(HTTP_STATUS[e.code]).send({ error: e.message, ...e.data });
 }
 
 export function apiRoutes(app: FastifyInstance): void {
@@ -150,38 +93,64 @@ export function apiRoutes(app: FastifyInstance): void {
     };
   });
 
-  // Save the whole profile. `updatedAt` must match the stored one: two tabs (or the file) can't overwrite each other.
+  // Save the whole profile. `updatedAt` must match the stored one: two tabs (or the file, or an AI) can't overwrite each other.
   app.put<{ Params: { slug: string }; Body: { profile?: unknown; updatedAt?: unknown } }>('/api/profiles/:slug', async (req, reply) => {
+    try {
+      const saved = saveProfileAction(req.params.slug, req.body?.profile, { author: 'editor', expect: req.body?.updatedAt ?? null });
+      return { updatedAt: saved.updatedAt, rows: editorRows(saved.slug), collectionsSync: collectionsSync(saved.slug, saved.token) };
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+
+  // Version history: the profile as it was before each save (newest first), and restoring one.
+  app.get<{ Params: { slug: string } }>('/api/profiles/:slug/versions', async (req, reply) => {
     const sp = getProfileBySlug(req.params.slug);
     if (!sp) return reply.code(404).send({ error: 'not found' });
-    if (req.body?.updatedAt !== sp.updatedAt) return reply.code(409).send({ error: 'changed' });
-    let profile: Profile;
+    return { updatedAt: sp.updatedAt, author: sp.author, versions: listVersions(sp.slug) };
+  });
+
+  app.get<{ Params: { slug: string; id: string } }>('/api/profiles/:slug/versions/:id', async (req, reply) => {
+    const v = getVersion(req.params.slug, Number(req.params.id));
+    if (!v) return reply.code(404).send({ error: 'not found' });
+    return v;
+  });
+
+  app.post<{ Params: { slug: string; id: string }; Body: { updatedAt?: unknown } }>('/api/profiles/:slug/versions/:id/restore', async (req, reply) => {
     try {
-      profile = parseProfile(req.body.profile);
+      const saved = restoreVersionAction(req.params.slug, Number(req.params.id), { author: 'editor', expect: req.body?.updatedAt ?? null });
+      return { updatedAt: saved.updatedAt, version: saved.version ?? null };
     } catch (e) {
-      if (e instanceof ProfileError) return reply.code(400).send({ error: e.message });
-      throw e;
+      return fail(reply, e);
     }
-    const saved = saveProfile(sp.slug, profile, sp.token);
-    try {
-      writeProfileFile(sp.slug, profile, sp.token);
-    } catch (e) {
-      log.error(`profile file for "${sp.slug}" not written`, e);
-    }
-    log.info(`profile "${sp.slug}" saved from the editor`);
-    return { updatedAt: saved.updatedAt, rows: editorRows(sp.slug), collectionsSync: collectionsSync(sp.slug, sp.token) };
   });
 
   // First items of a catalog, for the poster strip of each row.
   app.get<{ Params: { slug: string; type: string; id: string } }>('/api/profiles/:slug/preview/:type/:id', async (req, reply) => {
+    try {
+      const metas = await savedRowPreview(req.params.slug, req.params.type, req.params.id);
+      reply.header('Cache-Control', 'private, max-age=300');
+      return { metas: metas.map(posterItem) };
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+
+  // Titles of a hand-picked list (rows with the "list" source), for the editor: name, year and poster of each ID.
+  app.post<{ Params: { slug: string }; Body: { type?: unknown; ids?: unknown } }>('/api/profiles/:slug/titles', async (req, reply) => {
     const sp = getProfileBySlug(req.params.slug);
-    const lp = sp && loadProfile(sp.token);
-    if (!lp) return reply.code(404).send({ error: 'not found' });
-    const metas = await getCatalog(lp, req.params.type, req.params.id, {});
-    if (!metas) return reply.code(404).send({ error: 'not found' });
-    reply.header('Cache-Control', 'private, max-age=300');
+    if (!sp) return reply.code(404).send({ error: 'not found' });
+    const { type, ids } = req.body ?? {};
+    if ((type !== 'movie' && type !== 'series') || !Array.isArray(ids) || ids.length > LIST_MAX || !ids.every((x) => typeof x === 'string' && LIST_ITEM.test(x))) {
+      return reply.code(400).send({ error: 'type and ids required' });
+    }
+    const refs = listItems(ids as string[], type);
+    const metas = await mapLimit(refs, 8, (r) => enrichOne(r, sp.profile.language).catch(() => undefined));
     return {
-      metas: metas.slice(0, PREVIEW_MAX).map((m) => ({ id: m.id, name: m.name, poster: smallPoster(m.poster), year: m.releaseInfo })),
+      items: (ids as string[]).map((id, i) => {
+        const m = metas[i];
+        return m ? { id, name: m.name, year: m.releaseInfo?.slice(0, 4), poster: smallPoster(m.poster) } : { id, missing: true };
+      }),
     };
   });
 
@@ -211,23 +180,14 @@ export function apiRoutes(app: FastifyInstance): void {
   app.post<{ Params: { slug: string }; Body: { catalogs?: unknown; type?: unknown; id?: unknown } }>(
     '/api/profiles/:slug/preview',
     async (req, reply) => {
-      const sp = getProfileBySlug(req.params.slug);
-      if (!sp) return reply.code(404).send({ error: 'not found' });
       const { type, id } = req.body ?? {};
+      if (!getProfileBySlug(req.params.slug)) return reply.code(404).send({ error: 'not found' });
       if (typeof type !== 'string' || typeof id !== 'string') return reply.code(400).send({ error: 'type and id required' });
-      let profile: Profile;
       try {
-        profile = validateProfile({ ...sp.profile, catalogs: req.body.catalogs });
+        return { metas: (await previewRow(req.params.slug, req.body.catalogs, type, id)).map(posterItem) };
       } catch (e) {
-        if (e instanceof ProfileError) return reply.code(400).send({ error: e.message });
-        throw e;
+        return fail(reply, e);
       }
-      const resolved = resolveProfile(profile);
-      const off = resolved.unavailable.find((u) => u.id === id && u.type === type);
-      if (off) return reply.code(422).send({ error: off.reason });
-      const metas = await previewCatalog({ ...sp, profile, ...resolved }, type, id, PREVIEW_MAX);
-      if (!metas) return reply.code(404).send({ error: 'not found' });
-      return { metas: metas.map((m) => ({ id: m.id, name: m.name, poster: smallPoster(m.poster), year: m.releaseInfo })) };
     },
   );
 
@@ -285,37 +245,15 @@ export function apiRoutes(app: FastifyInstance): void {
 
   // New profile: empty, the starter example, or from a JSON file (our format or an Xperience export). An existing
   // slug is replaced only when asked (its token, and so its install URL, stays the same).
-  app.post<{ Body: { name?: unknown; language?: unknown; region?: unknown; data?: unknown; example?: unknown; replace?: unknown } }>(
-    '/api/profiles',
-    async (req, reply) => {
+  app.post<{ Body: CreateRequest }>('/api/profiles', async (req, reply) => {
+    try {
       const b = req.body ?? {};
-      const name = typeof b.name === 'string' ? b.name.trim() : '';
-      let profile: Profile;
-      try {
-        if (b.example === true) {
-          const ex = JSON.parse(fs.readFileSync(EXAMPLE, 'utf8')) as Record<string, unknown>;
-          profile = parseProfile({ ...ex, name: name || ex.name, language: b.language ?? ex.language, region: b.region ?? ex.region });
-        } else profile = b.data !== undefined
-          ? parseProfile(b.data, { ...(name ? { name } : {}), ...(typeof b.region === 'string' ? { region: b.region } : {}) })
-          : parseProfile({ name, language: b.language, region: b.region, catalogs: [] });
-      } catch (e) {
-        if (e instanceof ProfileError) return reply.code(400).send({ error: e.message });
-        throw e;
-      }
-      const slug = slugify(profile.name);
-      const existing = getProfileBySlug(slug);
-      if (existing && b.replace !== true) return reply.code(409).send({ error: 'exists', slug });
-      const saved = saveProfile(slug, profile);
-      cacheDelete(`cat:${slug}:`);
-      try {
-        writeProfileFile(slug, profile, saved.token);
-      } catch (e) {
-        log.error(`profile file for "${slug}" not written`, e);
-      }
-      log.info(`profile "${slug}" ${existing ? 'replaced' : 'created'} from the editor`);
-      return { slug, updatedAt: saved.updatedAt };
-    },
-  );
+      const saved = createProfileAction(b, b.data !== undefined ? 'import' : 'editor');
+      return { slug: saved.slug, updatedAt: saved.updatedAt };
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
 
   // Status of every row: titles in the last good first page, when it was built, last failure.
   app.get<{ Params: { slug: string } }>('/api/profiles/:slug/rows/status', async (req, reply) => {
@@ -331,16 +269,12 @@ export function apiRoutes(app: FastifyInstance): void {
 
   // Rebuild a row now, asking its sources again (posters and titles already known stay cached).
   app.post<{ Params: { slug: string; type: string; id: string } }>('/api/profiles/:slug/rows/:type/:id/refresh', async (req, reply) => {
-    const sp = getProfileBySlug(req.params.slug);
-    const lp = sp && loadProfile(sp.token);
-    const { type, id } = req.params;
-    if (!lp || !lp.byKey.has(catalogKey(type as Kind, id))) return reply.code(404).send({ error: 'not found' });
-    const metas = await forceRefresh((k) => /^(cat|http|src):/.test(k), () => getCatalog(lp, type, id, {}));
-    return {
-      lastGood: catalogLastGood(sp.slug, type, id) ?? null,
-      failure: catalogFailure(sp.slug, type, id) ?? null,
-      metas: (metas ?? []).slice(0, PREVIEW_MAX).map((m) => ({ id: m.id, name: m.name, poster: smallPoster(m.poster), year: m.releaseInfo })),
-    };
+    try {
+      const r = await refreshRow(req.params.slug, req.params.type, req.params.id);
+      return { ...r, metas: r.metas.map(posterItem) };
+    } catch (e) {
+      return fail(reply, e);
+    }
   });
 
   // Details page as the client gets it, for the "Details" page of the editor.
@@ -466,33 +400,15 @@ export function apiRoutes(app: FastifyInstance): void {
   });
 
   // Progress of a push in course, per profile (read by the editor while it waits).
-  const pushing = new Map<string, PushProgress>();
-  app.get<{ Params: { slug: string } }>('/api/profiles/:slug/nuvio/progress', async (req) => pushing.get(req.params.slug) ?? {});
+  app.get<{ Params: { slug: string } }>('/api/profiles/:slug/nuvio/progress', async (req) => pushProgress(req.params.slug));
 
   app.post<{ Params: { slug: string }; Body: { targets?: unknown } }>('/api/profiles/:slug/nuvio', async (req, reply) => {
-    const sp = getProfileBySlug(req.params.slug);
-    const lp = sp && loadProfile(sp.token);
-    if (!lp) return reply.code(404).send({ error: 'not found' });
-    const raw = req.body?.targets;
-    const ids = new Set(nuvioAccounts().map((a) => a.id));
-    if (!Array.isArray(raw) || !raw.length || raw.length > 60) return reply.code(400).send({ error: 'targets' });
-    const targets: Array<{ account: string; profile: number }> = [];
-    for (const t of raw as Array<{ account?: unknown; profile?: unknown }>) {
-      if (typeof t?.account !== 'string' || !ids.has(t.account) || !Number.isInteger(t.profile) || (t.profile as number) < 1 || (t.profile as number) > 6) {
-        return reply.code(400).send({ error: 'targets' });
-      }
-      if (!targets.some((x) => x.account === t.account && x.profile === t.profile)) targets.push({ account: t.account, profile: t.profile as number });
-    }
-    if (pushing.has(sp.slug)) return reply.code(409).send({ error: 'busy' });
-    pushing.set(sp.slug, { done: 0, total: 0 });
-    let results;
     try {
-      results = await nuvioPush(lp, targets, publicBase(req), (pr) => pushing.set(sp.slug, pr));
-    } finally {
-      pushing.delete(sp.slug);
+      const results = await sendToNuvio(req.params.slug, req.body?.targets, publicBase(req));
+      return { results, accounts: nuvioAccounts(), ...nuvioTargets(req.params.slug) };
+    } catch (e) {
+      return fail(reply, e);
     }
-    if (results.some((r) => r.ok)) recordCollectionsServed(sp.slug, collectionsHash(buildCollections(lp)));
-    return { results, accounts: nuvioAccounts(), ...nuvioTargets(sp.slug) };
   });
 
   // Choices for the guided TMDB discover form: genres in the profile's language, streaming services' provider IDs.

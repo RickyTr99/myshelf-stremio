@@ -102,6 +102,27 @@ test('editor reads, reorders and saves a profile, also in its file', async () =>
   assert.match(invalid.json().error, /name/);
 });
 
+test('editor lists the versions of a profile and restores one (with the updatedAt check)', async () => {
+  saveProfile('versions', profile, 'tok_versions_test_123456', { author: 'editor' });
+  saveProfile('versions', { ...profile, catalogs: profile.catalogs.slice(0, 1) }, undefined, { author: 'ai', note: 'removed rows' });
+  const app = buildServer();
+  const cookie = String((await login(app)).headers['set-cookie']).split(';')[0]!;
+  const list = (await app.inject({ url: '/api/profiles/versions/versions', headers: { cookie } })).json();
+  assert.equal(list.versions.length, 1);
+  assert.equal(list.versions[0].replacedBy, 'ai');
+  assert.deepEqual(list.versions[0].notes, ['removed rows']);
+  const id = list.versions[0].id;
+  assert.equal((await app.inject({ url: `/api/profiles/versions/versions/${id}`, headers: { cookie } })).json().profile.catalogs.length, 3);
+  const stale = await app.inject({ method: 'POST', url: `/api/profiles/versions/versions/${id}/restore`, headers: { cookie }, payload: { updatedAt: 1 } });
+  assert.equal(stale.statusCode, 409);
+  const ok = await app.inject({ method: 'POST', url: `/api/profiles/versions/versions/${id}/restore`, headers: { cookie }, payload: { updatedAt: list.updatedAt } });
+  assert.equal(ok.statusCode, 200);
+  assert.equal(getProfileBySlug('versions')!.profile.catalogs.length, 3);
+  assert.equal(getProfileBySlug('versions')!.author, 'editor');
+  assert.equal((await app.inject({ url: '/api/profiles/versions/versions', headers: { cookie } })).json().versions.length, 2);
+  assert.equal((await app.inject({ url: '/api/profiles/versions/versions/99999', headers: { cookie } })).statusCode, 404);
+});
+
 test('preview returns the first posters in a small size', async () => {
   saveProfile('preview', profile, 'tok_preview_test_123456');
   const f = stubFetch((url) => {
