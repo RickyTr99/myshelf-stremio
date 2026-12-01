@@ -1,6 +1,8 @@
 // The home of the profile (its rows and its collections) edited as a local draft, saved as a whole with a conflict
-// check: unsaved changes block leaving the page, the tab and the automatic reload.
-import { useCallback, useEffect, useMemo, useState, type Dispatch, type ReactElement, type SetStateAction } from 'react';
+// check: unsaved changes block leaving the page, the tab and the automatic reload. Saves made elsewhere (an AI over
+// MCP, another tab) are noticed when the page comes back into view and every 30 s while it is visible: without local
+// changes the draft reloads by itself (with Undo), with local changes the user chooses.
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactElement, type SetStateAction } from 'react';
 import { useBlocker } from 'react-router-dom';
 import { AlertTriangle, Loader2, RotateCcw } from 'lucide-react';
 import { ApiError, api, type CatalogDef, type Collection, type ProfileDetail, type Row } from './api';
@@ -8,6 +10,12 @@ import { useI18n } from './i18n';
 import { useProfiles } from './profiles';
 import { BTN_PRIMARY, BTN_SECONDARY, CARD } from './ui';
 import { blockReload } from './update';
+import { ProfileChanged, ProfileReloaded, type Updated } from './components/ProfileChanged';
+
+/** How often a visible Home checks for saves made elsewhere. */
+const CHECK_MS = 30_000;
+/** How long the "updated" notice stays. */
+const NOTICE_MS = 15_000;
 
 export interface HomeDraft {
   catalogs: CatalogDef[];
@@ -38,22 +46,89 @@ export function useProfileDraft(): ProfileDraft {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
+  /** Saved elsewhere while there are local changes. */
+  const [remote, setRemote] = useState<Updated | null>(null);
+  /** Reloaded after a save made elsewhere. */
+  const [notice, setNotice] = useState<Updated | null>(null);
 
-  const load = useCallback(() => {
-    if (!current) return;
+  const load = useCallback((): Promise<void> => {
+    if (!current) return Promise.resolve();
     setLoadError(false);
     setConflict(false);
+    setRemote(null);
     setSaveError(null);
-    api<ProfileDetail>(`/profiles/${current.slug}`)
+    return api<ProfileDetail>(`/profiles/${current.slug}`)
       .then((d) => {
         setDetail(d);
         setDraft(savedOf(d));
       })
       .catch(() => setLoadError(true));
   }, [current]);
-  useEffect(load, [load]);
+  useEffect(() => {
+    setNotice(null);
+    void load();
+  }, [load]);
 
   const dirty = useMemo(() => detail !== null && JSON.stringify(draft) !== JSON.stringify(savedOf(detail)), [draft, detail]);
+
+  // Saves made elsewhere. Refs: the checks run from timers and window events.
+  const state = useRef({ detail, dirty, saving });
+  state.current = { detail, dirty, saving };
+  const checking = useRef(false);
+  const check = useCallback(async () => {
+    const { detail: d, dirty: localChanges, saving: busy } = state.current;
+    if (!current || !d || d.slug !== current.slug || busy || checking.current) return;
+    checking.current = true;
+    try {
+      const u = await api<Updated>(`/profiles/${current.slug}/updated`);
+      if (u.updatedAt === state.current.detail?.updatedAt) return;
+      if (localChanges) {
+        setRemote(u);
+      } else {
+        await load();
+        setNotice(u);
+        reloadList();
+      }
+    } catch {
+      // Offline or the session ended: the next check tries again.
+    } finally {
+      checking.current = false;
+    }
+  }, [current, load, reloadList]);
+  useEffect(() => {
+    const onShow = () => {
+      if (document.visibilityState === 'visible') void check();
+    };
+    const timer = window.setInterval(onShow, CHECK_MS);
+    window.addEventListener('focus', onShow);
+    document.addEventListener('visibilitychange', onShow);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onShow);
+      document.removeEventListener('visibilitychange', onShow);
+    };
+  }, [check]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+  // Local changes started: the notice of the reload no longer applies.
+  useEffect(() => {
+    if (dirty) setNotice(null);
+  }, [dirty]);
+
+  const undo = async () => {
+    if (!current || !notice?.undo) return;
+    try {
+      await api(`/profiles/${current.slug}/versions/${notice.undo}/restore`, { method: 'POST', body: { updatedAt: notice.updatedAt } });
+    } catch {
+      // Changed again meanwhile: reload shows what is there now.
+    }
+    setNotice(null);
+    await load();
+    reloadList();
+  };
 
   // Unsaved changes: ask before leaving the page, the editor or the tab; never auto-reload over them.
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
@@ -85,8 +160,11 @@ export function useProfileDraft(): ProfileDraft {
       setDetail({ ...detail, updatedAt: r.updatedAt, rows: r.rows, profile, collectionsSync: r.collectionsSync });
       reloadList();
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) setConflict(true);
-      else setSaveError(e instanceof ApiError && e.status === 400 ? e.message : t('common.error'));
+      if (e instanceof ApiError && e.status === 409) {
+        const u = await api<Updated>(`/profiles/${current.slug}/updated`).catch(() => null);
+        if (u) setRemote(u);
+        else setConflict(true);
+      } else setSaveError(e instanceof ApiError && e.status === 400 ? e.message : t('common.error'));
     } finally {
       setSaving(false);
     }
@@ -97,7 +175,7 @@ export function useProfileDraft(): ProfileDraft {
     placeholder = (
       <div className="py-16 text-center">
         <p className="text-gray-500 dark:text-gray-400">{t('common.error')}</p>
-        <button className={`${BTN_SECONDARY} mt-4`} onClick={listError ? reloadList : load}>{t('common.retry')}</button>
+        <button className={`${BTN_SECONDARY} mt-4`} onClick={listError ? reloadList : () => void load()}>{t('common.retry')}</button>
       </div>
     );
   } else if (list && list.length === 0) {
@@ -115,8 +193,19 @@ export function useProfileDraft(): ProfileDraft {
     );
   }
 
-  const saveBar =
-    detail && (dirty || conflict) ? (
+  const saveBar = !detail ? null : remote ? (
+    <ProfileChanged
+      by={remote}
+      onReload={() => void load()}
+      onKeep={() => {
+        // The next save overwrites the other one, which stays in the version history.
+        setDetail({ ...detail, updatedAt: remote.updatedAt });
+        setRemote(null);
+      }}
+    />
+  ) : notice && !dirty ? (
+    <ProfileReloaded by={notice} onUndo={undo} onClose={() => setNotice(null)} />
+  ) : dirty || conflict ? (
       <div className="fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] md:bottom-6 z-40 px-3 flex justify-center pointer-events-none">
         <div className={`${CARD} pointer-events-auto shadow-xl px-4 py-3 flex flex-wrap items-center gap-3 animate-slideUp max-w-full`}>
           {conflict ? (
@@ -124,7 +213,7 @@ export function useProfileDraft(): ProfileDraft {
               <span className="flex items-center gap-2 text-sm font-medium text-amber-700 dark:text-amber-400">
                 <AlertTriangle size={16} /> {t('home.conflict')}
               </span>
-              <button className={BTN_SECONDARY} onClick={load}>
+              <button className={BTN_SECONDARY} onClick={() => void load()}>
                 <RotateCcw size={16} /> {t('common.reload')}
               </button>
             </>
