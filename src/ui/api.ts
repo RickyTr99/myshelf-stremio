@@ -26,6 +26,8 @@ import { ActionError, HTTP_STATUS } from '../actions/errors.ts';
 import { EXAMPLE, collectionsSync, createProfileAction, editorRows, profileFile, restoreVersionAction, saveProfileAction, type CreateRequest } from '../actions/profiles.ts';
 import { previewRow, savedRowPreview } from '../actions/preview.ts';
 import { refreshRow } from '../actions/rows.ts';
+import { aiActive, editorSeen, forgetActivity } from '../mcp/activity.ts';
+import { mcpEnabled } from '../mcp/server.ts';
 import { enrichOne } from '../enrich.ts';
 import { listItems } from '../sources/list.ts';
 import { LIST_ITEM, LIST_MAX } from '../profile/validate.ts';
@@ -104,14 +106,17 @@ export function apiRoutes(app: FastifyInstance): void {
 
   // When the profile was last saved, and by whom: the Home checks it to notice saves made elsewhere (an AI, another
   // tab). `undo` is the version that undoes that save.
-  app.get<{ Params: { slug: string } }>('/api/profiles/:slug/updated', async (req, reply) => {
+  // Polled by an open Home: dirty=1 tells AI clients that the editor has unsaved changes; the answer says which AI
+  // clients are working on the profile.
+  app.get<{ Params: { slug: string }; Querystring: { dirty?: string } }>('/api/profiles/:slug/updated', async (req, reply) => {
     const sp = getProfileBySlug(req.params.slug);
     if (!sp) return reply.code(404).send({ error: 'not found' });
+    if (req.query.dirty !== undefined) editorSeen(sp.slug, req.query.dirty === '1');
     const last = listVersions(sp.slug)[0];
     reply.header('Cache-Control', 'no-store');
     // AI saves close together share the version made before the first one.
     const undoes = last && (last.replacedAt === sp.updatedAt || (sp.author === 'ai' && last.replacedBy === 'ai' && !last.restore));
-    return { updatedAt: sp.updatedAt, author: sp.author, undo: undoes ? last.id : null };
+    return { updatedAt: sp.updatedAt, author: sp.author, undo: undoes ? last.id : null, ai: mcpEnabled() ? aiActive(sp.slug) : [] };
   });
 
   // Version history: the profile as it was before each save (newest first), and restoring one.
@@ -346,6 +351,7 @@ export function apiRoutes(app: FastifyInstance): void {
       fs.renameSync(file, path.join(dir, `${sp.slug}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`));
     }
     deleteProfile(sp.slug);
+    forgetActivity(sp.slug);
     cacheDelete(`cat:${sp.slug}:`);
     cacheDelete(`lg:${sp.slug}:`);
     log.info(`profile "${sp.slug}" deleted from the editor`);

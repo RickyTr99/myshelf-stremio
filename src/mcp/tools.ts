@@ -15,6 +15,7 @@ import { getMeta } from '../meta/index.ts';
 import { installUrl, listProfiles } from '../profile/store.ts';
 import { ProfileError } from '../profile/validate.ts';
 import { getVersion, listVersions } from '../profile/versions.ts';
+import { aiSeen, editorDirty } from './activity.ts';
 import { editProfile, OPS, parseChange, type Change, type OpName } from './edit.ts';
 import { addonCatalogs } from '../sources/addon.ts';
 import { searchRanked } from '../sources/search.ts';
@@ -41,7 +42,7 @@ async function run(name: string, fn: () => Promise<Json> | Json) {
 }
 
 /** The profile a tool works on: the given slug, or the only one. */
-function profileSlug(slug?: string): string {
+function resolveSlug(slug?: string): string {
   if (slug) return requireProfile(slug).slug;
   const all = listProfiles();
   if (all.length === 1) return all[0]!.slug;
@@ -70,7 +71,22 @@ const SOURCE_HELP = `Row source, as stored in the profile. Kinds:
   {"kind":"chart","service":"netflix"}, {"kind":"addon","url":"https://…/manifest.json","catalog":"<id>"} (see list_addon_catalogs),
   {"kind":"merged","members":["<row id>",…],"strategy":"interleave"|"sequential"}`;
 
-export function registerTools(server: McpServer): void {
+const EDITOR_WARNING = 'The user has unsaved changes to this profile open in the MyShelf editor: tell them you changed it, so that they reload instead of saving over your changes.';
+
+/** client: the name the editor shows for this AI client while it works on a profile. */
+export function registerTools(server: McpServer, client = 'AI'): void {
+  // Every tool that names a profile marks the client as working on it (the editor's Home shows it).
+  const profileSlug = (slug?: string): string => {
+    const s = resolveSlug(slug);
+    aiSeen(s, client);
+    return s;
+  };
+  /** After a save: mark it, and warn the model when the editor has unsaved changes on the same profile. */
+  const saved = <T extends Json>(slug: string, result: T): T => {
+    aiSeen(slug, client, true);
+    return editorDirty(slug) ? { ...result, warning: EDITOR_WARNING } : result;
+  };
+
   server.registerTool('list_profiles', {
     title: 'List profiles',
     description: 'Profiles on this MyShelf server (each one is a separate addon installation with its own home).',
@@ -95,12 +111,14 @@ export function registerTools(server: McpServer): void {
     annotations: READ,
   }, ({ profile, full }) => run('get_profile', () => {
     const sp = requireProfile(profileSlug(profile));
-    if (full) return { slug: sp.slug, updatedAt: new Date(sp.updatedAt).toISOString(), profile: sp.profile as unknown as Json };
+    const busy = editorDirty(sp.slug) ? { editorHasUnsavedChanges: true } : {};
+    if (full) return { slug: sp.slug, updatedAt: new Date(sp.updatedAt).toISOString(), ...busy, profile: sp.profile as unknown as Json };
     const state = new Map((editorRows(sp.slug) ?? []).map((r) => [rowName(r.type, r.id), r]));
     const p = sp.profile;
     return {
       slug: sp.slug,
       updatedAt: new Date(sp.updatedAt).toISOString(),
+      ...busy,
       settings: { name: p.name, language: p.language, region: p.region, search: p.search ?? { enabled: true, anime: true }, meta: p.meta !== false, episodes: p.episodes ?? 'tmdb' },
       rows: p.catalogs.map((c: CatalogDef) => {
         const r = state.get(rowName(c.type, c.id));
@@ -281,7 +299,8 @@ export function registerTools(server: McpServer): void {
       annotations: { ...EDIT, destructiveHint: 'destructive' in o && o.destructive === true },
     }, (input: Record<string, unknown>) => run(name, () => {
       const { profile, ...args } = input;
-      return editProfile(profileSlug(profile as string | undefined), [{ op: name, args }]) as unknown as Json;
+      const slug = profileSlug(profile as string | undefined);
+      return saved(slug, editProfile(slug, [{ op: name, args }]) as unknown as Json);
     }));
   }
 
@@ -295,7 +314,8 @@ export function registerTools(server: McpServer): void {
     annotations: { ...EDIT, destructiveHint: true },
   }, ({ profile, changes }) => run('apply_changes', () => {
     const parsed: Change[] = changes.map((c, i) => parseChange(c, i));
-    return editProfile(profileSlug(profile), parsed) as unknown as Json;
+    const slug = profileSlug(profile);
+    return saved(slug, editProfile(slug, parsed) as unknown as Json);
   }));
 
   server.registerTool('replace_profile', {
@@ -304,14 +324,14 @@ export function registerTools(server: McpServer): void {
     inputSchema: z.object({ profile: profileArg, profile_json: z.record(z.string(), z.unknown()).describe('The whole profile: name, language, region, catalogs, collections…') }),
     annotations: { ...EDIT, destructiveHint: true },
   }, ({ profile, profile_json }) => run('replace_profile', () => {
-    const saved = saveProfileAction(profileSlug(profile), profile_json, { author: 'ai', note: 'replaced the whole profile' });
-    const v = saved.version != null ? getVersion(saved.slug, saved.version) : undefined;
-    return {
-      profile: saved.slug,
-      changed: saved.version != null,
+    const done = saveProfileAction(profileSlug(profile), profile_json, { author: 'ai', note: 'replaced the whole profile' });
+    const v = done.version != null ? getVersion(done.slug, done.version) : undefined;
+    return saved(done.slug, {
+      profile: done.slug,
+      changed: done.version != null,
       ...(v ? { version: v.id, undoes: Math.max(1, v.changes) } : {}),
-      updatedAt: new Date(saved.updatedAt).toISOString(),
-    };
+      updatedAt: new Date(done.updatedAt).toISOString(),
+    });
   }));
 
   server.registerTool('restore_version', {
@@ -320,14 +340,14 @@ export function registerTools(server: McpServer): void {
     inputSchema: z.object({ profile: profileArg, version: z.number().int().positive() }),
     annotations: { ...EDIT, destructiveHint: true },
   }, ({ profile, version }) => run('restore_version', () => {
-    const saved = restoreVersionAction(profileSlug(profile), version, { author: 'ai' });
-    return {
-      profile: saved.slug,
+    const done = restoreVersionAction(profileSlug(profile), version, { author: 'ai' });
+    return saved(done.slug, {
+      profile: done.slug,
       restored: version,
-      changed: saved.version != null,
-      ...(saved.version != null ? { version: saved.version } : {}),
-      updatedAt: new Date(saved.updatedAt).toISOString(),
-    };
+      changed: done.version != null,
+      ...(done.version != null ? { version: done.version } : {}),
+      updatedAt: new Date(done.updatedAt).toISOString(),
+    });
   }));
 
   server.registerTool('create_profile', {
@@ -342,10 +362,11 @@ export function registerTools(server: McpServer): void {
     annotations: EDIT,
   }, ({ name, copy_from, language, region }) => run('create_profile', () => {
     const from = copy_from ? requireProfile(copy_from).profile : undefined;
-    const saved = createProfileAction(
+    const made = createProfileAction(
       from ? { name, region, data: { ...from, name, ...(language ? { language } : {}) } } : { name, language, region },
       'ai',
     );
-    return { profile: saved.slug, name: saved.profile.name, rows: saved.profile.catalogs.length, install_url: installUrl(saved.token, config.baseUrl) };
+    aiSeen(made.slug, client, true);
+    return { profile: made.slug, name: made.profile.name, rows: made.profile.catalogs.length, install_url: installUrl(made.token, config.baseUrl) };
   }));
 }

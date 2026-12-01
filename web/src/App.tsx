@@ -1,6 +1,7 @@
 import { Loader2 } from 'lucide-react';
 import { Navigate, Outlet, RouterProvider, createBrowserRouter, useLocation } from 'react-router-dom';
 import Layout from './components/Layout';
+import Authorize from './pages/Authorize';
 import Details from './pages/Details';
 import Home from './pages/Home';
 import Install from './pages/Install';
@@ -36,6 +37,8 @@ const router = createBrowserRouter([
   {
     element: <RequireAuth />,
     children: [
+      // OAuth consent of an AI client: outside the editor's frame, like the login.
+      { path: '/authorize', element: <Authorize /> },
       {
         element: <Layout />,
         children: [

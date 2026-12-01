@@ -287,3 +287,33 @@ test('mcp settings: switch, personal tokens shown once, revoke; logging others o
   await app.inject({ method: 'POST', url: '/api/logout-others', headers: h });
   assert.equal((await rpc(app, again.token, 'tools/list')).statusCode, 401);
 });
+
+test('activity: the Home sees which AI client works on the profile, the AI is told about unsaved editor changes', async () => {
+  saveProfile('act', { ...profile, name: 'Act' }, 'tok_mcp_act_12345678901', { author: 'editor' });
+  setSetting('mcp.enabled', '1');
+  const app = buildServer();
+  const h = { cookie: await session(app) };
+  const { token } = newPersonalToken('Claude Code');
+  assert.deepEqual((await app.inject({ url: '/api/profiles/act/updated', headers: h })).json().ai, []);
+
+  await call(app, token, 'get_profile', { profile: 'act' });
+  let ai = (await app.inject({ url: '/api/profiles/act/updated?dirty=0', headers: h })).json().ai;
+  assert.equal(ai.length, 1);
+  assert.equal(ai[0].client, 'Claude Code');
+  assert.equal(ai[0].savedAt, undefined, 'read only so far');
+
+  // The editor has unsaved changes: reads and edits say so.
+  await app.inject({ url: '/api/profiles/act/updated?dirty=1', headers: h });
+  assert.equal((await call(app, token, 'get_profile', { profile: 'act' })).data!.editorHasUnsavedChanges, true);
+  const edit = await call(app, token, 'update_settings', { profile: 'act', name: 'Act 2' });
+  assert.match(String(edit.data!.warning), /unsaved changes/);
+  ai = (await app.inject({ url: '/api/profiles/act/updated?dirty=0', headers: h })).json().ai;
+  assert.ok(ai[0].savedAt, 'it saved');
+  // Changes gone (saved or dropped): no warning.
+  const next = await call(app, token, 'update_settings', { profile: 'act', name: 'Act 3' });
+  assert.equal(next.data!.warning, undefined);
+  assert.equal((await call(app, token, 'get_profile', { profile: 'act' })).data!.editorHasUnsavedChanges, undefined);
+  // Another profile is not affected.
+  saveProfile('act2', { ...profile, name: 'Act two' }, 'tok_mcp_act2_1234567890', { author: 'editor' });
+  assert.deepEqual((await app.inject({ url: '/api/profiles/act2/updated', headers: h })).json().ai, []);
+});

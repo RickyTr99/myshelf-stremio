@@ -6,6 +6,7 @@ import { apiRoutes } from './ui/api.ts';
 import { authRoutes, requireSession } from './ui/auth.ts';
 import { staticRoutes } from './ui/static.ts';
 import { mcpApiRoutes, mcpRoutes } from './mcp/server.ts';
+import { oauthRoutes } from './mcp/oauth.ts';
 import { VERSION } from './version.ts';
 import { config } from './config.ts';
 
@@ -32,6 +33,7 @@ export function buildServer() {
   apiRoutes(app);
   mcpApiRoutes(app);
   mcpRoutes(app);
+  oauthRoutes(app);
   staticRoutes(app);
   addonRoutes(app);
   return app;

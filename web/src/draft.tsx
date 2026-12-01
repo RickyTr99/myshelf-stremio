@@ -10,10 +10,11 @@ import { useI18n } from './i18n';
 import { useProfiles } from './profiles';
 import { BTN_PRIMARY, BTN_SECONDARY, CARD } from './ui';
 import { blockReload } from './update';
-import { ProfileChanged, ProfileReloaded, type Updated } from './components/ProfileChanged';
+import { ProfileChanged, ProfileReloaded, type AiActive, type Updated } from './components/ProfileChanged';
 
-/** How often a visible Home checks for saves made elsewhere. */
+/** How often a visible Home checks for saves made elsewhere; more often while an AI client works on the profile. */
 const CHECK_MS = 30_000;
+const CHECK_AI_MS = 5_000;
 /** How long the "updated" notice stays. */
 const NOTICE_MS = 15_000;
 
@@ -30,6 +31,8 @@ export interface ProfileDraft {
   draft: HomeDraft;
   setDraft: Dispatch<SetStateAction<HomeDraft>>;
   dirty: boolean;
+  /** AI clients working on this profile now (MCP). */
+  ai: AiActive[];
   /** Shown instead of the page while there is nothing to edit (loading, error, no profiles). */
   placeholder: ReactElement | null;
   saveBar: ReactElement | null;
@@ -50,6 +53,7 @@ export function useProfileDraft(): ProfileDraft {
   const [remote, setRemote] = useState<Updated | null>(null);
   /** Reloaded after a save made elsewhere. */
   const [notice, setNotice] = useState<Updated | null>(null);
+  const [ai, setAi] = useState<AiActive[]>([]);
 
   const load = useCallback((): Promise<void> => {
     if (!current) return Promise.resolve();
@@ -66,6 +70,7 @@ export function useProfileDraft(): ProfileDraft {
   }, [current]);
   useEffect(() => {
     setNotice(null);
+    setAi([]);
     void load();
   }, [load]);
 
@@ -80,7 +85,9 @@ export function useProfileDraft(): ProfileDraft {
     if (!current || !d || d.slug !== current.slug || busy || checking.current) return;
     checking.current = true;
     try {
-      const u = await api<Updated>(`/profiles/${current.slug}/updated`);
+      // dirty tells AI clients that there are unsaved changes here.
+      const u = await api<Updated>(`/profiles/${current.slug}/updated?dirty=${localChanges ? 1 : 0}`);
+      setAi(u.ai ?? []);
       if (u.updatedAt === state.current.detail?.updatedAt) return;
       if (localChanges) {
         setRemote(u);
@@ -95,11 +102,12 @@ export function useProfileDraft(): ProfileDraft {
       checking.current = false;
     }
   }, [current, load, reloadList]);
+  const aiBusy = ai.length > 0;
   useEffect(() => {
     const onShow = () => {
       if (document.visibilityState === 'visible') void check();
     };
-    const timer = window.setInterval(onShow, CHECK_MS);
+    const timer = window.setInterval(onShow, aiBusy ? CHECK_AI_MS : CHECK_MS);
     window.addEventListener('focus', onShow);
     document.addEventListener('visibilitychange', onShow);
     return () => {
@@ -107,7 +115,13 @@ export function useProfileDraft(): ProfileDraft {
       window.removeEventListener('focus', onShow);
       document.removeEventListener('visibilitychange', onShow);
     };
-  }, [check]);
+  }, [check, aiBusy]);
+  // First check once the profile is there (shows a working AI at once), and whenever local changes start or end
+  // (AI clients learn about them).
+  const loaded = detail?.slug;
+  useEffect(() => {
+    if (loaded) void check();
+  }, [loaded, dirty, check]);
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
@@ -161,7 +175,7 @@ export function useProfileDraft(): ProfileDraft {
       reloadList();
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
-        const u = await api<Updated>(`/profiles/${current.slug}/updated`).catch(() => null);
+        const u = await api<Updated>(`/profiles/${current.slug}/updated?dirty=1`).catch(() => null);
         if (u) setRemote(u);
         else setConflict(true);
       } else setSaveError(e instanceof ApiError && e.status === 400 ? e.message : t('common.error'));
@@ -230,5 +244,5 @@ export function useProfileDraft(): ProfileDraft {
       </div>
     ) : null;
 
-  return { slug: current?.slug ?? null, detail, draft, setDraft, dirty, placeholder, saveBar };
+  return { slug: current?.slug ?? null, detail, draft, setDraft, dirty, ai, placeholder, saveBar };
 }

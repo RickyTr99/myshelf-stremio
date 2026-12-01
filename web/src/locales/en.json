@@ -97,7 +97,11 @@
     "collection": "Collection",
     "folders": "{n} folders",
     "count_collections": "{n} collections",
-    "new": "New"
+    "new": "New",
+    "ai_working": "{x} working",
+    "ai_editing": "{x} editing",
+    "ai_info": "An AI assistant is using this profile (last activity {x}). Its edits are saved at once and the Home reloads by itself: better not to edit at the same time.",
+    "ai_conflict": "You have unsaved changes while the AI works (last activity {x}). The AI is told; saving overwrites its edits, which stay in Versions."
   },
   "type": {
     "movie": "Movies",
@@ -514,9 +518,9 @@
   },
   "ai": {
     "enabled": "AI access (MCP)",
-    "enabled_info": "An AI assistant (Claude, Claude Code…) can read and edit profiles: rows, collections, settings. Every edit is saved at once and can be undone from Versions. It can't see API keys, the editor account or the Nuvio login, and can't delete profiles.",
+    "enabled_info": "An AI assistant (Claude…) can read and edit profiles: rows, collections, settings. Every edit is saved at once and can be undone from Versions. It can't see API keys, the editor account or the Nuvio login, and can't delete profiles.",
     "address": "Address",
-    "address_info": "Claude: Settings → Connectors → Add custom connector, paste the address. Claude Code: create a token below and use the ready command.",
+    "address_info": "Claude (web, desktop, phone): Settings → Connectors → Add custom connector, paste the address and sign in. Other clients that take a header: create a token below.",
     "base_missing": "No https BASE_URL",
     "base_info": "Assistants connect from outside: set BASE_URL to the public https address. Without it, only requests from this computer are answered.",
     "tokens": "Personal tokens",
@@ -529,6 +533,17 @@
     "used": "used {x}",
     "never_used": "never used",
     "revoke": "Revoke",
-    "revoke_confirm": "Revoke \"{x}\"? The client will no longer connect."
+    "revoke_confirm": "Revoke \"{x}\"? The client will no longer connect.",
+    "clients": "Connected clients",
+    "no_clients": "None",
+    "clients_info": "Assistants connected by signing in (Claude's connector). Revoke to disconnect one: it will have to ask for consent again."
+  },
+  "authorize": {
+    "title": "Connect {x}?",
+    "can_read": "Read profiles, search titles, try rows",
+    "can_edit": "Edit rows, collections and settings (undo from Versions)",
+    "cannot": "No API keys, editor account, Nuvio login or profile deletion",
+    "allow": "Allow",
+    "expired": "Request expired or not valid: start again from the client."
   }
 }
