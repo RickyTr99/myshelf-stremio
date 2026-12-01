@@ -13,6 +13,7 @@ import { api, type Builtins, type CatalogDef, type Collection, type Folder, type
 import { ago } from '../time';
 import { reasonText, useI18n } from '../i18n';
 import { useProfileDraft } from '../draft';
+import { AiWorking } from '../components/ProfileChanged';
 import { PosterStrip } from '../components/PosterStrip';
 import { InfoTip } from '../components/InfoTip';
 import { RowEditor, Segmented, keyOf } from '../components/RowEditor';
@@ -202,7 +203,7 @@ function NewChooser({ onClose, onRow, onCollection }: { onClose: () => void; onR
 
 export default function Home() {
   const { t, lang } = useI18n();
-  const { slug, detail, draft: home, setDraft: setHome, placeholder, saveBar } = useProfileDraft();
+  const { slug, detail, draft: home, setDraft: setHome, dirty, ai, placeholder, saveBar } = useProfileDraft();
   const draft = home.catalogs;
   const [builtins, setBuiltins] = useState<Builtins | null>(null);
   // Open row editors, innermost last: the row as it was when opened, null for a new row (kept while the popup animates out).
@@ -403,6 +404,7 @@ export default function Home() {
                 <InfoTip label={t('collections.sync_old')}>{sync ? t('collections.outdated', { x: ago(sync.at, lang) }) : t('collections.never_synced')}</InfoTip>
               </p>
             ))}
+          <AiWorking ai={ai} dirty={dirty} />
         </div>
         <div className="w-full sm:w-auto sm:ml-auto flex items-center justify-between gap-2.5">
           <Segmented

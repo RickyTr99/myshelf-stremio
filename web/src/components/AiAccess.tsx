@@ -1,7 +1,7 @@
 // Settings → AI: access for AI assistants (MCP). On/off, the address to give the client, personal tokens (shown once,
 // with the Claude Code command ready).
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, KeyRound, Loader2, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, KeyRound, Loader2, Plug, Plus, Trash2 } from 'lucide-react';
 import { api } from '../api';
 import { useI18n } from '../i18n';
 import { ago } from '../time';
@@ -14,14 +14,15 @@ import { Modal } from './Modal';
 import { Toggle } from './Toggle';
 
 interface PersonalToken { id: string; name: string; createdAt: number; lastUsedAt?: number }
-interface McpState { enabled: boolean; url: string | null; baseOk: boolean; tokens: PersonalToken[] }
+interface Grant { id: string; name: string; since: number; lastUsedAt?: number }
+interface McpState { enabled: boolean; url: string | null; baseOk: boolean; tokens: PersonalToken[]; clients: Grant[] }
 
-function TokenRow({ tok, onRevoke }: { tok: PersonalToken; onRevoke: () => void }) {
+function TokenRow({ tok, icon: Icon, onRevoke }: { tok: PersonalToken; icon: typeof KeyRound; onRevoke: () => void }) {
   const { t, lang } = useI18n();
   const [confirm, setConfirm] = useState(false);
   return (
     <li className="py-2.5 flex items-center gap-3">
-      <KeyRound size={16} className="shrink-0 text-gray-400" />
+      <Icon size={16} className="shrink-0 text-gray-400" />
       <span className="min-w-0 flex-1 flex flex-col">
         <span className="text-sm text-gray-200 truncate">{tok.name}</span>
         <span className="font-mono text-[12px] text-gray-500">
@@ -118,7 +119,7 @@ export function AiAccess() {
   const [creating, setCreating] = useState(false);
 
   const load = useCallback(() => {
-    api<McpState>('/mcp').then(setState).catch(() => setError(true));
+    api<McpState>('/mcp').then((s) => setState({ ...s, clients: s.clients ?? [] })).catch(() => setError(true));
   }, []);
   useEffect(load, [load]);
 
@@ -135,8 +136,8 @@ export function AiAccess() {
   };
   const revoke = async (id: string) => {
     try {
-      const r = await api<{ tokens: PersonalToken[] }>(`/mcp/grants/${id}`, { method: 'DELETE' });
-      setState((s) => s && { ...s, tokens: r.tokens });
+      const r = await api<{ tokens: PersonalToken[]; clients: Grant[] }>(`/mcp/grants/${id}`, { method: 'DELETE' });
+      setState((s) => s && { ...s, tokens: r.tokens, clients: r.clients });
     } catch {
       setError(true);
     }
@@ -162,10 +163,27 @@ export function AiAccess() {
       </FieldList>
 
       {state.enabled && (
+        <FieldList title={t('ai.clients')}>
+          {state.clients.length > 0 ? (
+            <ul className="flex flex-col divide-y divide-white/[0.06]">
+              {state.clients.map((g) => (
+                <TokenRow key={g.id} icon={Plug} tok={{ id: g.id, name: g.name, createdAt: g.since, lastUsedAt: g.lastUsedAt }} onRevoke={() => void revoke(g.id)} />
+              ))}
+            </ul>
+          ) : (
+            <div className="py-3 flex items-center gap-2 text-sm text-gray-500">
+              {t('ai.no_clients')}
+              <InfoTip label={t('ai.clients')}>{t('ai.clients_info')}</InfoTip>
+            </div>
+          )}
+        </FieldList>
+      )}
+
+      {state.enabled && (
         <FieldList title={t('ai.tokens')}>
           {state.tokens.length > 0 && (
             <ul className="flex flex-col divide-y divide-white/[0.06]">
-              {state.tokens.map((tok) => <TokenRow key={tok.id} tok={tok} onRevoke={() => void revoke(tok.id)} />)}
+              {state.tokens.map((tok) => <TokenRow key={tok.id} icon={KeyRound} tok={tok} onRevoke={() => void revoke(tok.id)} />)}
             </ul>
           )}
           <div className="py-3 flex items-center gap-2">

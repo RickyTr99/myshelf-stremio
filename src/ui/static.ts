@@ -77,7 +77,8 @@ export function staticRoutes(app: FastifyInstance): void {
     } catch {
       return reply.code(400).send({ error: 'bad path' });
     }
-    if (rel === 'api' || rel.startsWith('api/')) return notFound(reply);
+    // API, OAuth and discovery paths never get the editor's page (clients would read HTML as metadata).
+    if (/^(api|oauth|mcp|\.well-known)(\/|$)/.test(rel)) return notFound(reply);
     const file = path.normalize(path.join(ROOT, rel));
     if (file.startsWith(ROOT) && fs.existsSync(file) && fs.statSync(file).isFile()) return send(reply, file);
     if (/\.[a-z0-9]+$/i.test(rel)) return notFound(reply);

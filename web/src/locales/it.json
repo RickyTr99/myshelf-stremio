@@ -97,7 +97,11 @@
     "collection": "Collection",
     "folders": "{n} cartelle",
     "count_collections": "{n} collection",
-    "new": "Nuova"
+    "new": "Nuova",
+    "ai_working": "{x} al lavoro",
+    "ai_editing": "{x} sta modificando",
+    "ai_info": "Un assistente IA usa questo profilo (ultima attività {x}). Le sue modifiche si salvano subito e la Home si ricarica da sola: meglio non modificare nello stesso momento.",
+    "ai_conflict": "Hai modifiche non salvate mentre l'IA lavora (ultima attività {x}). L'IA ne è avvisata; salvando sovrascrivi le sue, che restano nelle Versioni."
   },
   "type": {
     "movie": "Film",
@@ -514,9 +518,9 @@
   },
   "ai": {
     "enabled": "Accesso IA (MCP)",
-    "enabled_info": "Un assistente IA (Claude, Claude Code…) può leggere e modificare i profili: righe, collection, impostazioni. Ogni modifica si salva subito e si annulla dalle Versioni. Non vede le chiavi API, l'account dell'editor né il login di Nuvio, e non elimina profili.",
+    "enabled_info": "Un assistente IA (Claude…) può leggere e modificare i profili: righe, collection, impostazioni. Ogni modifica si salva subito e si annulla dalle Versioni. Non vede le chiavi API, l'account dell'editor né il login di Nuvio, e non elimina profili.",
     "address": "Indirizzo",
-    "address_info": "Claude: Impostazioni → Connettori → Aggiungi connettore personalizzato, incolla l'indirizzo. Claude Code: crea un token qui sotto e usa il comando pronto.",
+    "address_info": "Claude (web, desktop, telefono): Impostazioni → Connettori → Aggiungi connettore personalizzato, incolla l'indirizzo e accedi. Altri client con intestazioni: crea un token qui sotto.",
     "base_missing": "BASE_URL https mancante",
     "base_info": "Gli assistenti si collegano dall'esterno: imposta BASE_URL con l'indirizzo https pubblico. Senza, risponde solo a richieste da questo computer.",
     "tokens": "Token personali",
@@ -529,6 +533,17 @@
     "used": "usato {x}",
     "never_used": "mai usato",
     "revoke": "Revoca",
-    "revoke_confirm": "Revocare \"{x}\"? Il client non potrà più collegarsi."
+    "revoke_confirm": "Revocare \"{x}\"? Il client non potrà più collegarsi.",
+    "clients": "Client collegati",
+    "no_clients": "Nessuno",
+    "clients_info": "Assistenti collegati con il login (connettore di Claude). Revoca per scollegarne uno: dovrà chiedere di nuovo il consenso."
+  },
+  "authorize": {
+    "title": "Collegare {x}?",
+    "can_read": "Leggere profili, cercare titoli, provare righe",
+    "can_edit": "Modificare righe, collection e impostazioni (annullabile dalle Versioni)",
+    "cannot": "Niente chiavi API, account dell'editor, login di Nuvio né eliminazione di profili",
+    "allow": "Consenti",
+    "expired": "Richiesta scaduta o non valida: ricomincia dal client."
   }
 }

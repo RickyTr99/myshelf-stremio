@@ -9,7 +9,7 @@ import { log } from '../log.ts';
 import { publicBase } from '../addon/routes.ts';
 import { VERSION } from '../version.ts';
 import { INSTRUCTIONS } from './instructions.ts';
-import { listPersonalTokens, newPersonalToken, revokeGrant, verifyBearer } from './tokens.ts';
+import { listGrants, listPersonalTokens, newPersonalToken, revokeGrant, verifyBearer } from './tokens.ts';
 import { registerTools } from './tools.ts';
 
 const ENABLED = 'mcp.enabled';
@@ -47,13 +47,14 @@ function failed(ip: string): void {
 
 const isLocal = (req: FastifyRequest) => req.ip === '127.0.0.1' || req.ip === '::1' || req.ip === '::ffff:127.0.0.1';
 
-function buildServer(): McpServer {
+function buildServer(client: string): McpServer {
   const server = new McpServer({ name: 'myshelf', title: 'MyShelf', version: VERSION }, { instructions: INSTRUCTIONS });
-  registerTools(server);
+  registerTools(server, client);
   return server;
 }
 
-const handler = createMcpHandler(() => buildServer(), {
+// The client's name (a personal token's, or the OAuth client's) travels in authInfo: the editor shows it.
+const handler = createMcpHandler((ctx) => buildServer(String(ctx.authInfo?.extra?.client ?? 'AI')), {
   onerror: (e) => log.debug(`mcp: ${e.message}`),
   maxRequestBodySize: BODY_LIMIT,
 });
@@ -102,7 +103,7 @@ export function mcpRoutes(app: FastifyInstance): void {
       if (req.method !== 'POST') return reply.code(405).header('Allow', 'POST').send({ error: 'method not allowed' });
       const res = await handler.fetch(webRequest(req), {
         parsedBody: req.body,
-        authInfo: { token: auth!, clientId: token.clientId ?? `personal:${token.grantId}`, scopes: ['myshelf'] },
+        authInfo: { token: auth!, clientId: token.clientId ?? `personal:${token.grantId}`, scopes: ['myshelf'], extra: { client: token.name || 'AI' } },
       });
       return sendWeb(reply, res);
     },
@@ -116,6 +117,7 @@ export function mcpApiRoutes(app: FastifyInstance): void {
     url: config.baseUrl ? mcpUrl() : null,
     baseOk: baseOk(),
     tokens: listPersonalTokens(),
+    clients: listGrants(),
   }));
 
   app.put<{ Body: { enabled?: unknown } }>('/api/mcp/settings', async (req, reply) => {
@@ -139,6 +141,6 @@ export function mcpApiRoutes(app: FastifyInstance): void {
   app.delete<{ Params: { id: string } }>('/api/mcp/grants/:id', async (req, reply) => {
     if (!revokeGrant(req.params.id)) return reply.code(404).send({ error: 'not found' });
     log.info('mcp: access revoked');
-    return { tokens: listPersonalTokens() };
+    return { tokens: listPersonalTokens(), clients: listGrants() };
   });
 }

@@ -4,9 +4,10 @@
 import crypto from 'node:crypto';
 import { getDb } from '../db.ts';
 
-export type TokenKind = 'access' | 'refresh' | 'personal' | 'code';
+/** spent: a refresh token already exchanged, kept until it would have expired so that a replay is noticed. */
+export type TokenKind = 'access' | 'refresh' | 'personal' | 'code' | 'spent';
 
-const PREFIX: Record<TokenKind, string> = { access: 'msa_', refresh: 'msr_', personal: 'msp_', code: 'msc_' };
+const PREFIX: Record<TokenKind, string> = { access: 'msa_', refresh: 'msr_', personal: 'msp_', code: 'msc_', spent: 'msr_' };
 
 export const ACCESS_TTL = 3600_000;
 export const REFRESH_TTL = 60 * 86_400_000;
@@ -84,6 +85,11 @@ export function consumeToken(raw: string): boolean {
   return getDb().prepare('DELETE FROM mcp_tokens WHERE hash = ?').run(hashOf(raw)).changes > 0;
 }
 
+/** A refresh token was exchanged: it stays as "spent" (with the time) until it would have expired. */
+export function spendToken(raw: string, now = Date.now()): boolean {
+  return getDb().prepare("UPDATE mcp_tokens SET kind = 'spent', data = ? WHERE hash = ? AND kind = 'refresh'").run(JSON.stringify({ spentAt: now }), hashOf(raw)).changes > 0;
+}
+
 export function revokeGrant(grantId: string): boolean {
   return getDb().prepare('DELETE FROM mcp_tokens WHERE grant_id = ?').run(grantId).changes > 0;
 }
@@ -107,6 +113,24 @@ export function listPersonalTokens(): PersonalToken[] {
     createdAt: r.created_at,
     ...(r.last_used_at ? { lastUsedAt: r.last_used_at } : {}),
   }));
+}
+
+export interface Grant { id: string; name: string; since: number; lastUsedAt?: number }
+
+/** Clients connected with OAuth (one consent each): name, when, last use. */
+export function listGrants(): Grant[] {
+  const rows = getDb().prepare("SELECT * FROM mcp_tokens WHERE kind IN ('access', 'refresh') ORDER BY created_at").all() as TokenRow[];
+  const out = new Map<string, Grant>();
+  for (const r of rows) {
+    const g = out.get(r.grant_id) ?? { id: r.grant_id, name: r.name ?? '', since: r.created_at };
+    const since = r.kind === 'refresh' && r.data ? (JSON.parse(r.data) as { since?: number }).since : undefined;
+    if (since && since < g.since) g.since = since;
+    // A refresh token newer than the consent was made by a refresh: the client was there.
+    const used = Math.max(r.last_used_at ?? 0, r.kind === 'refresh' && since && r.created_at > since ? r.created_at : 0);
+    if (used && used > (g.lastUsedAt ?? 0)) g.lastUsedAt = used;
+    out.set(r.grant_id, g);
+  }
+  return [...out.values()].sort((a, b) => (b.lastUsedAt ?? b.since) - (a.lastUsedAt ?? a.since));
 }
 
 /** Drop expired tokens (daily cleanup). */
