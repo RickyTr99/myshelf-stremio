@@ -300,7 +300,8 @@
     "other_sessions_info": "Chiude tutte le sessioni tranne questa.",
     "logout_others": "Esci dagli altri dispositivi",
     "other_sessions_done": "Fatto",
-    "section_nuvio": "Nuvio"
+    "section_nuvio": "Nuvio",
+    "section_ai": "IA"
   },
   "keys": {
     "tmdb": "TMDB",
@@ -504,5 +505,24 @@
     "author_file": "File",
     "author_import": "Import",
     "author_cli": "Riga di comando"
+  },
+  "ai": {
+    "enabled": "Accesso IA (MCP)",
+    "enabled_info": "Un assistente IA (Claude, Claude Code…) può leggere i profili, cercare titoli e provare righe. Non vede le chiavi API, l'account dell'editor né il login di Nuvio.",
+    "address": "Indirizzo",
+    "address_info": "Claude: Impostazioni → Connettori → Aggiungi connettore personalizzato, incolla l'indirizzo. Claude Code: crea un token qui sotto e usa il comando pronto.",
+    "base_missing": "BASE_URL https mancante",
+    "base_info": "Gli assistenti si collegano dall'esterno: imposta BASE_URL con l'indirizzo https pubblico. Senza, risponde solo a richieste da questo computer.",
+    "tokens": "Token personali",
+    "tokens_info": "Per i client che accettano un'intestazione (Claude Code, Cursor…). Il token si vede una volta sola; revocalo se lo perdi.",
+    "new_token": "Nuovo token",
+    "token_name": "Nome (es. Claude Code sul portatile)",
+    "create": "Crea",
+    "token": "Token",
+    "token_once": "Copialo ora: non sarà più mostrato.",
+    "used": "usato {x}",
+    "never_used": "mai usato",
+    "revoke": "Revoca",
+    "revoke_confirm": "Revocare \"{x}\"? Il client non potrà più collegarsi."
   }
 }

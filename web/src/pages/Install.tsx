@@ -1,33 +1,15 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Check, CheckCircle2, ChevronRight, Copy, Download, ExternalLink, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronRight, Download, ExternalLink, ShieldAlert } from 'lucide-react';
 import { api, type ProfileDetail } from '../api';
 import { useI18n } from '../i18n';
 import { useProfiles } from '../profiles';
 import { QrCode } from '../components/QrCode';
 import { InfoTip } from '../components/InfoTip';
-import { BTN_SECONDARY, copyToClipboard, H1 } from '../ui';
+import { BTN_SECONDARY, H1 } from '../ui';
 import { Segmented } from '../components/RowEditor';
 import { ago, clientName } from '../time';
 import { NuvioSend } from '../components/Nuvio';
-
-function CopyField({ value }: { value: string }) {
-  const { t } = useI18n();
-  const [copied, setCopied] = useState<boolean | null>(null);
-  const copy = async () => {
-    setCopied(await copyToClipboard(value));
-    setTimeout(() => setCopied(null), 1800);
-  };
-  return (
-    <div className="flex gap-2 items-stretch">
-      {/* Selectable on its own: if copying fails the address can still be copied by hand. */}
-      <input readOnly value={value} onFocus={(e) => e.target.select()} className="min-w-0 flex-1 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 h-9 rounded-lg px-3 text-[13px] sm:text-sm font-mono text-gray-700 dark:text-gray-200" />
-      <button onClick={copy} className={BTN_SECONDARY} title={t('common.copy')}>
-        {copied ? <Check size={16} /> : <Copy size={16} />}
-        <span className="hidden sm:inline">{copied ? t('common.copied') : t('common.copy')}</span>
-      </button>
-    </div>
-  );
-}
+import { CopyField } from '../components/CopyField';
 
 /** Numbered steps; `{x}` in a step is replaced by a highlighted label. */
 function Steps({ prefix, count }: { prefix: string; count: number }) {

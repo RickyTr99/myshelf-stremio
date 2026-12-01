@@ -1,10 +1,11 @@
-// HTTP server: addon routes, health check, CORS (required by Stremio web clients), editor (/, /api).
+// HTTP server: addon routes, health check, CORS (required by Stremio web clients), editor (/, /api), AI access (/mcp).
 import Fastify, { type FastifyHttpOptions } from 'fastify';
 import type { Server } from 'node:http';
 import { addonRoutes } from './addon/routes.ts';
 import { apiRoutes } from './ui/api.ts';
 import { authRoutes, requireSession } from './ui/auth.ts';
 import { staticRoutes } from './ui/static.ts';
+import { mcpApiRoutes, mcpRoutes } from './mcp/server.ts';
 import { VERSION } from './version.ts';
 import { config } from './config.ts';
 
@@ -12,9 +13,11 @@ export function buildServer() {
   const trustProxy: FastifyHttpOptions<Server>['trustProxy'] = config.trustProxy;
   const app = Fastify({ logger: false, trustProxy, routerOptions: { ignoreTrailingSlash: true, maxParamLength: 1000 } });
 
-  // The addon is public (Stremio web clients need CORS); the editor's API is same-origin only.
+  // The addon is public (Stremio web clients need CORS); the editor's API is same-origin only, and so is the AI
+  // access (MCP clients on the web go through their own servers, not the browser).
   app.addHook('onRequest', async (req, reply) => {
-    if (req.url.startsWith('/api/') || req.routeOptions.url?.startsWith('/api/')) return;
+    const route = req.routeOptions.url ?? '';
+    if (/^\/(api\/|mcp$|oauth\/|\.well-known\/)/.test(route) || /^\/(api\/|mcp(\?|$)|oauth\/|\.well-known\/)/.test(req.url)) return;
     reply.header('Access-Control-Allow-Origin', '*');
     reply.header('Access-Control-Allow-Headers', '*');
   });
@@ -27,6 +30,8 @@ export function buildServer() {
   requireSession(app);
   authRoutes(app);
   apiRoutes(app);
+  mcpApiRoutes(app);
+  mcpRoutes(app);
   staticRoutes(app);
   addonRoutes(app);
   return app;

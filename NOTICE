@@ -19,5 +19,6 @@ Bundled assets and libraries
 - Archivo Black font (assets/fonts/), Copyright 2017 The Archivo Black Project Authors, SIL Open Font License 1.1
   (assets/fonts/OFL.txt). Used to draw collection covers.
 - sharp (Apache-2.0) with libvips (LGPL-3.0-or-later), opentype.js (MIT).
+- MCP TypeScript SDK, @modelcontextprotocol/server (Apache-2.0), with zod (MIT).
 - Collection covers are drawn by each installation, for its own personal use, from TMDB images and logos fetched
   with the user's key; nothing is bundled. Their rights belong to their owners.
