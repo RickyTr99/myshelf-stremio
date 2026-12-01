@@ -9,6 +9,7 @@ import { log } from '../log.ts';
 import type { Profile } from '../types.ts';
 import { resolveProfile, type ResolvedProfile } from './resolve.ts';
 import { validateProfile } from './validate.ts';
+import { deleteVersions, recordVersion, type Author } from './versions.ts';
 import { importXperience, isXperienceExport } from './xperience.ts';
 
 export interface StoredProfile {
@@ -16,11 +17,26 @@ export interface StoredProfile {
   token: string;
   profile: Profile;
   updatedAt: number;
+  /** Who saved it last. */
+  author: Author;
+}
+
+export interface SaveOptions {
+  author?: Author;
+  /** What changed, for the version list (AI saves). */
+  note?: string;
+  /** Restoring a version: never joins an AI group. */
+  restore?: boolean;
+}
+
+export interface SavedProfile extends StoredProfile {
+  /** The version that undoes this save (none when nothing changed). */
+  version?: number;
 }
 
 export interface LoadedProfile extends StoredProfile, ResolvedProfile {}
 
-interface Row { slug: string; token: string; json: string; updated_at: number }
+interface Row { slug: string; token: string; json: string; updated_at: number; author: string }
 
 const loaded = new Map<string, LoadedProfile>();
 
@@ -29,7 +45,7 @@ export function slugify(s: string): string {
 }
 
 function fromRow(r: Row): StoredProfile {
-  return { slug: r.slug, token: r.token, profile: JSON.parse(r.json) as Profile, updatedAt: r.updated_at };
+  return { slug: r.slug, token: r.token, profile: JSON.parse(r.json) as Profile, updatedAt: r.updated_at, author: r.author as Author };
 }
 
 /** Accept our own format or an Xperience export. */
@@ -39,19 +55,32 @@ export function parseProfile(input: unknown, opts: { name?: string; region?: str
   return opts.name ? { ...p, name: opts.name } : p;
 }
 
-export function saveProfile(slug: string, profile: Profile, token?: string): StoredProfile {
+/**
+ * Store a profile. When its JSON changes, the previous one goes to the version history (src/profile/versions.ts).
+ * Synchronous: callers that read, change and save without awaiting in between can't overwrite each other.
+ */
+export function saveProfile(slug: string, profile: Profile, token?: string, opts: SaveOptions = {}): SavedProfile {
   const db = getDb();
-  const existing = db.prepare('SELECT * FROM profiles WHERE slug = ?').get(slug) as Row | undefined;
-  const tok = token || existing?.token || crypto.randomBytes(18).toString('base64url');
-  const json = JSON.stringify(profile);
-  // Keep updated_at when nothing changed, so the manifest version stays the same.
-  const now = existing && existing.json === json && existing.token === tok ? existing.updated_at : Date.now();
-  db.prepare(
-    'INSERT INTO profiles (slug, token, json, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(slug) DO UPDATE SET token = excluded.token, json = excluded.json, updated_at = excluded.updated_at',
-  ).run(slug, tok, json, now);
-  if (existing) loaded.delete(existing.token);
-  loaded.delete(tok);
-  return { slug, token: tok, profile, updatedAt: now };
+  const author = opts.author ?? 'cli';
+  return db.transaction((): SavedProfile => {
+    const existing = db.prepare('SELECT * FROM profiles WHERE slug = ?').get(slug) as Row | undefined;
+    const tok = token || existing?.token || crypto.randomBytes(18).toString('base64url');
+    const json = JSON.stringify(profile);
+    const same = existing?.json === json;
+    // Keep updated_at when nothing changed, so the manifest version stays the same.
+    const now = existing && same && existing.token === tok ? existing.updated_at : Math.max(Date.now(), (existing?.updated_at ?? 0) + 1);
+    const version = existing && !same
+      ? recordVersion({ slug, json: existing.json, savedAt: existing.updated_at, author: existing.author as Author }, author, now, opts)
+      : undefined;
+    // Same JSON: the last author stays (a file reloaded at start is not a new save).
+    const by = same ? (existing.author as Author) : author;
+    db.prepare(
+      'INSERT INTO profiles (slug, token, json, updated_at, author) VALUES (?, ?, ?, ?, ?) ON CONFLICT(slug) DO UPDATE SET token = excluded.token, json = excluded.json, updated_at = excluded.updated_at, author = excluded.author',
+    ).run(slug, tok, json, now, by);
+    if (existing) loaded.delete(existing.token);
+    loaded.delete(tok);
+    return { slug, token: tok, profile, updatedAt: now, author: by, ...(version != null ? { version } : {}) };
+  })();
 }
 
 /** Resolve every profile again on next use (the available catalogs depend on the API keys). */
@@ -71,6 +100,7 @@ export function getProfileBySlug(slug: string): StoredProfile | undefined {
 export function deleteProfile(slug: string): boolean {
   const p = getProfileBySlug(slug);
   if (p) loaded.delete(p.token);
+  deleteVersions(slug);
   return getDb().prepare('DELETE FROM profiles WHERE slug = ?').run(slug).changes > 0;
 }
 
@@ -94,7 +124,7 @@ export function loadProfilesDir(dir = path.join(config.dataDir, 'profiles')): St
     try {
       const raw = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')) as Record<string, unknown>;
       const token = typeof raw.token === 'string' && raw.token.length >= 16 ? raw.token : undefined;
-      out.push(saveProfile(slug, parseProfile(raw), token));
+      out.push(saveProfile(slug, parseProfile(raw), token, { author: 'file' }));
     } catch (e) {
       log.error(`profile file ${f} not loaded`, e);
     }

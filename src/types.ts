@@ -43,6 +43,8 @@ export type SourceDef =
   | { kind: 'chart'; service: string; region?: string }
   /** A catalog of another Stremio addon (manifest URL + catalog ID); IMDb or TMDB IDs only. */
   | { kind: 'addon'; url: string; catalog: string; maxItems?: number }
+  /** Hand-picked titles in the given order: IMDb IDs (tt…) or TMDB IDs (tmdb:…), of the row's type; at most 500. */
+  | { kind: 'list'; items: string[] }
   /** Several catalogs of this profile in one row. */
   | { kind: 'merged'; members: string[]; strategy?: 'interleave' | 'sequential' }
   /** Text search (needs the `search` extra): only anime, or all but anime when they have their own row. */

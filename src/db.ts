@@ -1,4 +1,4 @@
-// SQLite storage: profiles, settings and a key/value cache. One file, no other services.
+// SQLite storage: profiles (and their versions), settings and a key/value cache. One file, no other services.
 import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
@@ -37,9 +37,22 @@ export function openDb(file = path.join(config.dataDir, 'myshelf.db')): Database
       updated_at INTEGER NOT NULL,
       keep INTEGER
     );
+    CREATE TABLE IF NOT EXISTS profile_versions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      slug TEXT NOT NULL,
+      json TEXT NOT NULL,
+      saved_at INTEGER NOT NULL,
+      author TEXT NOT NULL,
+      replaced_at INTEGER NOT NULL,
+      replaced_by TEXT NOT NULL,
+      notes TEXT
+    );
+    CREATE INDEX IF NOT EXISTS profile_versions_slug ON profile_versions(slug, id);
   `);
   // keep: seconds the entry is useful (TTL, stale-while-revalidate included); older databases lack it.
   if (!(db.pragma('table_info(cache)') as { name: string }[]).some((c) => c.name === 'keep')) db.exec('ALTER TABLE cache ADD COLUMN keep INTEGER');
+  // author: who saved the profile last (editor, ai, file…), kept by its version when it is replaced.
+  if (!(db.pragma('table_info(profiles)') as { name: string }[]).some((c) => c.name === 'author')) db.exec("ALTER TABLE profiles ADD COLUMN author TEXT NOT NULL DEFAULT 'cli'");
   // Space freed by pruning goes back to the file system (incremental_vacuum after each prune). Switching an
   // existing database needs one full VACUUM.
   if (file !== ':memory:' && db.pragma('auto_vacuum', { simple: true }) !== 2) {

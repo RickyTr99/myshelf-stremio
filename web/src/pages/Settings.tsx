@@ -20,6 +20,7 @@ import { Select } from '../components/Select';
 import { LANGUAGES, REGIONS, browserLocale, displayName } from '../regions';
 import { KeyRow, type KeyName, type KeyStatus } from '../components/KeyRow';
 import { NuvioAccounts } from '../components/Nuvio';
+import { Versions } from '../components/Versions';
 
 
 function Section({ title, children }: { title?: string; children: React.ReactNode }) {
@@ -528,7 +529,12 @@ export default function Settings() {
         <div className="flex-1 min-w-0 overflow-x-clip -mx-2 px-2">
           <div key={current.id} className={`flex flex-col gap-8 md:gap-10 ${dir.current > 0 ? 'animate-sectionNext' : dir.current < 0 ? 'animate-sectionPrev' : 'animate-fadeIn'}`}>
             <h2 className="font-display text-xl md:text-2xl font-normal text-gray-900 dark:text-white">{t(`settings.section_${current.id}`)}</h2>
-            {current.id === 'profile' && <ProfileForm part="profile" />}
+            {current.id === 'profile' && (
+              <>
+                <ProfileForm part="profile" />
+                <FieldList><Versions /></FieldList>
+              </>
+            )}
             {current.id === 'details' && <ProfileForm part="details" />}
             {current.id === 'search' && <ProfileForm part="search" />}
             {current.id === 'keys' && <KeysSection />}

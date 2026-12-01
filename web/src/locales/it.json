@@ -107,7 +107,8 @@
     "addon": "Addon",
     "merged": "Unione",
     "search": "Ricerca",
-    "builtin": "Predefinito"
+    "builtin": "Predefinito",
+    "list": "Lista"
   },
   "reason": {
     "unknown catalog": "Catalogo sconosciuto",
@@ -437,6 +438,7 @@
     "anime_airing": "Anime in onda",
     "chart": "Top 10 di un servizio",
     "addon": "Altro addon",
+    "list": "Lista di titoli",
     "merged": "Unione di righe"
   },
   "tmdb_list": {
@@ -483,5 +485,24 @@
     "sent": "Inviato {x}",
     "failed": "Errore",
     "shared_missing": "usa gli addon di {x}: installa MyShelf lì"
+  },
+  "list": {
+    "titles": "Titoli",
+    "add": "Aggiungi un titolo",
+    "ids": "ID (uno per riga)",
+    "missing": "Titolo non trovato"
+  },
+  "versions": {
+    "title": "Versioni",
+    "none": "Nessuna",
+    "summary": "{rows} righe · {collections} collection",
+    "restore": "Ripristina",
+    "restore_confirm": "Tornare a questa versione? Quella attuale resta nell'elenco.",
+    "ai_changes": "Modifiche dell'IA dopo questa versione",
+    "author_editor": "Editor",
+    "author_ai": "IA",
+    "author_file": "File",
+    "author_import": "Import",
+    "author_cli": "Riga di comando"
   }
 }

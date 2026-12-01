@@ -1,7 +1,7 @@
 // Structural validation of a profile, with messages that point to the faulty field.
 import type { CatalogDef, NuvioCollection, Profile } from '../types.ts';
 
-const SOURCE_KINDS = new Set(['tmdb', 'tmdb_collections', 'trakt', 'mdblist', 'anime_airing', 'chart', 'addon', 'merged', 'search', 'builtin']);
+const SOURCE_KINDS = new Set(['tmdb', 'tmdb_collections', 'trakt', 'mdblist', 'anime_airing', 'chart', 'addon', 'list', 'merged', 'search', 'builtin']);
 
 export class ProfileError extends Error {}
 
@@ -11,6 +11,10 @@ function fail(msg: string): never {
 
 const TILE_SHAPES = new Set(['POSTER', 'LANDSCAPE', 'SQUARE']);
 const VIEW_MODES = new Set(['TABBED_GRID', 'ROWS', 'FOLLOW_LAYOUT']);
+/** Titles of a `list` row. */
+export const LIST_MAX = 500;
+export const LIST_ITEM = /^(tt\d+|tmdb:\d+)$/;
+
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const nonEmpty = (v: unknown) => typeof v === 'string' && v.trim() !== '';
 
@@ -68,7 +72,15 @@ export function validateProfile(input: unknown): Profile {
     if (seen.has(key)) fail(`${at}: duplicate catalog ${key}`);
     seen.add(key);
     if (!c.source || !SOURCE_KINDS.has(c.source.kind)) fail(`${at}.source.kind: one of ${[...SOURCE_KINDS].join(', ')}`);
-    const s = c.source;
+    let s = c.source;
+    if (s.kind === 'list') {
+      if (!Array.isArray(s.items) || !s.items.length) fail(`${at}.source.items: non-empty array of IDs (tt… or tmdb:…)`);
+      const bad = s.items.findIndex((x) => typeof x !== 'string' || !LIST_ITEM.test(x));
+      if (bad >= 0) fail(`${at}.source.items[${bad}]: IMDb ID (tt…) or TMDB ID (tmdb:…)`);
+      const items = [...new Set(s.items)];
+      if (items.length > LIST_MAX) fail(`${at}.source.items: at most ${LIST_MAX} titles`);
+      s = { kind: 'list', items };
+    }
     if (s.kind === 'tmdb' && (typeof s.path !== 'string' || !s.path.startsWith('/'))) fail(`${at}.source.path: TMDB path like /discover/movie`);
     if (s.kind === 'trakt' && (typeof s.path !== 'string' || !s.path.startsWith('/'))) fail(`${at}.source.path: Trakt path like /movies/watched/weekly`);
     if (s.kind === 'mdblist' && !Number.isInteger(s.listId)) fail(`${at}.source.listId: number`);

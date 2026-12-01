@@ -107,7 +107,8 @@
     "addon": "Addon",
     "merged": "Merged",
     "search": "Search",
-    "builtin": "Predefined"
+    "builtin": "Predefined",
+    "list": "List"
   },
   "reason": {
     "unknown catalog": "Unknown catalog",
@@ -437,6 +438,7 @@
     "anime_airing": "Airing anime",
     "chart": "Service top 10",
     "addon": "Another addon",
+    "list": "List of titles",
     "merged": "Merged rows"
   },
   "tmdb_list": {
@@ -483,5 +485,24 @@
     "sent": "Sent {x}",
     "failed": "Error",
     "shared_missing": "uses the addons of {x}: install MyShelf there"
+  },
+  "list": {
+    "titles": "Titles",
+    "add": "Add a title",
+    "ids": "IDs (one per line)",
+    "missing": "Title not found"
+  },
+  "versions": {
+    "title": "Versions",
+    "none": "None",
+    "summary": "{rows} rows · {collections} collections",
+    "restore": "Restore",
+    "restore_confirm": "Go back to this version? The current one stays in the list.",
+    "ai_changes": "AI changes after this version",
+    "author_editor": "Editor",
+    "author_ai": "AI",
+    "author_file": "File",
+    "author_import": "Import",
+    "author_cli": "Command line"
   }
 }

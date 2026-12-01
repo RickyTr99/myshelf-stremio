@@ -10,6 +10,7 @@ import { DiscoverBuilder, guidedKeys } from './DiscoverBuilder';
 import { Disclosure, FIELD_CONTROL, FIELD_LIST, Field, FieldList } from './Field';
 import { Select } from './Select';
 import { Modal } from './Modal';
+import { ListEditor, parseListText } from './ListEditor';
 import { PosterStrip } from './PosterStrip';
 import { Toggle } from './Toggle';
 
@@ -17,7 +18,7 @@ interface AddonCatalog { id: string; type: string; name: string }
 
 export const keyOf = (c: { type: string; id: string }) => `${c.type}:${c.id}`;
 
-const SOURCE_KINDS = ['builtin', 'tmdb', 'trakt', 'mdblist', 'tmdb_collections', 'anime_airing', 'chart', 'addon', 'merged'] as const;
+const SOURCE_KINDS = ['builtin', 'tmdb', 'trakt', 'mdblist', 'tmdb_collections', 'anime_airing', 'chart', 'addon', 'list', 'merged'] as const;
 type SourceKind = (typeof SOURCE_KINDS)[number];
 
 const FAMILIES: Family[] = ['tmdb', 'genre', 'service', 'chart', 'studio', 'franchise', 'network', 'trakt', 'anime'];
@@ -213,6 +214,7 @@ interface Form {
   service: string;
   addonUrl: string;
   addonCatalog: string;
+  listItems: string[];
   members: string[];
   strategy: 'interleave' | 'sequential';
   shuffle: '' | 'daily' | 'weekly';
@@ -242,6 +244,7 @@ function initialForm(def?: CatalogDef): Form {
     service: typeof s.service === 'string' ? s.service : '',
     addonUrl: kind === 'addon' && typeof s.url === 'string' ? s.url : '',
     addonCatalog: kind === 'addon' && typeof s.catalog === 'string' ? s.catalog : '',
+    listItems: kind === 'list' && Array.isArray(s.items) ? (s.items as string[]) : [],
     members: Array.isArray(s.members) ? (s.members as string[]) : [],
     strategy: s.strategy === 'sequential' ? 'sequential' : 'interleave',
     shuffle: def?.shuffle === 'daily' || def?.shuffle === 'weekly' ? def.shuffle : '',
@@ -282,9 +285,38 @@ function buildSource(f: Form): CatalogDef['source'] | undefined {
       return /^https?:\/\/[^/]+/.test(f.addonUrl.trim()) && f.addonCatalog.trim()
         ? { kind: 'addon', url: f.addonUrl.trim(), catalog: f.addonCatalog.trim() }
         : undefined;
+    case 'list':
+      return f.listItems.length ? { kind: 'list', items: f.listItems } : undefined;
     case 'merged':
       return f.members.length ? { kind: 'merged', strategy: f.strategy, members: f.members } : undefined;
   }
+}
+
+/** The list's IDs as text, one per line (Advanced): applied when the field is left. */
+function ListText({ items, onChange }: { items: string[]; onChange: (items: string[]) => void }) {
+  const { t } = useI18n();
+  const joined = items.join('\n');
+  const [text, setText] = useState(joined);
+  const [focused, setFocused] = useState(false);
+  return (
+    <label>
+      <span className={LABEL}>{t('list.ids')}</span>
+      <textarea
+        className={`${INPUT} h-40 py-2 font-mono text-xs`}
+        value={focused ? text : joined}
+        placeholder={'tt0111161\ntmdb:603'}
+        onFocus={() => {
+          setText(joined);
+          setFocused(true);
+        }}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => {
+          setFocused(false);
+          onChange(parseListText(text));
+        }}
+      />
+    </label>
+  );
 }
 
 export function RowEditor({
@@ -372,6 +404,7 @@ export function RowEditor({
       type,
       builtinId: '',
       members: [],
+      listItems: [],
       tmdbPath: x.tmdbPath === '/discover/movie' || x.tmdbPath === '/discover/tv' ? (type === 'movie' ? '/discover/movie' : '/discover/tv') : x.tmdbPath,
     }));
 
@@ -408,7 +441,7 @@ export function RowEditor({
   const tmdbList = tmdbLists.includes(f.tmdbPath.trim()) ? f.tmdbPath.trim() : 'custom';
   const traktLists = TRAKT_LISTS[f.type];
   const traktList = traktLists.includes(f.traktPath.trim()) ? f.traktPath.trim() : 'custom';
-  const hasAdvanced = Boolean(editing) || f.kind === 'tmdb';
+  const hasAdvanced = Boolean(editing) || f.kind === 'tmdb' || f.kind === 'list';
 
   return (
     <Modal size="xl" onClose={onClose}>
@@ -541,6 +574,12 @@ export function RowEditor({
                 </>
               )}
 
+              {f.kind === 'list' && (
+                <Field label={t('list.titles')} stacked>
+                  <ListEditor slug={slug} type={f.type} items={f.listItems} onChange={(v) => set('listItems', v)} />
+                </Field>
+              )}
+
               {f.kind === 'merged' && (
                 <>
                   <Field label={t('editor.strategy')}>
@@ -663,6 +702,7 @@ export function RowEditor({
                         <span className="text-xs font-mono text-gray-500 dark:text-gray-400 break-all">{editing.id}</span>
                       </div>
                     )}
+                    {f.kind === 'list' && <ListText items={f.listItems} onChange={(v) => set('listItems', v)} />}
                     {f.kind === 'tmdb' && (
                       <>
                         {tmdbList !== 'custom' && (
