@@ -44,6 +44,7 @@ export function PosterStrip({
   const draftKey = draft ? JSON.stringify(draft) : '';
 
   useDragScroll(ref, size === 'small');
+  useEdgeFade(ref);
 
   useEffect(() => {
     const el = ref.current;
@@ -75,7 +76,7 @@ export function PosterStrip({
 
   // Home rows scroll inside the card's padding (ml-1: same inset on both sides).
   return (
-    <div ref={ref} className={`flex overflow-x-auto select-none [@media(hover:hover)]:cursor-grab data-[dragging]:cursor-grabbing data-[dragging]:*:pointer-events-none ${size === 'large' ? 'ml-1 gap-3 pt-2 pb-4 -mt-2 -mb-4 min-h-[146px] sm:min-h-[180px] lg:min-h-[204px]' : '-mx-2 px-2 gap-1.5 min-h-[90px] sm:min-h-[102px]'}`}>
+    <div ref={ref} className={`fade-x flex overflow-x-auto select-none [@media(hover:hover)]:cursor-grab data-[dragging]:cursor-grabbing data-[dragging]:*:pointer-events-none ${size === 'large' ? 'ml-1 gap-3 pt-2 pb-4 -mt-2 -mb-4 min-h-[146px] sm:min-h-[180px] lg:min-h-[204px]' : '-mx-2 px-2 gap-1.5 min-h-[90px] sm:min-h-[102px]'}`}>
       {items === null && !error &&
         Array.from({ length: 8 }, (_, i) => <div key={i} className={`${poster} bg-gray-100 dark:bg-gray-800 animate-pulse`} />)}
       {error && <p className="text-xs text-gray-400 self-center">{error}</p>}
@@ -99,6 +100,30 @@ export function PosterStrip({
  * doesn't select text or open the poster under it), and in popups (`wheel`) the vertical wheel scrolls it too, eased,
  * until it reaches an end.
  */
+/** Soft fade on the sides of a horizontal scroller, only where there is more to scroll (`.fade-x` in index.css). */
+export function useEdgeFade(ref: React.RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      const rest = el.scrollWidth - el.clientWidth - el.scrollLeft;
+      el.style.setProperty('--fade-l', `${Math.min(Math.max(el.scrollLeft, 0), 24)}px`);
+      el.style.setProperty('--fade-r', `${Math.min(Math.max(rest, 0), 24)}px`);
+    };
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    const mo = new MutationObserver(update);
+    mo.observe(el, { childList: true });
+    return () => {
+      el.removeEventListener('scroll', update);
+      ro.disconnect();
+      mo.disconnect();
+    };
+  }, [ref]);
+}
+
 export function useDragScroll(ref: React.RefObject<HTMLDivElement | null>, wheel: boolean) {
   useEffect(() => {
     const el = ref.current;

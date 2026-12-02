@@ -12,7 +12,7 @@ import { useI18n } from '../i18n';
 import { BTN_GHOST, CHIP } from '../ui';
 import { CollectionEditor, FolderEditor } from './CollectionEditors';
 import { Modal } from './Modal';
-import { useDragScroll } from './PosterStrip';
+import { useDragScroll, useEdgeFade } from './PosterStrip';
 
 const ASPECT: Record<string, string> = { POSTER: 'aspect-[2/3]', SQUARE: 'aspect-square', LANDSCAPE: 'aspect-video' };
 const WIDTH: Record<string, string> = { POSTER: 'w-[88px] sm:w-[104px]', SQUARE: 'w-[120px] sm:w-[136px]', LANDSCAPE: 'w-[150px] sm:w-[184px]' };
@@ -30,6 +30,7 @@ export function CollectionCard({ col, covers, onOpen, index }: { col: Collection
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: `collection:${col.id}` });
   const strip = useRef<HTMLDivElement>(null);
   useDragScroll(strip, false);
+  useEdgeFade(strip);
   return (
     <li
       ref={setNodeRef}
@@ -65,7 +66,7 @@ export function CollectionCard({ col, covers, onOpen, index }: { col: Collection
         </div>
       </div>
       {/* Covers scroll sideways (swipe, or drag with the mouse); a tap opens the panel. */}
-      <div ref={strip} onClick={onOpen} className="mt-4 ml-1 flex gap-2 overflow-x-auto select-none cursor-pointer [@media(hover:hover)]:cursor-grab data-[dragging]:cursor-grabbing data-[dragging]:*:pointer-events-none">
+      <div ref={strip} onClick={onOpen} className="fade-x mt-4 ml-1 flex gap-2 overflow-x-auto select-none cursor-pointer [@media(hover:hover)]:cursor-grab data-[dragging]:cursor-grabbing data-[dragging]:*:pointer-events-none">
         {col.folders.length === 0 && <span className="text-sm text-gray-500">{t('collections.folder_empty')}</span>}
         {col.folders.map((f) => {
           const src = coverSrc(f, covers[f.id]);

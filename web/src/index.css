@@ -99,6 +99,12 @@ body {
 .bg-page { background-color: var(--color-page-bg); }
 .dark .bg-page { background-color: #050607; }
 
+/* Sides of horizontal scrollers: widths set by useEdgeFade (0 where nothing more to scroll). */
+.fade-x {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-l, 0px), #000 calc(100% - var(--fade-r, 0px)), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade-l, 0px), #000 calc(100% - var(--fade-r, 0px)), transparent);
+}
+
 /* Mobile bottom nav fade. */
 .fade-bottom-nav { background: linear-gradient(to top, #f4f4f5 30%, transparent 100%); }
 .dark .fade-bottom-nav { background: linear-gradient(to top, #050607 30%, transparent 100%); }
