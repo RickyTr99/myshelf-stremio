@@ -79,8 +79,9 @@ export function addonRoutes(app: FastifyInstance): void {
     recordClient(p.slug, 'catalog', req.headers['user-agent']);
     const metas = await getCatalog(p, req.params.type, parsed.id, parsed.extra);
     if (!metas) return notFound(reply);
+    // Short max-age: edits in the editor reach clients within minutes (rows are cached server-side anyway).
     const searching = !!parsed.extra.search;
-    reply.header('Cache-Control', searching ? 'max-age=600' : 'max-age=3600, stale-while-revalidate=14400, stale-if-error=604800');
+    reply.header('Cache-Control', searching ? 'max-age=600' : 'max-age=300, stale-while-revalidate=14400, stale-if-error=604800');
     return { metas };
   });
 
