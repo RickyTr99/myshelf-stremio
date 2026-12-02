@@ -276,15 +276,15 @@ export function registerTools(server: McpServer, client = 'AI', base = config.ba
 
   server.registerTool('discover_options', {
     title: 'Discover options',
-    description: 'IDs for TMDB /discover rows: genres (names in the profile language) for films and series, and streaming services with their watch provider IDs.',
+    description: 'IDs for TMDB /discover rows: genres (names in the profile language) for films and series, and streaming services with their watch provider IDs, ready-made topics (TMDB keyword IDs for with_keywords, e.g. documentary sub-genres).',
     inputSchema: z.object({ profile: profileArg }),
     annotations: { ...READ, openWorldHint: true },
   }, ({ profile }) => run('discover_options', async () => ({
     ...(await discoverOptions(profileSlug(profile))),
     params: {
-      movie: ['with_genres', 'without_genres', 'with_keywords', 'with_original_language', 'primary_release_date.gte', 'primary_release_date.lte', 'vote_average.gte', 'vote_count.gte', 'with_runtime.gte', 'with_watch_providers', 'watch_region', 'with_companies', 'sort_by'],
-      series: ['with_genres', 'without_genres', 'with_keywords', 'with_original_language', 'first_air_date.gte', 'first_air_date.lte', 'vote_average.gte', 'vote_count.gte', 'with_watch_providers', 'watch_region', 'with_networks', 'sort_by'],
-      notes: 'with_genres "27,53" = all of them, "27|53" = any. sort_by e.g. popularity.desc, vote_average.desc, primary_release_date.desc. Dates may be relative: $today-1y.',
+      movie: ['with_genres', 'without_genres', 'with_keywords', 'without_keywords', 'with_original_language', 'primary_release_date.gte', 'primary_release_date.lte', 'vote_average.gte', 'vote_count.gte', 'with_runtime.gte', 'with_watch_providers', 'watch_region', 'with_companies', 'sort_by'],
+      series: ['with_genres', 'without_genres', 'with_keywords', 'without_keywords', 'with_original_language', 'first_air_date.gte', 'first_air_date.lte', 'vote_average.gte', 'vote_count.gte', 'with_watch_providers', 'watch_region', 'with_networks', 'sort_by'],
+      notes: 'with_genres "27,53" = all of them, "27|53" = any (same for with_keywords and with_original_language "en|it"). sort_by e.g. popularity.desc, vote_average.desc, primary_release_date.desc. Dates may be relative: $today-1y.',
     },
   })));
 

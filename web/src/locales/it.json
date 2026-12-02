@@ -443,7 +443,21 @@
     "services_hint": "In abbonamento nel paese del profilo",
     "advanced": "Filtri avanzati",
     "released": "Già uscito",
-    "other": "Altro (vedi filtri avanzati)"
+    "other": "Altro (vedi filtri avanzati)",
+    "topics": "Temi",
+    "topic_search": "Cerca altri temi",
+    "topic_nature": "Natura",
+    "topic_wildlife": "Animali",
+    "topic_true_crime": "True crime",
+    "topic_celebrity": "Celebrità",
+    "topic_music": "Musica",
+    "topic_sports": "Sport",
+    "topic_history": "Storia",
+    "topic_food": "Cucina",
+    "topic_travel": "Viaggi",
+    "topic_science": "Scienza",
+    "topic_biography": "Biografie",
+    "topic_politics": "Politica"
   },
   "source": {
     "builtin": "Catalogo pronto",

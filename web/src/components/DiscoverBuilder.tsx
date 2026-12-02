@@ -1,4 +1,5 @@
-// Guided form for TMDB /discover: sort, genres (click: include, again: exclude, again: off), release period with
+// Guided form for TMDB /discover: sort, genres and topics (TMDB keywords; click: include, again: exclude, again: off),
+// release period with
 // rolling dates, minimum rating and votes, original languages (any of them), streaming services. It reads and writes the same
 // key/value parameters the profile stores; parameters it doesn't know stay in the advanced list (see KNOWN).
 import { useEffect, useState } from 'react';
@@ -10,7 +11,12 @@ import { Disclosure, FIELD_CONTROL, Field } from './Field';
 import { Select } from './Select';
 
 type Pairs = [string, string][];
-interface Options { genres: Record<Kind, Array<{ id: number; name: string }>>; services: Array<{ label: string; provider: string }> }
+interface Options {
+  genres: Record<Kind, Array<{ id: number; name: string }>>;
+  services: Array<{ label: string; provider: string }>;
+  topics: Array<{ key: string; keyword: string; name: string }>;
+}
+interface Keyword { id: string; name: string }
 
 const dateKeys = (type: Kind) => (type === 'movie' ? ['primary_release_date.gte', 'primary_release_date.lte'] : ['first_air_date.gte', 'first_air_date.lte']);
 
@@ -18,7 +24,7 @@ const dateKeys = (type: Kind) => (type === 'movie' ? ['primary_release_date.gte'
 const KNOWN = new Set([
   'sort_by', 'with_genres', 'without_genres', 'primary_release_date.gte', 'primary_release_date.lte', 'first_air_date.gte',
   'first_air_date.lte', 'vote_average.gte', 'vote_count.gte', 'with_original_language', 'with_watch_providers', 'watch_region',
-  'with_watch_monetization_types',
+  'with_watch_monetization_types', 'with_keywords', 'without_keywords',
 ]);
 
 const PERIODS: Record<string, [string, string]> = {
@@ -97,6 +103,51 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
     put({ with_genres: nextInc.join(any ? '|' : ','), without_genres: nextExc.join(',') });
   };
 
+  // Topics (TMDB keywords), same clicks as genres. "a|b" = any of them (kept "," if the row uses it).
+  const withK = get('with_keywords');
+  const kInc = withK.split(/[,|]/).filter(Boolean);
+  const kExc = get('without_keywords').split(/[,|]/).filter(Boolean);
+  const cycleTopic = (id: string) => {
+    const inc = kInc.includes(id);
+    const exc = kExc.includes(id);
+    const nextInc = inc ? kInc.filter((x) => x !== id) : exc ? kInc : [...kInc, id];
+    const nextExc = inc ? [...kExc, id] : exc ? kExc.filter((x) => x !== id) : kExc;
+    put({ with_keywords: nextInc.join(withK.includes(',') ? ',' : '|'), without_keywords: nextExc.join(',') });
+  };
+  const presetName = (id: string) => {
+    const p = options?.topics.find((x) => x.keyword === id);
+    return p ? t(`discover.topic_${p.key}`) : undefined;
+  };
+  const [names, setNames] = useState<Record<string, string>>({});
+  const unnamed = [...kInc, ...kExc].filter((id) => options && !presetName(id) && !names[id]).join(',');
+  useEffect(() => {
+    if (!unnamed) return;
+    let live = true;
+    api<{ keywords: Keyword[] }>(`/keywords?ids=${unnamed}`)
+      .then((r) => live && setNames((n) => ({ ...n, ...Object.fromEntries(r.keywords.map((k) => [k.id, k.name])) })))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [unnamed]);
+  const topicName = (id: string) => presetName(id) ?? names[id] ?? id;
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState<Keyword[]>([]);
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) return setFound([]);
+    let live = true;
+    const timer = setTimeout(() => {
+      api<{ keywords: Keyword[] }>(`/keywords?q=${encodeURIComponent(q)}`).then((r) => live && setFound(r.keywords)).catch(() => {});
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [query]);
+  const topicIds = [...new Set([...(options?.topics ?? []).map((x) => x.keyword), ...kInc, ...kExc])];
+  const topicSummary = [...kInc.map(topicName), ...kExc.map((id) => `−${topicName(id)}`)].join(', ') || t('discover.any');
+
   // Release period.
   const [gteKey, lteKey] = dateKeys(type);
   const gte = get(gteKey);
@@ -137,6 +188,12 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
   const serviceSummary =
     (options?.services ?? []).filter((s) => s.provider.split('|').every((id) => providers.includes(id))).map((s) => s.label).join(', ') ||
     t('discover.any');
+  const chipState = (state: string) =>
+    state === 'in'
+      ? 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white shadow-[inset_0_0_0_1px_var(--color-accent-400)] [&>svg]:text-accent-500 dark:[&>svg]:text-accent-300'
+      : state === 'out'
+        ? 'text-red-600 dark:text-red-300 line-through shadow-[inset_0_0_0_1px_rgba(248,113,113,0.35)]'
+        : chipOff;
   const chipOff = 'text-gray-600 dark:text-gray-400 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.1)] dark:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)] hover:text-gray-900 dark:hover:text-white dark:hover:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.2)]';
 
   return (
@@ -168,13 +225,7 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
                 type="button"
                 onClick={() => cycle(id)}
                 aria-pressed={state !== 'off'}
-                className={`${chip} ${
-                  state === 'in'
-                    ? 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white shadow-[inset_0_0_0_1px_var(--color-accent-400)] [&>svg]:text-accent-500 dark:[&>svg]:text-accent-300'
-                    : state === 'out'
-                      ? 'text-red-600 dark:text-red-300 line-through shadow-[inset_0_0_0_1px_rgba(248,113,113,0.35)]'
-                      : chipOff
-                }`}
+                className={`${chip} ${chipState(state)}`}
               >
                 {state === 'in' && <Plus size={13} />}
                 {state === 'out' && <Minus size={13} />}
@@ -183,6 +234,47 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
             );
           })}
         </div>
+      </Disclosure>
+
+      <Disclosure label={t('discover.topics')} hint={t('discover.genres_hint')} summary={topicSummary}>
+        <div className="flex flex-wrap gap-1.5">
+          {topicIds.map((id) => {
+            const state = kInc.includes(id) ? 'in' : kExc.includes(id) ? 'out' : 'off';
+            return (
+              <button key={id} type="button" onClick={() => cycleTopic(id)} aria-pressed={state !== 'off'} className={`${chip} ${chipState(state)}`}>
+                {state === 'in' && <Plus size={13} />}
+                {state === 'out' && <Minus size={13} />}
+                {topicName(id)}
+              </button>
+            );
+          })}
+        </div>
+        <input
+          className={`${FIELD_CONTROL} w-full mt-3`}
+          type="search"
+          value={query}
+          placeholder={t('discover.topic_search')}
+          aria-label={t('discover.topic_search')}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {found.filter((k) => !topicIds.includes(k.id)).length > 0 && (
+          <div className="flex flex-wrap gap-1.5 mt-2">
+            {found.filter((k) => !topicIds.includes(k.id)).map((k) => (
+              <button
+                key={k.id}
+                type="button"
+                onClick={() => {
+                  setNames((n) => ({ ...n, [k.id]: k.name }));
+                  cycleTopic(k.id);
+                }}
+                className={`${chip} ${chipOff}`}
+              >
+                <Plus size={13} />
+                {k.name}
+              </button>
+            ))}
+          </div>
+        )}
       </Disclosure>
 
       <Field label={t('discover.period')}>
