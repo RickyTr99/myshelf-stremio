@@ -34,7 +34,7 @@ import { listItems } from '../sources/list.ts';
 import { LIST_ITEM, LIST_MAX } from '../profile/validate.ts';
 import { mapLimit } from '../util/async.ts';
 import { pushProgress, sendToNuvio } from '../actions/nuvio.ts';
-import { discoverOptions } from '../actions/discover.ts';
+import { discoverOptions, keywordNames, searchKeywords } from '../actions/discover.ts';
 
 /** The editor shows posters ~70px wide: ask TMDB for its smallest useful size. */
 const smallPoster = (url?: string) => url?.replace(/(image\.tmdb\.org\/t\/p\/)w\d+\//, '$1w185/');
@@ -425,6 +425,16 @@ export function apiRoutes(app: FastifyInstance): void {
     try {
       const results = await sendToNuvio(req.params.slug, req.body?.targets, publicBase(req));
       return { results, accounts: nuvioAccounts(), ...nuvioTargets(req.params.slug) };
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+
+  // TMDB keywords for the discover form's topics: ?q= searches, ?ids= gives the names of the ones in a row.
+  app.get<{ Querystring: { q?: string; ids?: string } }>('/api/keywords', async (req, reply) => {
+    try {
+      if (req.query.ids) return { keywords: await keywordNames(req.query.ids.split(',')) };
+      return { keywords: await searchKeywords(req.query.q ?? '') };
     } catch (e) {
       return fail(reply, e);
     }

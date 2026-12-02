@@ -443,7 +443,21 @@
     "services_hint": "By subscription in the profile's country",
     "advanced": "Advanced filters",
     "released": "Already out",
-    "other": "Other (see advanced filters)"
+    "other": "Other (see advanced filters)",
+    "topics": "Topics",
+    "topic_search": "Search more topics",
+    "topic_nature": "Nature",
+    "topic_wildlife": "Wildlife",
+    "topic_true_crime": "True crime",
+    "topic_celebrity": "Celebrities",
+    "topic_music": "Music",
+    "topic_sports": "Sports",
+    "topic_history": "History",
+    "topic_food": "Food",
+    "topic_travel": "Travel",
+    "topic_science": "Science",
+    "topic_biography": "Biographies",
+    "topic_politics": "Politics"
   },
   "source": {
     "builtin": "Ready-made catalog",
