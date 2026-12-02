@@ -73,8 +73,9 @@ export function PosterStrip({
     };
   }, [visible, slug, type, id, version, draftKey, delay, t, nonce]);
 
+  // Home rows scroll up to the card's edges (its padding: pl-3 pr-4 sm:pr-5); the first poster stays aligned.
   return (
-    <div ref={ref} className={`flex overflow-x-auto select-none [@media(hover:hover)]:cursor-grab data-[dragging]:cursor-grabbing data-[dragging]:*:pointer-events-none -mx-2 px-2 ${size === 'large' ? 'gap-3 pt-2 pb-4 -mt-2 -mb-4 min-h-[146px] sm:min-h-[180px] lg:min-h-[204px]' : 'gap-1.5 min-h-[90px] sm:min-h-[102px]'}`}>
+    <div ref={ref} className={`flex overflow-x-auto select-none [@media(hover:hover)]:cursor-grab data-[dragging]:cursor-grabbing data-[dragging]:*:pointer-events-none ${size === 'large' ? '-ml-3 pl-3 -mr-4 pr-4 sm:-mr-5 sm:pr-5 gap-3 pt-2 pb-4 -mt-2 -mb-4 min-h-[146px] sm:min-h-[180px] lg:min-h-[204px]' : '-mx-2 px-2 gap-1.5 min-h-[90px] sm:min-h-[102px]'}`}>
       {items === null && !error &&
         Array.from({ length: 8 }, (_, i) => <div key={i} className={`${poster} bg-gray-100 dark:bg-gray-800 animate-pulse`} />)}
       {error && <p className="text-xs text-gray-400 self-center">{error}</p>}

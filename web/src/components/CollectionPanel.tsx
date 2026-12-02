@@ -65,7 +65,7 @@ export function CollectionCard({ col, covers, onOpen, index }: { col: Collection
         </div>
       </div>
       {/* Covers scroll sideways (swipe, or drag with the mouse); a tap opens the panel. */}
-      <div ref={strip} onClick={onOpen} className="mt-4 -mx-2 px-2 flex gap-2 overflow-x-auto select-none cursor-pointer [@media(hover:hover)]:cursor-grab data-[dragging]:cursor-grabbing data-[dragging]:*:pointer-events-none">
+      <div ref={strip} onClick={onOpen} className="mt-4 -ml-3 pl-3 -mr-4 pr-4 sm:-mr-5 sm:pr-5 flex gap-2 overflow-x-auto select-none cursor-pointer [@media(hover:hover)]:cursor-grab data-[dragging]:cursor-grabbing data-[dragging]:*:pointer-events-none">
         {col.folders.length === 0 && <span className="text-sm text-gray-500">{t('collections.folder_empty')}</span>}
         {col.folders.map((f) => {
           const src = coverSrc(f, covers[f.id]);
