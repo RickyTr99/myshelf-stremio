@@ -1,7 +1,7 @@
 import './helpers.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { resolveBuiltin } from '../src/catalogs/registry.ts';
+import { resolveBuiltin, sourceBrand } from '../src/catalogs/registry.ts';
 
 test('genre catalogs with variants', () => {
   const b = resolveBuiltin('genre_scifi_toprated_series', 'it-IT')!;
@@ -58,4 +58,13 @@ test('Xperience IDs are not ours', () => {
   for (const id of ['snoak_netflix_top10_movies', 'streaming_netflix_movies', 'collection_mcu', 'label_hbo_series', 'trending_movies', 'mdblist_list_2477_movies']) {
     assert.equal(resolveBuiltin(id, 'en'), undefined, id);
   }
+});
+
+test('documentaries leave out concerts and making-ofs; custom rows keep their network logo', () => {
+  const d = (resolveBuiltin('genre_documentary_series', 'en')!.source as { params: Record<string, unknown> }).params;
+  assert.equal(d.without_genres, '16,10762,10763,10764,10767');
+  assert.match(String(d.without_keywords), /156205/);
+  assert.deepEqual(sourceBrand({ kind: 'tmdb', path: '/discover/tv', params: { with_networks: '43', with_genres: '99' } }), { kind: 'network', id: 43 });
+  assert.deepEqual(sourceBrand({ kind: 'tmdb', path: '/discover/movie', params: { with_companies: '9050|8090' } }), { kind: 'company', id: 9050 });
+  assert.equal(sourceBrand({ kind: 'list', items: [] }), undefined);
 });

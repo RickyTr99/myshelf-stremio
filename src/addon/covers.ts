@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { cached, cacheDelete, cacheGet } from '../cache.ts';
-import { catalogBrand } from '../catalogs/registry.ts';
+import { catalogBrand, sourceBrand } from '../catalogs/registry.ts';
 import { log } from '../log.ts';
 import type { LoadedProfile } from '../profile/store.ts';
 import type { NuvioFolder } from '../types.ts';
@@ -66,7 +66,7 @@ async function compute(p: LoadedProfile): Promise<Covers> {
       let logoPath: string | undefined;
       const seen = new Set<string>();
       for (const s of f.catalogSources) {
-        const brand = catalogBrand(s.catalogId);
+        const brand = catalogBrand(s.catalogId) ?? sourceBrand(p.byKey.get(`${s.type}:${s.catalogId}`)?.source);
         if (!brand || seen.has(`${brand.kind}${brand.id}`)) continue;
         seen.add(`${brand.kind}${brand.id}`);
         if ((logoPath = await brandLogo(brand))) break;

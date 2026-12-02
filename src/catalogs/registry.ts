@@ -26,6 +26,8 @@ const KW_SCIFI = '281358|9882|9951|4565|4379|14544|389723|252937|4458|12190|2964
 const KW_SCIFI_CORE = '281358|9882|9951|252937|14544|389723|12190|4565|4458';
 const KW_WAR = '273967|1956|162365|13065|6092|2957|2504|14643'; // war, WWII, military, soldier, army, Vietnam war, WWI, battle
 const KW_PERIOD = '15126|15060|192772|12995'; // historical, period drama, historical drama, historical fiction
+// Concert films, making-ofs, reunions: tagged as documentaries, they crowd the popular and top-rated rows.
+const KW_NOT_DOCS = '156205|50244|9817|6029|9824|11634'; // concert film, making of, behind the scenes, concert, reunion, live performance
 
 /**
  * Genre rows leave out what has its own row: animation (and anime), documentaries and, for "adult" genres, family
@@ -45,7 +47,10 @@ const GENRES: Record<string, PerType> = {
   animation: { movie: { with_genres: '16' }, series: { with_genres: '16' } },
   comedy: no(NO_ANIM, { movie: { with_genres: '35' }, series: { with_genres: '35' } }),
   crime: no(NO_KIDS, { movie: { with_genres: '80' }, series: { with_genres: '80' } }),
-  documentary: { movie: { with_genres: '99' }, series: { with_genres: '99' } },
+  documentary: {
+    movie: { with_genres: '99', without_genres: '10402', without_keywords: KW_NOT_DOCS },
+    series: { with_genres: '99', without_genres: '16,10762,10763,10764,10767', without_keywords: KW_NOT_DOCS },
+  },
   drama: no(NO_KIDS, { movie: { with_genres: '18' }, series: { with_genres: '18' } }),
   family: { movie: { with_genres: '10751' }, series: { with_genres: '10751' } },
   fantasy: no(NO_ANIM, {
@@ -175,6 +180,15 @@ const named = (lang: string, v: Variant, label: string) => t(lang, `variant.${v}
 
 /** TMDB company or network whose logo represents a predefined catalog (used for collection covers). */
 export interface Brand { kind: 'company' | 'network'; id: number }
+
+/** Brand of a custom /discover source: its first network, or else its first company. */
+export function sourceBrand(source: SourceDef | undefined): Brand | undefined {
+  if (source?.kind !== 'tmdb' || !source.params) return undefined;
+  const first = (v: unknown) => Number(String(v).split(/[|,]/)[0]);
+  if (source.params.with_networks) return { kind: 'network', id: first(source.params.with_networks) };
+  if (source.params.with_companies) return { kind: 'company', id: first(source.params.with_companies) };
+  return undefined;
+}
 
 export function catalogBrand(id: string): Brand | undefined {
   const tv = id.endsWith('_series');
