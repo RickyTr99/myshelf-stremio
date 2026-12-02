@@ -7,7 +7,17 @@ test('genre catalogs with variants', () => {
   const b = resolveBuiltin('genre_scifi_toprated_series', 'it-IT')!;
   assert.equal(b.type, 'series');
   assert.equal(b.name, 'Fantascienza: i più votati');
-  assert.deepEqual(b.source, { kind: 'tmdb', path: '/discover/tv', params: { sort_by: 'vote_average.desc', 'vote_count.gte': 200, with_genres: '10765' } });
+  const p = (b.source as { params: Record<string, unknown> }).params;
+  assert.equal(p.sort_by, 'vote_average.desc');
+  assert.equal(p.with_genres, '10765');
+  assert.match(String(p.with_keywords), /281358/); // "science fiction": the TV genre is Sci-Fi & Fantasy
+  assert.equal(p.without_genres, '16,10762,10751,99');
+  // Popular genre rows: animation/family left out, higher vote floor
+  const m = (resolveBuiltin('genre_scifi_movies', 'en')!.source as { params: Record<string, unknown> }).params;
+  assert.equal(m.without_genres, '16,10751,99');
+  assert.equal(m['vote_count.gte'], 200);
+  const war = (resolveBuiltin('genre_war_series', 'en')!.source as { params: Record<string, unknown> }).params;
+  assert.equal(war.without_genres, '16,10762,10751,99,35');
   assert.equal(resolveBuiltin('genre_action_latest_movies', 'en-US')!.name, 'Latest Action');
 });
 
