@@ -1,5 +1,5 @@
 // Guided form for TMDB /discover: sort, genres (click: include, again: exclude, again: off), release period with
-// rolling dates, minimum rating and votes, original language, streaming services. It reads and writes the same
+// rolling dates, minimum rating and votes, original languages (any of them), streaming services. It reads and writes the same
 // key/value parameters the profile stores; parameters it doesn't know stay in the advanced list (see KNOWN).
 import { useEffect, useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
@@ -52,7 +52,7 @@ export function guidedKeys(type: Kind, params: Pairs): Set<string> {
   return out;
 }
 
-const LANGS = ['it', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'zh', 'hi'];
+const LANGS = ['it', 'en', 'es', 'fr', 'de', 'pt', 'nl', 'da', 'sv', 'no', 'pl', 'tr', 'ja', 'ko', 'zh', 'hi'];
 
 const SORTS: Record<Kind, string[]> = {
   movie: ['popularity.desc', 'vote_average.desc', 'primary_release_date.desc', 'revenue.desc', 'vote_count.desc'],
@@ -125,6 +125,12 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
       return code;
     }
   };
+
+  // Original languages: "a|b" = any of them.
+  const langs = get('with_original_language').split(/[,|]/).filter(Boolean);
+  const toggleLang = (code: string) =>
+    put({ with_original_language: (langs.includes(code) ? langs.filter((l) => l !== code) : [...langs, code]).join('|') });
+  const langSummary = langs.map(languageName).join(', ') || t('discover.any');
 
   const genreName = (id: string) => options?.genres[type].find((g) => String(g.id) === id)?.name ?? id;
   const genreSummary = [...included.map(genreName), ...excluded.map((id) => `−${genreName(id)}`)].join(', ') || t('discover.any');
@@ -230,12 +236,24 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
       <Field label={t('discover.min_votes')}>
         <input className={`${FIELD_CONTROL} w-24`} type="number" min={0} step={50} value={get('vote_count.gte')} placeholder="—" onChange={(e) => put({ 'vote_count.gte': e.target.value })} />
       </Field>
-      <Field label={t('discover.language')}>
-        <Select className={FIELD_CONTROL} value={get('with_original_language')} onChange={(v) => put({ with_original_language: v })}>
-          <option value="">{t('discover.any')}</option>
-          {LANGS.map((l) => <option key={l} value={l}>{languageName(l)}</option>)}
-        </Select>
-      </Field>
+      <Disclosure label={t('discover.language')} summary={langSummary}>
+        <div className="flex flex-wrap gap-1.5">
+          {[...new Set([...LANGS, ...langs])].map((l) => {
+            const on = langs.includes(l);
+            return (
+              <button
+                key={l}
+                type="button"
+                aria-pressed={on}
+                onClick={() => toggleLang(l)}
+                className={`${chip} ${on ? 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white shadow-[inset_0_0_0_1px_var(--color-accent-400)]' : chipOff}`}
+              >
+                {languageName(l)}
+              </button>
+            );
+          })}
+        </div>
+      </Disclosure>
     </>
   );
 }
