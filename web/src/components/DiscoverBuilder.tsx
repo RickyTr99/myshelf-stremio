@@ -145,7 +145,10 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
       clearTimeout(timer);
     };
   }, [query]);
-  const topicIds = [...new Set([...(options?.topics ?? []).map((x) => x.keyword), ...kInc, ...kExc])];
+  // Ready-made topics are documentary sub-genres: offered only with Documentary (99) included. The section also shows
+  // when the row already uses keywords, so they can be seen and removed.
+  const documentary = included.includes('99');
+  const topicIds = [...new Set([...(documentary ? (options?.topics ?? []).map((x) => x.keyword) : []), ...kInc, ...kExc])];
   const topicSummary = [...kInc.map(topicName), ...kExc.map((id) => `−${topicName(id)}`)].join(', ') || t('discover.any');
 
   // Release period.
@@ -236,6 +239,7 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
         </div>
       </Disclosure>
 
+      {(documentary || topicIds.length > 0) && (
       <Disclosure label={t('discover.topics')} hint={t('discover.genres_hint')} summary={topicSummary}>
         <div className="flex flex-wrap gap-1.5">
           {topicIds.map((id) => {
@@ -276,6 +280,7 @@ export function DiscoverBuilder({ slug, type, params, onChange }: { slug: string
           </div>
         )}
       </Disclosure>
+      )}
 
       <Field label={t('discover.period')}>
         {period === 'custom' && (
