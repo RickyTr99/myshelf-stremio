@@ -21,31 +21,57 @@ export interface Builtin {
 
 type PerType = { movie?: TmdbParams; series?: TmdbParams };
 
+// TMDB keyword IDs used to narrow the broad TV genres ("Sci-Fi & Fantasy", "War & Politics").
+const KW_SCIFI = '281358|9882|9951|4565|4379|14544|389723|252937|4458|12190|2964'; // science fiction, space, alien, dystopia, time travel, robot, AI, spaceship, post-apocalyptic, cyberpunk, future
+const KW_SCIFI_CORE = '281358|9882|9951|252937|14544|389723|12190|4565|4458';
+const KW_WAR = '273967|1956|162365|13065|6092|2957|2504|14643'; // war, WWII, military, soldier, army, Vietnam war, WWI, battle
+const KW_PERIOD = '15126|15060|192772|12995'; // historical, period drama, historical drama, historical fiction
+
+/**
+ * Genre rows leave out what has its own row: animation (and anime), documentaries and, for "adult" genres, family
+ * and kids titles. Otherwise TMDB's multi-genre tagging puts Despicable Me in sci-fi and Gundam in war.
+ */
+const NO_ANIM: PerType = { movie: { without_genres: '16,99' }, series: { without_genres: '16,10762,99' } };
+const NO_KIDS: PerType = { movie: { without_genres: '16,10751,99' }, series: { without_genres: '16,10762,10751,99' } };
+const no = (base: PerType, extra: PerType): PerType => ({
+  ...(extra.movie ? { movie: { ...base.movie, ...extra.movie } } : {}),
+  ...(extra.series ? { series: { ...base.series, ...extra.series } } : {}),
+});
+
 /** Genre slug → discover filters per type (TMDB genre/keyword IDs). */
 const GENRES: Record<string, PerType> = {
-  action: { movie: { with_genres: '28' }, series: { with_genres: '10759' } },
-  adventure: { movie: { with_genres: '12' }, series: { with_genres: '10759' } },
+  action: no(NO_KIDS, { movie: { with_genres: '28' }, series: { with_genres: '10759' } }),
+  adventure: no(NO_ANIM, { movie: { with_genres: '12' }, series: { with_genres: '10759' } }),
   animation: { movie: { with_genres: '16' }, series: { with_genres: '16' } },
-  comedy: { movie: { with_genres: '35' }, series: { with_genres: '35' } },
-  crime: { movie: { with_genres: '80' }, series: { with_genres: '80' } },
+  comedy: no(NO_ANIM, { movie: { with_genres: '35' }, series: { with_genres: '35' } }),
+  crime: no(NO_KIDS, { movie: { with_genres: '80' }, series: { with_genres: '80' } }),
   documentary: { movie: { with_genres: '99' }, series: { with_genres: '99' } },
-  drama: { movie: { with_genres: '18' }, series: { with_genres: '18' } },
+  drama: no(NO_KIDS, { movie: { with_genres: '18' }, series: { with_genres: '18' } }),
   family: { movie: { with_genres: '10751' }, series: { with_genres: '10751' } },
-  fantasy: { movie: { with_genres: '14' }, series: { with_genres: '10765' } },
-  history: { movie: { with_genres: '36' }, series: { with_genres: '10768' } },
-  horror: { movie: { with_genres: '27' }, series: { with_keywords: '315058' } },
-  mystery: { movie: { with_genres: '9648' }, series: { with_genres: '9648' } },
-  romance: { movie: { with_genres: '10749' }, series: { with_keywords: '9840' } },
-  scifi: { movie: { with_genres: '878' }, series: { with_genres: '10765' } },
-  thriller: { movie: { with_genres: '53' }, series: { with_keywords: '316362' } },
-  war: { movie: { with_genres: '10752' }, series: { with_genres: '10768' } },
-  westerns: { movie: { with_genres: '37' }, series: { with_genres: '37' } },
-  musicals: { movie: { with_genres: '10402' } },
-  music: { movie: { with_genres: '10402' } },
-  sports: { movie: { with_keywords: '6075' }, series: { with_keywords: '6075' } },
+  fantasy: no(NO_ANIM, {
+    movie: { with_genres: '14' },
+    series: { with_genres: '10765', without_keywords: KW_SCIFI_CORE },
+  }),
+  history: no(NO_KIDS, {
+    movie: { with_genres: '36' },
+    series: { with_keywords: KW_PERIOD, without_genres: '16,10762,10751,99,35,10765' },
+  }),
+  horror: no(NO_KIDS, { movie: { with_genres: '27' }, series: { with_keywords: '315058' } }),
+  mystery: no(NO_KIDS, { movie: { with_genres: '9648' }, series: { with_genres: '9648' } }),
+  romance: no(NO_KIDS, { movie: { with_genres: '10749' }, series: { with_keywords: '9840' } }),
+  scifi: no(NO_KIDS, { movie: { with_genres: '878' }, series: { with_genres: '10765', with_keywords: KW_SCIFI } }),
+  thriller: no(NO_KIDS, { movie: { with_genres: '53' }, series: { with_keywords: '316362' } }),
+  war: no(NO_KIDS, {
+    movie: { with_genres: '10752' },
+    series: { with_genres: '10768', with_keywords: KW_WAR, without_genres: '16,10762,10751,99,35' },
+  }),
+  westerns: no(NO_ANIM, { movie: { with_genres: '37' }, series: { with_genres: '37' } }),
+  musicals: no(NO_ANIM, { movie: { with_genres: '10402' } }),
+  music: no(NO_ANIM, { movie: { with_genres: '10402' } }),
+  sports: no(NO_ANIM, { movie: { with_keywords: '6075' }, series: { with_keywords: '6075' } }),
   anime: { movie: { with_genres: '16', with_keywords: '210024' }, series: { with_genres: '16', with_keywords: '210024' } },
-  spy: { movie: { with_keywords: '470' }, series: { with_keywords: '470' } },
-  romantic_comedy: { movie: { with_genres: '10749,35' }, series: { with_genres: '35', with_keywords: '9840' } },
+  spy: no(NO_KIDS, { movie: { with_keywords: '470' }, series: { with_keywords: '470' } }),
+  romantic_comedy: no(NO_ANIM, { movie: { with_genres: '10749,35' }, series: { with_genres: '35', with_keywords: '9840' } }),
   bollywood: { movie: { with_original_language: 'hi' }, series: { with_original_language: 'hi' } },
   kids: { series: { with_genres: '10762' } },
   reality: { series: { with_genres: '10764' } },
@@ -219,7 +245,9 @@ export function resolveBuiltin(id: string, language: string): Builtin | undefine
     const s = splitVariant(x[1], GENRES);
     const g = s && GENRES[s.key][type];
     if (!s || !g || s.variant === 'originals' || s.variant === 'top50') return undefined;
-    return B(named(language, s.variant, t(language, `genre.${s.key}`)), discover(type, { ...variantParams(type, s.variant), ...g }));
+    // Popular genre rows need more votes than other families: TMDB popularity alone surfaces obscure titles.
+    const floor: TmdbParams = s.variant === 'base' ? { 'vote_count.gte': type === 'movie' ? 200 : 50 } : {};
+    return B(named(language, s.variant, t(language, `genre.${s.key}`)), discover(type, { ...variantParams(type, s.variant), ...floor, ...g }));
   }
 
   // Studios
