@@ -1,11 +1,11 @@
-// Settings, one section at a time (/settings/<section>): the profile (name, language, country, title details, search,
-// versions, export, delete; a new or imported one at the end), services (API keys, Nuvio accounts, AI access) and the app itself
-// (accent color, interface language, log out, account).
+// Settings, one section at a time (/settings/<section>), in two groups. The current profile's: general (name, language,
+// country, title details, search; one save) and versions. Shared by all: profiles (list, new, import, export, delete),
+// services (API keys, Nuvio accounts, AI access) and the app itself (accent color, interface language, log out, account).
 // A menu on the left from md up, a row of tabs above the section below.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, FileDown, FileUp, Link2, Loader2, LogOut, MonitorSmartphone, MonitorX, Plus, Trash2, User, type LucideIcon } from 'lucide-react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AlertTriangle, Check, FileDown, FileUp, History, Link2, Loader2, LogOut, MonitorSmartphone, MonitorX, Plus, SlidersHorizontal, Trash2, Users, type LucideIcon } from 'lucide-react';
 import { Navigate, NavLink, useParams } from 'react-router-dom';
-import { ApiError, api, type ProfileDetail } from '../api';
+import { ApiError, api, type ProfileDetail, type ProfileSummary } from '../api';
 import { ConfirmPopover } from '../components/ConfirmPopover';
 import { InfoTip } from '../components/InfoTip';
 import { Toggle } from '../components/Toggle';
@@ -14,7 +14,7 @@ import { useI18n } from '../i18n';
 import { useProfiles } from '../profiles';
 import { hasUnsaved } from '../update';
 import { BTN_PRIMARY, BTN_SECONDARY, INPUT, H1 } from '../ui';
-import { Field, FieldList, FIELD_CONTROL } from '../components/Field';
+import { Field, FieldList, FIELD_CONTROL, FIELD_LIST } from '../components/Field';
 import { useSession } from '../session';
 import { ACCENTS, useAccent, type Accent } from '../accent';
 import { Select } from '../components/Select';
@@ -168,32 +168,112 @@ function KeysSection() {
   );
 }
 
-function NewProfileSection() {
+/** Download a profile (as saved) as a JSON file: "Import file" reads it back here or on another install. */
+async function downloadProfile(slug: string): Promise<void> {
+  const d = await api<ProfileDetail>(`/profiles/${slug}`);
+  const url = URL.createObjectURL(new Blob([JSON.stringify(d.profile, null, 2) + '\n'], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${slug}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** One profile of the list: a click makes it the one being edited; export and delete on the right. */
+function ProfileItem({ p, active, last, onError }: { p: ProfileSummary; active: boolean; last: boolean; onError: () => void }) {
   const { t } = useI18n();
-  const { reload, select } = useProfiles();
+  const { list, select, reload } = useProfiles();
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState<'export' | 'delete' | null>(null);
+
+  const open = () => {
+    if (active || (hasUnsaved() && !window.confirm(t('home.leave')))) return;
+    select(p.slug);
+  };
+  const exportIt = async () => {
+    setBusy('export');
+    try {
+      await downloadProfile(p.slug);
+    } catch {
+      onError();
+    } finally {
+      setBusy(null);
+    }
+  };
+  const remove = async () => {
+    setBusy('delete');
+    try {
+      await api(`/profiles/${p.slug}`, { method: 'DELETE' });
+      const next = list?.find((x) => x.slug !== p.slug);
+      if (active && next) select(next.slug);
+      reload();
+    } catch {
+      onError();
+      setBusy(null);
+    }
+  };
+
+  return (
+    <li className="py-2 flex items-center gap-3">
+      <button type="button" onClick={open} className="press flex-1 min-w-0 flex items-center gap-3 text-left py-1">
+        <span className={`w-2 h-2 shrink-0 rounded-full ${active ? 'bg-accent-400' : 'bg-white/10'}`} />
+        <span className="min-w-0 flex flex-col">
+          <span className={`text-sm font-medium truncate ${active ? 'text-white' : 'text-gray-300'}`}>{p.name}</span>
+          <span className="font-mono text-[12px] text-gray-500 tabular-nums truncate">{t('versions.summary', { rows: p.catalogs, collections: p.collections })}</span>
+        </span>
+      </button>
+      <button type="button" className={`${BTN_SECONDARY} h-8 w-8 px-0`} disabled={busy !== null} onClick={() => void exportIt()} title={t('settings.export')} aria-label={t('settings.export')}>
+        {busy === 'export' ? <Loader2 size={15} className="animate-spin" /> : <FileDown size={15} />}
+      </button>
+      <div className="relative">
+        <button
+          type="button"
+          className={`${BTN_SECONDARY} h-8 w-8 px-0 text-red-600 dark:text-red-400`}
+          disabled={last || busy !== null}
+          onClick={() => setConfirm((v) => !v)}
+          title={last ? t('settings.delete_last') : t('common.delete')}
+          aria-label={t('common.delete')}
+        >
+          {busy === 'delete' ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
+        </button>
+        <ConfirmPopover
+          open={confirm}
+          align="right"
+          message={t('settings.delete_confirm', { x: p.name })}
+          confirmLabel={t('common.delete')}
+          onCancel={() => setConfirm(false)}
+          onConfirm={() => {
+            setConfirm(false);
+            void remove();
+          }}
+        />
+      </div>
+    </li>
+  );
+}
+
+/** All the profiles: new and import on top, then the list (the current one marked). */
+function ProfilesSection() {
+  const { t } = useI18n();
+  const { list, current, reload, select } = useProfiles();
+  const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
   // A file whose profile already exists: replace it after confirming.
   const [pending, setPending] = useState<{ data: unknown } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const open = (slug: string) => {
-    reload();
-    if (!hasUnsaved()) select(slug);
-    setDone(slug);
-  };
-
   const create = async (body: Record<string, unknown>) => {
     setBusy(true);
     setError(null);
-    setDone(null);
     try {
       const r = await api<{ slug: string }>('/profiles', { method: 'POST', body });
       setPending(null);
       setName('');
-      open(r.slug);
+      setAdding(false);
+      reload();
+      if (!hasUnsaved()) select(r.slug);
     } catch (e) {
       if (e instanceof ApiError && e.status === 409 && body.data !== undefined) setPending({ data: body.data });
       else if (e instanceof ApiError && e.status === 409) setError(t('settings.exists'));
@@ -215,24 +295,16 @@ function NewProfileSection() {
     }
   };
 
+  if (!list) return null;
   return (
-    <Section title={t('settings.new_profile')}>
-      <form
-        className="flex flex-wrap gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (name.trim()) void create({ name: name.trim(), ...browserLocale() });
-        }}
-      >
-        <input className={`${INPUT} min-w-0 flex-1 basis-48`} value={name} maxLength={60} placeholder={t('settings.name')} onChange={(e) => setName(e.target.value)} />
-        <button type="submit" className={BTN_PRIMARY} disabled={!name.trim() || busy}>
-          <Plus size={16} /> {t('settings.create')}
+    <Section>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={BTN_SECONDARY} disabled={busy} onClick={() => setAdding((v) => !v)} aria-expanded={adding}>
+          <Plus size={16} /> {t('settings.new')}
         </button>
-      </form>
-      <div className="flex flex-wrap items-center gap-3">
         <div className="relative">
           <button type="button" className={BTN_SECONDARY} disabled={busy} onClick={() => fileRef.current?.click()}>
-            {busy ? <Loader2 size={16} className="animate-spin" /> : <FileUp size={16} />} {t('settings.import')}
+            {busy && !adding ? <Loader2 size={16} className="animate-spin" /> : <FileUp size={16} />} {t('settings.import')}
           </button>
           <ConfirmPopover
             open={pending !== null}
@@ -242,103 +314,29 @@ function NewProfileSection() {
             onConfirm={() => pending && void create({ data: pending.data, replace: true })}
           />
         </div>
-        <InfoTip label={t('settings.import')}>{t('settings.import_hint')}</InfoTip>
+        <InfoTip label={t('settings.import')}>{t('settings.import_hint')} {t('settings.export_hint')}</InfoTip>
         <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => e.target.files?.[0] && void onFile(e.target.files[0])} />
       </div>
-      {error && <p className="text-sm text-red-600 dark:text-red-400 break-words">{error}</p>}
-      {done && <p className="flex items-center gap-1.5 text-sm text-green-700 dark:text-green-400"><Check size={15} /> {t('settings.created', { x: done })}</p>}
-    </Section>
-  );
-}
-
-/** Download the current profile (as saved) as a JSON file: "Import file" reads it back here or on another install. */
-function ExportProfileSection() {
-  const { t } = useI18n();
-  const { current } = useProfiles();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
-  if (!current) return null;
-  const download = async () => {
-    setBusy(true);
-    setError(false);
-    try {
-      const d = await api<ProfileDetail>(`/profiles/${current.slug}`);
-      const url = URL.createObjectURL(new Blob([JSON.stringify(d.profile, null, 2) + '\n'], { type: 'application/json' }));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${current.slug}.json`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch {
-      setError(true);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Section title={t('settings.export_profile')}>
-      <div className="flex flex-wrap items-center gap-3">
-        <p className="flex-1 min-w-48 flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
-          {current.name}
-          <InfoTip label={t('settings.export_profile')}>{t('settings.export_hint')}</InfoTip>
-        </p>
-        <button type="button" className={BTN_SECONDARY} disabled={busy} onClick={() => void download()}>
-          {busy ? <Loader2 size={16} className="animate-spin" /> : <FileDown size={16} />} {t('settings.export')}
-        </button>
-      </div>
-      {error && <p className="text-sm text-red-600 dark:text-red-400">{t('common.error')}</p>}
-    </Section>
-  );
-}
-
-/** Delete the current profile (its file is kept on the server as a backup). Not the last one. */
-function DeleteProfileSection() {
-  const { t } = useI18n();
-  const { list, current, reload, select } = useProfiles();
-  const [confirm, setConfirm] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
-  if (!current || !list) return null;
-  const last = list.length < 2;
-  const remove = async () => {
-    setBusy(true);
-    setError(false);
-    try {
-      await api(`/profiles/${current.slug}`, { method: 'DELETE' });
-      const next = list.find((p) => p.slug !== current.slug);
-      if (next) select(next.slug);
-      reload();
-    } catch {
-      setError(true);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Section title={t('settings.delete_profile')}>
-      <div className="flex flex-wrap items-center gap-3">
-        <p className="flex-1 min-w-48 flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
-          {current.name}
-          <InfoTip label={t('settings.delete_profile')}>{t(last ? 'settings.delete_last' : 'settings.delete_hint', { x: current.name })}</InfoTip>
-        </p>
-        <div className="relative">
-          <button type="button" className={`${BTN_SECONDARY} text-red-600 dark:text-red-400`} disabled={last || busy} onClick={() => setConfirm((v) => !v)}>
-            {busy ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />} {t('settings.delete_profile')}
+      {adding && (
+        <form
+          className="flex flex-wrap gap-2 animate-fadeIn"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (name.trim()) void create({ name: name.trim(), ...browserLocale() });
+          }}
+        >
+          <input className={`${INPUT} min-w-0 flex-1 basis-48`} value={name} maxLength={60} placeholder={t('settings.name')} onChange={(e) => setName(e.target.value)} />
+          <button type="submit" className={BTN_PRIMARY} disabled={!name.trim() || busy}>
+            {busy ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />} {t('settings.create')}
           </button>
-          <ConfirmPopover
-            open={confirm}
-            align="right"
-            message={t('settings.delete_confirm', { x: current.name })}
-            confirmLabel={t('common.delete')}
-            onCancel={() => setConfirm(false)}
-            onConfirm={() => {
-              setConfirm(false);
-              void remove();
-            }}
-          />
-        </div>
-      </div>
-      {error && <p className="text-sm text-red-600 dark:text-red-400">{t('common.error')}</p>}
+        </form>
+      )}
+      {error && <p className="text-sm text-red-600 dark:text-red-400 break-words">{error}</p>}
+      <ul className={FIELD_LIST}>
+        {list.map((p) => (
+          <ProfileItem key={p.slug} p={p} active={p.slug === current?.slug} last={list.length < 2} onError={() => setError(t('common.error'))} />
+        ))}
+      </ul>
     </Section>
   );
 }
@@ -469,19 +467,26 @@ function AppSection() {
   );
 }
 
-type SectionId = 'profile' | 'services' | 'app';
-const SECTIONS: { id: SectionId; Icon: LucideIcon }[] = [
-  { id: 'profile', Icon: User },
-  { id: 'services', Icon: Link2 },
-  { id: 'app', Icon: MonitorSmartphone },
+type SectionId = 'general' | 'versions' | 'profiles' | 'services' | 'app';
+// Two groups: the current profile's own settings (under its name), then what is shared by all of them.
+const SECTIONS: { id: SectionId; Icon: LucideIcon; label: string; group: 'profile' | 'global' }[] = [
+  { id: 'general', Icon: SlidersHorizontal, label: 'settings.section_general', group: 'profile' },
+  { id: 'versions', Icon: History, label: 'versions.title', group: 'profile' },
+  { id: 'profiles', Icon: Users, label: 'settings.section_profiles', group: 'global' },
+  { id: 'services', Icon: Link2, label: 'settings.section_services', group: 'global' },
+  { id: 'app', Icon: MonitorSmartphone, label: 'settings.section_app', group: 'global' },
 ];
-/** Sections merged into others: old links still land in the right place. */
-const MOVED: Record<string, SectionId> = { profiles: 'profile', details: 'profile', search: 'profile', keys: 'services', nuvio: 'services', ai: 'services' };
+/** Sections renamed or merged into others: old links still land in the right place. */
+const MOVED: Record<string, SectionId> = {
+  profile: 'general', details: 'general', search: 'general', history: 'versions',
+  keys: 'services', nuvio: 'services', ai: 'services',
+};
 
 const MENU_ITEM = 'press shrink-0 flex items-center gap-2.5 h-9 px-3 rounded-lg text-sm font-medium whitespace-nowrap transition-colors';
 
 export default function Settings() {
   const { t } = useI18n();
+  const { current: profile } = useProfiles();
   const { section } = useParams();
   const index = SECTIONS.findIndex((s) => s.id === section);
   // Direction of the last move in the menu: the new section slides in from that side.
@@ -497,48 +502,48 @@ export default function Settings() {
     tabs.current[index]?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
   }, [index]);
   const current = SECTIONS[index];
-  if (!current) return <Navigate to={`/settings/${MOVED[section ?? ''] ?? 'profile'}`} replace />;
+  if (!current) return <Navigate to={`/settings/${MOVED[section ?? ''] ?? 'general'}`} replace />;
   return (
     <div className="flex flex-col gap-6 md:gap-10 stagger">
       <h1 className={H1}>{t('settings.title')}</h1>
       <div className="flex flex-col md:flex-row gap-6 md:gap-10">
         <nav className="flex md:flex-col gap-1 md:w-48 shrink-0 overflow-x-auto md:overflow-visible -mx-4 px-4 -my-1 py-1 md:m-0 md:p-0 md:sticky md:top-28 md:self-start">
-          {SECTIONS.map(({ id, Icon }, i) => (
-            <NavLink
-              key={id}
-              ref={(el) => {
-                tabs.current[i] = el;
-              }}
-              to={`/settings/${id}`}
-              replace
-              className={({ isActive }) =>
-                `${MENU_ITEM} ${isActive
-                  ? 'key bg-white dark:bg-white/[0.06] text-gray-900 dark:text-white'
-                  : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/[0.04]'}`
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  <Icon size={16} className={isActive ? 'text-accent-400 dark:text-accent-300' : ''} />
-                  {t(`settings.section_${id}`)}
-                </>
+          {profile && (
+            <span className="hidden md:block px-3 pb-1.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.07em] text-gray-500 truncate">{profile.name}</span>
+          )}
+          {SECTIONS.map(({ id, Icon, label, group }, i) => (
+            <Fragment key={id}>
+              {group === 'global' && SECTIONS[i - 1]?.group === 'profile' && (
+                <span aria-hidden="true" className="shrink-0 self-center w-px h-5 mx-1 md:w-auto md:h-px md:mx-3 md:my-3 bg-white/[0.08]" />
               )}
-            </NavLink>
+              <NavLink
+                ref={(el) => {
+                  tabs.current[i] = el;
+                }}
+                to={`/settings/${id}`}
+                replace
+                className={({ isActive }) =>
+                  `${MENU_ITEM} ${isActive
+                    ? 'key bg-white dark:bg-white/[0.06] text-gray-900 dark:text-white'
+                    : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/[0.04]'}`
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    <Icon size={16} className={isActive ? 'text-accent-400 dark:text-accent-300' : ''} />
+                    {t(label)}
+                  </>
+                )}
+              </NavLink>
+            </Fragment>
           ))}
         </nav>
         {/* Clips the sideways slide without cutting the edges of the controls (they are drawn just outside the box). */}
         <div className="flex-1 min-w-0 overflow-x-clip -mx-2 px-2">
-          <div key={current.id} className={`flex flex-col gap-8 md:gap-10 ${dir.current > 0 ? 'animate-sectionNext' : dir.current < 0 ? 'animate-sectionPrev' : 'animate-fadeIn'}`}>
-            <h2 className="font-display text-xl md:text-2xl font-normal text-gray-900 dark:text-white">{t(`settings.section_${current.id}`)}</h2>
-            {current.id === 'profile' && (
-              <>
-                <ProfileForm />
-                <FieldList><Versions /></FieldList>
-                <ExportProfileSection />
-                <DeleteProfileSection />
-                <NewProfileSection />
-              </>
-            )}
+          <div key={`${current.id}:${current.group === 'profile' ? profile?.slug : ''}`} className={`flex flex-col gap-8 md:gap-10 ${dir.current > 0 ? 'animate-sectionNext' : dir.current < 0 ? 'animate-sectionPrev' : 'animate-fadeIn'}`}>
+            {current.id === 'general' && <ProfileForm />}
+            {current.id === 'versions' && <Versions />}
+            {current.id === 'profiles' && <ProfilesSection />}
             {current.id === 'services' && (
               <>
                 <Section title={t('settings.section_keys')}><KeysSection /></Section>

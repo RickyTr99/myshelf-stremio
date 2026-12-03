@@ -1,4 +1,4 @@
-// Version history of the current profile (Settings → Profile): who saved each earlier state and when, and restoring
+// Version history of the current profile (Settings → Versions): who saved each earlier state and when, and restoring
 // one. A restore is a save too: it can be undone from the same list.
 import { useCallback, useEffect, useState } from 'react';
 import { FileText, FileUp, Loader2, Pencil, RotateCcw, Sparkles, Terminal, type LucideIcon } from 'lucide-react';
@@ -8,7 +8,7 @@ import { useProfiles } from '../profiles';
 import { ago } from '../time';
 import { BTN_SECONDARY } from '../ui';
 import { ConfirmPopover } from './ConfirmPopover';
-import { Disclosure } from './Field';
+import { FIELD_LIST } from './Field';
 import { InfoTip } from './InfoTip';
 
 type Author = 'editor' | 'ai' | 'file' | 'import' | 'cli';
@@ -119,22 +119,20 @@ export function Versions() {
   };
 
   return (
-    <Disclosure label={t('versions.title')} summary={data.versions.length ? String(data.versions.length) : t('versions.none')}>
+    <div className="flex flex-col">
       {busy && <Loader2 size={16} className="animate-spin text-gray-400 mb-2" />}
       {error && <p className="text-sm text-red-400 mb-2">{t('common.error')}</p>}
-      {data.versions.length > 0 && (
-        <ul className="flex flex-col divide-y divide-white/[0.06]">
-          <li className="py-2.5 flex items-center gap-3">
-            <Head author={data.author} at={data.updatedAt} sub={t('versions.current')} />
-            <AiChanges notes={data.versions[0]!.replacedBy === 'ai' ? data.versions[0]!.notes : []} />
-          </li>
-          {data.versions.map((v, i) => {
-            const older = data.versions[i + 1];
-            const notes = v.author === 'ai' && older?.replacedBy === 'ai' ? older.notes : [];
-            return <Entry key={v.id} v={v} notes={notes} busy={busy} onRestore={() => void restore(v.id)} />;
-          })}
-        </ul>
-      )}
-    </Disclosure>
+      <ul className={FIELD_LIST}>
+        <li className="py-2.5 flex items-center gap-3">
+          <Head author={data.author} at={data.updatedAt} sub={t('versions.current')} />
+          <AiChanges notes={data.versions[0]?.replacedBy === 'ai' ? data.versions[0].notes : []} />
+        </li>
+        {data.versions.map((v, i) => {
+          const older = data.versions[i + 1];
+          const notes = v.author === 'ai' && older?.replacedBy === 'ai' ? older.notes : [];
+          return <Entry key={v.id} v={v} notes={notes} busy={busy} onRestore={() => void restore(v.id)} />;
+        })}
+      </ul>
+    </div>
   );
 }
