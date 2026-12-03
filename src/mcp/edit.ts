@@ -122,7 +122,8 @@ function findFolder(c: NuvioCollection, ref: string): NuvioFolder {
   return hit;
 }
 
-const rowLabel = (def: CatalogDef, language: string) => def.name || resolveBuiltin(def.id, language)?.name || def.id;
+// With the type: a movie row and a series row often share a name ("Action").
+const rowLabel = (def: CatalogDef, language: string) => `${def.name || resolveBuiltin(def.id, language)?.name || def.id} (${def.type})`;
 
 /** A row ID made from its name, unique among the profile's rows of that type (as the editor makes them). */
 function newRowId(p: Profile, name: string, kind: string, type: Kind): string {

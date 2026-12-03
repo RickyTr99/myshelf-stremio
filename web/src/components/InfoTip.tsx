@@ -12,15 +12,19 @@ export function InfoTip({ children, label = 'Info', className = '' }: { children
   const [open, setOpen] = useState(false);
   // Opened by a click/tap: stays open until a click elsewhere (hover leaving doesn't close it).
   const pinned = useRef(false);
-  const [pos, setPos] = useState<{ left: number; top: number; above: boolean } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; above: boolean; max: number } | null>(null);
   const timer = useRef<number | undefined>(undefined);
 
+  // Below the "i" if it fits, else on the side with more room; never past the screen (long texts scroll inside).
   const place = useCallback(() => {
     const r = btn.current?.getBoundingClientRect();
     if (!r) return;
     const left = Math.min(Math.max(8, r.left + r.width / 2 - 24), window.innerWidth - WIDTH - 8);
-    const above = r.bottom + 160 > window.innerHeight && r.top > 160;
-    setPos({ left, top: above ? r.top - 8 : r.bottom + 8, above });
+    const h = pop.current?.firstElementChild?.scrollHeight ?? 160;
+    const below = window.innerHeight - r.bottom - 16;
+    const room = r.top - 16;
+    const above = h > below && room > below;
+    setPos({ left, top: above ? r.top - 8 : r.bottom + 8, above, max: Math.max(120, above ? room : below) });
   }, []);
 
   const show = () => {
@@ -50,12 +54,14 @@ export function InfoTip({ children, label = 'Info', className = '' }: { children
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);
-    window.addEventListener('scroll', close, { passive: true, capture: true });
+    // Scrolling the page closes it; scrolling a long text inside it doesn't.
+    const onScroll = (e: Event) => !pop.current?.contains(e.target as Node) && close();
+    window.addEventListener('scroll', onScroll, { passive: true, capture: true });
     window.addEventListener('resize', close);
     return () => {
       document.removeEventListener('pointerdown', onDown);
       document.removeEventListener('keydown', onKey);
-      window.removeEventListener('scroll', close, { capture: true });
+      window.removeEventListener('scroll', onScroll, { capture: true });
       window.removeEventListener('resize', close);
     };
   }, [open]);
@@ -96,7 +102,7 @@ export function InfoTip({ children, label = 'Info', className = '' }: { children
             style={{ left: pos.left, top: pos.top, width: WIDTH, transform: pos.above ? 'translateY(-100%)' : undefined }}
             className="fixed z-[70]"
           >
-            <div className="px-3.5 py-3 rounded-2xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-white/[0.08] shadow-[0_16px_40px_rgba(0,0,0,0.35)] text-[13px] leading-relaxed text-gray-700 dark:text-gray-200 animate-popIn normal-case tracking-normal font-normal not-italic text-left">
+            <div style={{ maxHeight: pos.max }} className="overflow-y-auto overscroll-contain px-3.5 py-3 rounded-2xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-white/[0.08] shadow-[0_16px_40px_rgba(0,0,0,0.35)] text-[13px] leading-relaxed text-gray-700 dark:text-gray-200 animate-popIn normal-case tracking-normal font-normal not-italic text-left">
               {children}
             </div>
           </div>,
