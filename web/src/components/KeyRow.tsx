@@ -6,7 +6,8 @@ import { ApiError, api } from '../api';
 import { ConfirmPopover } from './ConfirmPopover';
 import { InfoTip } from './InfoTip';
 import { useI18n } from '../i18n';
-import { BTN_PRIMARY, BTN_SECONDARY, CHIP, INPUT } from '../ui';
+import { BTN_ICON, BTN_PRIMARY, BTN_SECONDARY, CHIP } from '../ui';
+import { FIELD_CONTROL } from './Field';
 
 export type KeyName = 'tmdb' | 'trakt' | 'mdblist' | 'tvdb';
 export interface KeyStatus { set: boolean; hint: string; check?: 'ok' | 'unreachable' }
@@ -75,14 +76,14 @@ export function KeyRow({ name, status, onChange }: { name: KeyName; status: KeyS
         </a>
       </div>
       <form
-        className="flex flex-wrap gap-2"
+        className="flex flex-wrap items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           if (value.trim()) void put(value.trim());
         }}
       >
         <input
-          className={`${INPUT} min-w-0 flex-1 basis-48 font-mono`}
+          className={`${FIELD_CONTROL} min-w-0 flex-1 basis-40 font-mono text-[13px] placeholder:font-sans`}
           type="password"
           autoComplete="off"
           spellCheck={false}
@@ -100,8 +101,8 @@ export function KeyRow({ name, status, onChange }: { name: KeyName; status: KeyS
         )}
         {status.set && (
           <div className="relative">
-            <button type="button" className={BTN_SECONDARY} disabled={busy !== null} onClick={() => setConfirmClear((v) => !v)} aria-label={t('common.delete')} title={t('common.delete')}>
-              <Trash2 size={16} />
+            <button type="button" className={BTN_ICON} disabled={busy !== null} onClick={() => setConfirmClear((v) => !v)} aria-label={t('common.delete')} title={t('common.delete')}>
+              <Trash2 size={17} />
             </button>
             <ConfirmPopover
               open={confirmClear}
