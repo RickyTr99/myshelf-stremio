@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Pencil, Plus, RotateCcw, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { api, type Builtins, type CatalogDef, type Family, type Kind } from '../api';
 import { useI18n } from '../i18n';
-import { BTN_GHOST, BTN_PRIMARY, BTN_SECONDARY, CHIP, INPUT, LABEL } from '../ui';
+import { BTN_GHOST, BTN_ICON, BTN_PRIMARY, BTN_SECONDARY, CHIP, INPUT, LABEL } from '../ui';
 import { ConfirmPopover } from './ConfirmPopover';
 import { DiscoverBuilder, guidedKeys } from './DiscoverBuilder';
 import { Disclosure, FIELD_CONTROL, FIELD_LIST, Field, FieldList } from './Field';
@@ -504,15 +504,13 @@ export function RowEditor({
                   {kinds.map((k) => <option key={k} value={k}>{t(`source.${k}`)}</option>)}
                 </Select>
                 {customizable && editing && (
-                  <button type="button" className={`${BTN_SECONDARY} !h-[34px]`} disabled={customizing} onClick={customize} title={t('editor.customize_hint')}>
-                    <SlidersHorizontal size={15} />
-                    {t('editor.customize')}
+                  <button type="button" className={`${BTN_ICON} !w-[34px] !h-[34px]`} disabled={customizing} onClick={customize} aria-label={t('editor.customize')} title={t('editor.customize')}>
+                    <SlidersHorizontal size={16} />
                   </button>
                 )}
                 {restorable && (
-                  <button type="button" className={`${BTN_SECONDARY} !h-[34px]`} onClick={restore} title={t('editor.restore_hint')}>
-                    <RotateCcw size={15} />
-                    {t('editor.restore')}
+                  <button type="button" className={`${BTN_ICON} !w-[34px] !h-[34px]`} onClick={restore} aria-label={t('editor.restore')} title={t('editor.restore')}>
+                    <RotateCcw size={16} />
                   </button>
                 )}
               </div>
