@@ -11,6 +11,7 @@ import { deleteSetting, getSetting, setSetting } from './db.ts';
 import { USER_AGENT, readBody } from './http.ts';
 import { log } from './log.ts';
 import { installUrl, type LoadedProfile } from './profile/store.ts';
+import { deleteViewers, viewerFor } from './foryou/viewers.ts';
 import type { NuvioCollection } from './types.ts';
 
 export const NUVIO_SERVER = 'https://api.nuvio.tv';
@@ -189,6 +190,7 @@ export async function nuvioRemoveAccount(id: string): Promise<boolean> {
   const acc = list.find((a) => a.id === id);
   if (!acc) return false;
   writeAccounts(list.filter((a) => a !== acc));
+  deleteViewers(id);
   if (!acc.expired) await call(acc, '/auth/v1/logout', { token: acc.access }).then((r) => r.body?.cancel(), () => undefined);
   log.info('Nuvio account unlinked');
   return true;
@@ -279,16 +281,61 @@ export async function nuvioProfiles(id: string): Promise<NuvioProfile[]> {
     });
 }
 
+// ---- Watch history (read only, for the "For you" rows) ----
+
+/** What a Nuvio profile watched, is watching and saved. IDs as the apps store them: tt…, tmdb:…, others. */
+export interface WatchHistory {
+  watched: Array<{ id: string; type: string; season?: number; episode?: number; at: number }>;
+  progress: Array<{ id: string; type: string; position: number; duration: number; at: number }>;
+  library: Array<{ id: string; type: string; at: number }>;
+}
+
+/** Same page size as Nuvio's apps; a long history stops after HISTORY_PAGES pages (the oldest matter least). */
+const HISTORY_PAGE = 900;
+const HISTORY_PAGES = 5;
+
+export async function nuvioHistory(id: string, profile: number): Promise<WatchHistory> {
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+  type Item = { content_id?: string; content_type?: string; season?: number | null; episode?: number | null; watched_at?: number; position?: number; duration?: number; last_watched?: number; added_at?: number };
+  const watched: WatchHistory['watched'] = [];
+  for (let page = 1; page <= HISTORY_PAGES; page++) {
+    const rows = (await rpc<Item[]>(id, 'sync_pull_watched_items', { p_profile_id: profile, p_page: page, p_page_size: HISTORY_PAGE })) ?? [];
+    for (const r of rows) {
+      if (!r.content_id || !r.content_type) continue;
+      watched.push({ id: r.content_id, type: r.content_type, ...(num(r.season) != null ? { season: r.season! } : {}), ...(num(r.episode) != null ? { episode: r.episode! } : {}), at: num(r.watched_at) ?? 0 });
+    }
+    if (rows.length < HISTORY_PAGE) break;
+  }
+  const progress = ((await rpc<Item[]>(id, 'sync_pull_watch_progress', { p_profile_id: profile })) ?? [])
+    .filter((r) => r.content_id && r.content_type && num(r.duration))
+    .map((r) => ({ id: r.content_id!, type: r.content_type!, position: num(r.position) ?? 0, duration: r.duration!, at: num(r.last_watched) ?? 0 }));
+  const library = ((await rpc<Item[]>(id, 'sync_pull_library', { p_profile_id: profile })) ?? [])
+    .filter((r) => r.content_id && r.content_type)
+    .map((r) => ({ id: r.content_id!, type: r.content_type!, at: num(r.added_at) ?? 0 }));
+  return { watched, progress, library };
+}
+
 // ---- Merging (pure, tested) ----
 
 export interface NuvioAddon { url: string; name?: string | null; enabled?: boolean; sort_order?: number }
 
-/** The profile's addons with MyShelf added at the end if missing (found by its token in the URL). `undefined`: no change. */
-export function mergeAddons(existing: NuvioAddon[], manifestUrl: string, token: string): NuvioAddon[] | undefined {
+const ourAddon = (token: string) => new RegExp(`/${token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(/v/[^/]+)?/manifest\\.json$`);
+
+/**
+ * The profile's addons with MyShelf added at the end if missing (found by its token in the URL), enabled, and with
+ * the viewer's URL when `viewer` is given (an install without it, or with another viewer, is replaced in place).
+ * Without `viewer` any address of this profile is fine. `undefined`: no change.
+ */
+export function mergeAddons(existing: NuvioAddon[], manifestUrl: string, token: string, viewer?: string): NuvioAddon[] | undefined {
   const sorted = [...existing].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
-  const mine = sorted.find((a) => a.url.includes(`/${token}/manifest.json`));
-  if (mine && mine.enabled !== false) return undefined;
-  const out = sorted.map((a, i) => ({ url: a.url, name: a.name ?? null, enabled: a === mine ? true : a.enabled !== false, sort_order: i }));
+  const re = ourAddon(token);
+  const mine = sorted.find((a) => re.test(a.url));
+  const rightUrl = !viewer || !!mine?.url.endsWith(`/${token}/v/${viewer}/manifest.json`);
+  if (mine && mine.enabled !== false && rightUrl) return undefined;
+  const out = sorted
+    // Other copies of MyShelf for this profile (another viewer's URL): one is enough.
+    .filter((a) => a === mine || !re.test(a.url))
+    .map((a, i) => ({ url: a === mine && !rightUrl ? manifestUrl : a.url, name: a.name ?? null, enabled: a === mine ? true : a.enabled !== false, sort_order: i }));
   if (!mine) out.push({ url: manifestUrl, name: 'MyShelf', enabled: true, sort_order: out.length });
   return out;
 }
@@ -388,8 +435,13 @@ export interface Target { account: string; profile: number }
 
 export interface PushResult extends Target {
   ok: boolean;
-  /** Addon: added, already there, or not touched (the profile uses profile 1's addons and it's missing there). */
+  /**
+   * Addon: added (or its address updated), already there, or not touched (the profile uses profile 1's addons and
+   * it's missing there).
+   */
   addon?: 'added' | 'present' | 'shared_missing';
+  /** The profile has its own addons, so its own "For you" rows (profiles sharing profile 1's addons do not). */
+  personal?: boolean;
   collections?: number;
   rows?: number;
   /** `auth`: the account's session is gone; otherwise Nuvio's message. */
@@ -422,13 +474,19 @@ export async function nuvioPush(p: LoadedProfile, targets: Target[], base: strin
     onProgress?.({ ...progress });
   };
   const ourId = addonId(p);
-  const manifestUrl = installUrl(p.token, base);
   const ours = applyCovers(buildCollections(p), await folderCoversQuick(p), base);
-  const rows = buildManifest(p).catalogs
+  const homeRows = (personal: boolean) => buildManifest(p, personal).catalogs
     .filter((c) => c.showInHome !== false && !c.extraRequired?.length)
     .map((c) => ({ type: c.type, id: c.id }));
   const sent = new Set(ours.map((c) => c.id));
-  const sequence = homeSequence(p.profile.catalogs, (p.profile.collections ?? []).filter((c) => sent.has(c.id)), rows);
+  const sentCollections = (p.profile.collections ?? []).filter((c) => sent.has(c.id));
+  // Profiles sharing profile 1's addons read profile 1's URL: its "For you" rows are not theirs, and stay out of
+  // their home.
+  const plan = { personal: homeRows(true), shared: homeRows(false) };
+  const sequence = {
+    personal: homeSequence(p.profile.catalogs, sentCollections, plan.personal),
+    shared: homeSequence(p.profile.catalogs, sentCollections, plan.shared),
+  };
   setSetting(targetsKey(p.slug), JSON.stringify(targets));
 
   const one = async (account: string, index: number, list: NuvioProfile[], c: { n: number }): Promise<PushResult> => {
@@ -440,7 +498,8 @@ export async function nuvioPush(p: LoadedProfile, targets: Target[], base: strin
     const addonProfile = np.sharedAddons ? 1 : index;
     const addons = await restGet<NuvioAddon[]>(account, `addons?select=url,name,enabled,sort_order&profile_id=eq.${addonProfile}&order=sort_order`);
     tick();
-    const nextAddons = mergeAddons(addons ?? [], manifestUrl, p.token);
+    const viewer = np.sharedAddons ? undefined : viewerFor(account, index);
+    const nextAddons = mergeAddons(addons ?? [], installUrl(p.token, base, viewer), p.token, viewer);
     let addon: PushResult['addon'] = 'present';
     if (nextAddons && np.sharedAddons) addon = 'shared_missing';
     else if (nextAddons) {
@@ -458,11 +517,12 @@ export async function nuvioPush(p: LoadedProfile, targets: Target[], base: strin
 
     const home = (await rpc<Array<{ settings_json?: Record<string, unknown> }>>(account, 'sync_pull_home_catalog_settings', { p_profile_id: index, p_platform: HOME_PLATFORM }))?.[0];
     tick();
-    const settings = mergeHomeOrder(home?.settings_json, { addonId: ourId, items: sequence, removed: merged.removed });
+    const kind = np.sharedAddons ? 'shared' : 'personal';
+    const settings = mergeHomeOrder(home?.settings_json, { addonId: ourId, items: sequence[kind], removed: merged.removed });
     await rpc(account, 'sync_push_home_catalog_settings', { p_profile_id: index, p_platform: HOME_PLATFORM, p_settings_json: settings });
     tick();
     log.info(`profile "${p.slug}" sent to a Nuvio profile`);
-    return { account, profile: index, ok: true, addon, collections: ours.length, rows: rows.length };
+    return { account, profile: index, ok: true, addon, personal: !np.sharedAddons, collections: ours.length, rows: plan[kind].length };
   };
 
   // Accounts in parallel, the profiles of one account in turn.

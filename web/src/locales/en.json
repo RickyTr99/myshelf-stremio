@@ -113,6 +113,7 @@
     "trakt": "Trakt",
     "mdblist": "MDBList",
     "anime_airing": "Airing anime",
+    "foryou": "For you",
     "chart": "Chart",
     "addon": "Addon",
     "merged": "Merged",
@@ -213,6 +214,7 @@
     "restore_hint": "Goes back to the predefined catalog: the filters changed here are lost."
   },
   "family": {
+    "foryou": "For you",
     "all": "All",
     "tmdb": "TMDB",
     "trakt": "Trakt",
@@ -466,6 +468,7 @@
     "mdblist": "MDBList list",
     "tmdb_collections": "Collections",
     "anime_airing": "Airing anime",
+    "foryou": "For you",
     "chart": "Service top 10",
     "addon": "Another addon",
     "list": "List of titles",
@@ -514,7 +517,8 @@
     "send_n": "Send to {n} profiles",
     "sent": "Sent {x}",
     "failed": "Error",
-    "shared_missing": "uses the addons of {x}: install MyShelf there"
+    "shared_missing": "uses the addons of {x}: install MyShelf there",
+    "shared_addons": "Addons of {x}: no For you"
   },
   "list": {
     "titles": "Titles",

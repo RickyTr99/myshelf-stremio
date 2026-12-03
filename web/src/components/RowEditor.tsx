@@ -19,10 +19,10 @@ interface AddonCatalog { id: string; type: string; name: string }
 
 export const keyOf = (c: { type: string; id: string }) => `${c.type}:${c.id}`;
 
-const SOURCE_KINDS = ['builtin', 'tmdb', 'trakt', 'mdblist', 'tmdb_collections', 'anime_airing', 'chart', 'addon', 'list', 'merged'] as const;
+const SOURCE_KINDS = ['builtin', 'tmdb', 'trakt', 'mdblist', 'tmdb_collections', 'anime_airing', 'chart', 'addon', 'list', 'merged', 'foryou'] as const;
 type SourceKind = (typeof SOURCE_KINDS)[number];
 
-const FAMILIES: Family[] = ['tmdb', 'genre', 'service', 'chart', 'studio', 'franchise', 'network', 'trakt', 'anime'];
+const FAMILIES: Family[] = ['foryou', 'tmdb', 'genre', 'service', 'chart', 'studio', 'franchise', 'network', 'trakt', 'anime'];
 
 const TMDB_PATHS = [
   '/discover/movie', '/discover/tv', '/trending/movie/week', '/trending/tv/week', '/trending/movie/day', '/trending/tv/day',
@@ -295,6 +295,8 @@ function buildSource(f: Form): CatalogDef['source'] | undefined {
       return f.listItems.length ? { kind: 'list', items: f.listItems } : undefined;
     case 'merged':
       return f.members.length ? { kind: 'merged', strategy: f.strategy, members: f.members } : undefined;
+    case 'foryou':
+      return { kind: 'foryou' };
   }
 }
 

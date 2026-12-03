@@ -52,9 +52,14 @@ export function manifestCatalog(c: ResolvedCatalog): ManifestCatalog {
   };
 }
 
-export function buildManifest(p: LoadedProfile) {
-  const home = p.catalogs.filter((c) => c.home);
-  const hidden = p.catalogs.filter((c) => !c.home && c.source.kind !== 'search');
+/**
+ * `personal`: the URL names a viewer (a Nuvio profile), so its "For you" rows are listed; without one they would be
+ * empty, and are left out.
+ */
+export function buildManifest(p: LoadedProfile, personal = false) {
+  const served = p.catalogs.filter((c) => personal || c.source.kind !== 'foryou');
+  const home = served.filter((c) => c.home);
+  const hidden = served.filter((c) => !c.home && c.source.kind !== 'search');
   const search = p.catalogs.filter((c) => c.source.kind === 'search');
   return {
     id: addonId(p),
@@ -70,7 +75,10 @@ export function buildManifest(p: LoadedProfile) {
   };
 }
 
-/** Collections for Nuvio, pointing to this addon; sources that are not served any more are dropped. */
+/**
+ * Collections for Nuvio, pointing to this addon; sources that are not served any more are dropped, and so are
+ * "For you" rows (collections are the same for every profile, those rows are not).
+ */
 export function buildCollections(p: LoadedProfile) {
   const id = addonId(p);
   return (p.profile.collections ?? [])
@@ -80,7 +88,7 @@ export function buildCollections(p: LoadedProfile) {
         .map((f) => ({
           ...f,
           catalogSources: f.catalogSources
-            .filter((s) => p.byKey.has(`${s.type}:${s.catalogId}`))
+            .filter((s) => { const c = p.byKey.get(`${s.type}:${s.catalogId}`); return !!c && c.source.kind !== 'foryou'; })
             .map((s) => ({ ...s, addonId: id })),
         }))
         .filter((f) => f.catalogSources.length > 0),

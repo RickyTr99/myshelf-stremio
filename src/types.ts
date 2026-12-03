@@ -47,6 +47,8 @@ export type SourceDef =
   | { kind: 'list'; items: string[] }
   /** Several catalogs of this profile in one row. */
   | { kind: 'merged'; members: string[]; strategy?: 'interleave' | 'sequential' }
+  /** "For you": titles picked from the watch history of the Nuvio profile reading the addon (`/<token>/v/<viewer>/…`). */
+  | { kind: 'foryou' }
   /** Text search (needs the `search` extra): only anime, or all but anime when they have their own row. */
   | { kind: 'search'; anime?: boolean; noAnime?: boolean }
   /** Resolve from the catalog ID (predefined catalogs: genre_*, studio_*, streaming_*…). */
@@ -99,4 +101,6 @@ export interface Ctx {
   region: string;
   genre?: string;
   search?: string;
+  /** Nuvio profile reading the addon (src/foryou/viewers.ts): its "For you" rows. */
+  viewer?: string;
 }

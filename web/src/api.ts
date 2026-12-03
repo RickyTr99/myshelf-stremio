@@ -92,7 +92,7 @@ export interface ProfileDetail {
 
 export interface PreviewItem { id: string; name: string; poster?: string; year?: string }
 
-export type Family = 'tmdb' | 'trakt' | 'anime' | 'genre' | 'studio' | 'franchise' | 'network' | 'service' | 'chart';
+export type Family = 'foryou' | 'tmdb' | 'trakt' | 'anime' | 'genre' | 'studio' | 'franchise' | 'network' | 'service' | 'chart';
 
 export interface BuiltinEntry { id: string; type: Kind; name: string; family: Family; kind: string }
 

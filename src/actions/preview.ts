@@ -1,5 +1,6 @@
 // Row previews shared by the editor API and MCP: the first titles of a saved row, or of a row being edited.
 import { getCatalog, previewCatalog } from '../addon/catalog.ts';
+import { previewViewer } from '../foryou/index.ts';
 import { resolveProfile } from '../profile/resolve.ts';
 import { loadProfile } from '../profile/store.ts';
 import { ProfileError, validateProfile } from '../profile/validate.ts';
@@ -9,10 +10,10 @@ import { requireProfile } from './profiles.ts';
 
 export const PREVIEW_MAX = 20;
 
-/** First titles of a saved row, as clients get them. */
+/** First titles of a saved row, as clients get them ("For you" rows: as the last Nuvio profile that asked sees them). */
 export async function savedRowPreview(slug: string, type: string, id: string): Promise<MetaPreview[]> {
   const sp = requireProfile(slug);
-  const metas = await getCatalog(loadProfile(sp.token)!, type, id, {});
+  const metas = await getCatalog(loadProfile(sp.token)!, type, id, {}, previewViewer());
   if (!metas) throw notFound();
   return metas.slice(0, PREVIEW_MAX);
 }
@@ -33,7 +34,7 @@ export async function previewRow(slug: string, catalogs: unknown, type: string, 
   const resolved = resolveProfile(profile);
   const off = resolved.unavailable.find((u) => u.id === id && u.type === type);
   if (off) throw new ActionError('unavailable', off.reason);
-  const metas = await previewCatalog({ ...sp, profile, ...resolved }, type, id, limit);
+  const metas = await previewCatalog({ ...sp, profile, ...resolved }, type, id, limit, previewViewer());
   if (!metas) throw notFound();
   return metas;
 }

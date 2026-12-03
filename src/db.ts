@@ -67,6 +67,14 @@ export function openDb(file = path.join(config.dataDir, 'myshelf.db')): Database
       last_used_at INTEGER
     );
     CREATE INDEX IF NOT EXISTS mcp_tokens_grant ON mcp_tokens(grant_id);
+    CREATE TABLE IF NOT EXISTS viewers (
+      id TEXT PRIMARY KEY,
+      account TEXT NOT NULL,
+      profile INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      seen_at INTEGER,
+      UNIQUE(account, profile)
+    );
   `);
   // keep: seconds the entry is useful (TTL, stale-while-revalidate included); older databases lack it.
   if (!(db.pragma('table_info(cache)') as { name: string }[]).some((c) => c.name === 'keep')) db.exec('ALTER TABLE cache ADD COLUMN keep INTEGER');

@@ -1,7 +1,7 @@
 // Structural validation of a profile, with messages that point to the faulty field.
 import type { CatalogDef, NuvioCollection, Profile } from '../types.ts';
 
-const SOURCE_KINDS = new Set(['tmdb', 'tmdb_collections', 'trakt', 'mdblist', 'anime_airing', 'chart', 'addon', 'list', 'merged', 'search', 'builtin']);
+const SOURCE_KINDS = new Set(['tmdb', 'tmdb_collections', 'trakt', 'mdblist', 'anime_airing', 'chart', 'addon', 'list', 'merged', 'search', 'foryou', 'builtin']);
 
 export class ProfileError extends Error {}
 
@@ -89,6 +89,7 @@ export function validateProfile(input: unknown): Profile {
         fail(`${at}.source.params: object of Trakt filters, e.g. {"genres":"horror","years":"2020-2025"}`);
       }
     }
+    if (s.kind === 'foryou') s = { kind: 'foryou' };
     if (s.kind === 'mdblist' && !Number.isInteger(s.listId)) fail(`${at}.source.listId: number`);
     if (s.kind === 'tmdb_collections' && !Array.isArray(s.ids)) fail(`${at}.source.ids: array of TMDB collection IDs`);
     if (s.kind === 'chart' && typeof s.service !== 'string') fail(`${at}.source.service: e.g. "netflix"`);

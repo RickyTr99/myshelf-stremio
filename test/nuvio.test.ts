@@ -5,6 +5,7 @@ import { loadProfile, saveProfile } from '../src/profile/store.ts';
 import { deleteSetting, getSetting, setSetting } from '../src/db.ts';
 import { homeSequence, mergeAddons, mergeCollections, mergeHomeOrder, nuvioAccounts, nuvioAddAccount, nuvioProfiles, nuvioPush, nuvioRemoveAccount, nuvioTargets, type HomeItem } from '../src/nuvio.ts';
 import type { NuvioCollection, Profile } from '../src/types.ts';
+import { viewerFor } from '../src/foryou/viewers.ts';
 
 const col = (id: string, addonId: string, pinToTop = false): NuvioCollection => ({
   id, title: id, pinToTop, folders: [{ id: `${id}-f`, title: 'f', catalogSources: [{ addonId, type: 'movie', catalogId: 'x', genre: null }] }],
@@ -85,6 +86,7 @@ const profile: Profile = {
   language: 'en-US',
   region: 'US',
   catalogs: [
+    { id: 'foryou_movies', type: 'movie', name: '', source: { kind: 'builtin' } },
     { id: 'pop', type: 'movie', name: 'Popular', source: { kind: 'tmdb', path: '/movie/popular' } },
     { id: 'hidden', type: 'movie', name: 'Hidden', home: false, source: { kind: 'tmdb', path: '/movie/top_rated' } },
   ],
@@ -173,14 +175,19 @@ test('two accounts: push to both, an expired session fails only its own profiles
     assert.deepEqual(results.map((r) => [r.account === a.id ? 'A' : 'B', r.profile, r.ok, r.addon]), [['A', 1, true, 'added'], ['A', 2, true, 'shared_missing'], ['B', 1, true, 'added']]);
     assert.equal(limited > 1, true);
     // Addons: written only for the profile that has its own.
-    assert.deepEqual((writes['A:addons:1'] as { p_addons: Array<{ url: string }> }).p_addons.map((x) => x.url), ['https://other/manifest.json', `https://shelf.example/${sp.token}/manifest.json`]);
+    // With the URL of that Nuvio profile's viewer ("For you" rows).
+    assert.deepEqual((writes['A:addons:1'] as { p_addons: Array<{ url: string }> }).p_addons.map((x) => x.url), ['https://other/manifest.json', `https://shelf.example/${sp.token}/v/${viewerFor(a.id, 1)}/manifest.json`]);
+    assert.deepEqual(results.map((r) => r.personal), [true, false, true]);
     assert.equal(writes['A:addons:2'], undefined);
     const cols = (writes['A:collections:2'] as { p_collections_json: NuvioCollection[] }).p_collections_json;
     assert.deepEqual(cols.map((c) => c.id), ['studios', 'user']);
     assert.equal(cols[0]!.folders[0]!.catalogSources[0]!.addonId, 'community.myshelf.nuvio-push');
     const home = (writes['B:home_catalog_settings:1'] as { p_settings_json: { items: HomeItem[] } }).p_settings_json.items;
     // Only home rows (not the hidden catalog nor search) and the pinned collection first.
-    assert.deepEqual(home.map(label), ['c:studios', 'community.myshelf.nuvio-push:pop', 'someone:x']);
+    assert.deepEqual(home.map(label), ['c:studios', 'community.myshelf.nuvio-push:foryou_movies', 'community.myshelf.nuvio-push:pop', 'someone:x']);
+    // A profile reading profile 1's addons gets no "For you" row in its home.
+    const shared = (writes['A:home_catalog_settings:2'] as { p_settings_json: { items: HomeItem[] } }).p_settings_json.items;
+    assert.deepEqual(shared.map(label), ['c:studios', 'community.myshelf.nuvio-push:pop', 'someone:x']);
     assert.equal(nuvioTargets('nuvio-push').targets.length, 3);
     assert.equal(nuvioTargets('nuvio-push').pushed?.results.length, 3);
 

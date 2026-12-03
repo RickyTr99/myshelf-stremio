@@ -8,6 +8,7 @@ import { keys } from './secrets.ts';
 import { openDb } from './db.ts';
 import { startAnimeList } from './anime/mapping.ts';
 import { startImdbEpisodes } from './imdb/episodes.ts';
+import { startForYou } from './foryou/index.ts';
 import { log } from './log.ts';
 import { getCatalog } from './addon/catalog.ts';
 import { folderCovers } from './addon/covers.ts';
@@ -19,6 +20,7 @@ openDb();
 loadProfilesDir();
 startAnimeList();
 startImdbEpisodes();
+startForYou();
 
 if (!keys.tmdb()) log.warn('no TMDB key (editor → Settings, or TMDB_TOKEN): catalogs cannot be built');
 if (!keys.trakt()) log.info('no Trakt key: Trakt catalogs are disabled');
@@ -41,7 +43,8 @@ async function warm(): Promise<void> {
   let n = 0;
   for (const sp of listProfiles()) {
     const p = loadProfile(sp.token);
-    for (const c of p?.catalogs.filter((c) => c.home) ?? []) {
+    // "For you" rows depend on the viewer: refreshed by src/foryou/ for the viewers that use them.
+    for (const c of p?.catalogs.filter((c) => c.home && c.source.kind !== 'foryou') ?? []) {
       await getCatalog(p!, c.type, c.id, {}).catch((e) => log.warn(`warm-up ${c.id} failed`, e));
       n++;
     }

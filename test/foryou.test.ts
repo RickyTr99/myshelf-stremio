@@ -1,0 +1,130 @@
+import { stubFetch } from './helpers.ts';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { buildServer } from '../src/server.ts';
+import { cacheSet } from '../src/cache.ts';
+import { computeForYou, type ForYou } from '../src/foryou/index.ts';
+import { fameFactor, pickSeeds, qualityFactor, scoreCandidates, type SeedLists } from '../src/foryou/score.ts';
+import { getViewer, viewerFor } from '../src/foryou/viewers.ts';
+import { mergeAddons, type WatchHistory } from '../src/nuvio.ts';
+import { saveProfile } from '../src/profile/store.ts';
+import type { Profile } from '../src/types.ts';
+
+const DAY = 86400_000;
+const NOW = Date.parse('2026-12-01T12:00:00Z');
+const empty: WatchHistory = { watched: [], progress: [], library: [] };
+
+test('seeds: recent and finished titles weigh more, a series counts once, abandoned films not at all', () => {
+  const seeds = pickSeeds({
+    watched: [
+      { id: 'tt1', type: 'movie', at: NOW - DAY },
+      { id: 'tt2', type: 'movie', at: NOW - 120 * DAY },
+      ...[1, 2, 3, 4, 5].map((e) => ({ id: 'tt9', type: 'series', season: 1, episode: e, at: NOW - e * DAY })),
+      { id: 'tt8', type: 'series', season: 1, episode: 1, at: NOW - DAY },
+    ],
+    progress: [
+      { id: 'tt3', type: 'movie', position: 10, duration: 100, at: NOW },
+      { id: 'tt4', type: 'movie', position: 60, duration: 100, at: NOW },
+    ],
+    library: [{ id: 'tt5', type: 'movie', at: NOW }],
+  }, NOW);
+  const w = Object.fromEntries(seeds.map((s) => [s.id, s.weight]));
+  assert.deepEqual(seeds.filter((s) => s.type === 'movie').map((s) => s.id), ['tt1', 'tt4', 'tt2']);
+  // 120 days = two half-lives.
+  assert.ok(Math.abs(w.tt2! / w.tt1! - 0.5 ** (119 / 60)) < 1e-9);
+  // Five episodes weigh more than one.
+  assert.ok(w.tt9! > w.tt8!);
+  assert.equal(seeds.filter((s) => s.id === 'tt9').length, 1);
+});
+
+test('candidates: summed over seeds, excluded and unreleased left out, one seed does not fill the row', () => {
+  const hit = (id: number, votes = 500, date = '2020-01-01') => ({ id, vote_count: votes, release_date: date });
+  const lists: SeedLists[] = [
+    { tmdb: 1, weight: 1, recommendations: [hit(10), hit(11), hit(12), hit(13), hit(99), hit(98, 500, '2027-05-01'), hit(97, 3)], similar: [] },
+    { tmdb: 2, weight: 0.6, recommendations: [hit(20), hit(13)], similar: [hit(21)] },
+  ];
+  const picks = scoreCandidates(lists, new Set([99]), '2026-12-01');
+  const ids = picks.map((p) => p.tmdb);
+  // Suggested by both seeds: first.
+  assert.equal(ids[0], 13);
+  assert.ok(!ids.includes(99) && !ids.includes(98) && !ids.includes(97));
+  // Seed 2's own pick comes before seed 1's fourth one (spread across seeds).
+  assert.ok(ids.indexOf(20) < ids.indexOf(12));
+  assert.equal(picks.find((p) => p.tmdb === 20)?.because, 2);
+  assert.ok(fameFactor(100_000) < fameFactor(1000));
+  assert.equal(fameFactor(1000), 1);
+  assert.equal(qualityFactor({ id: 1, release_date: '2020-01-01', vote_average: 7 }, '2026-12-01'), 1);
+  assert.equal(qualityFactor({ id: 1, release_date: '1973-01-01', vote_average: 5 }, '2026-12-01'), 0.25);
+});
+
+test('computeForYou: history IDs mapped to TMDB, recommendations per seed, watched titles left out', async () => {
+  const f = stubFetch((url) => {
+    if (url.pathname === '/3/find/tt100') return { movie_results: [{ id: 100 }], tv_results: [] };
+    if (url.pathname === '/3/find/tt200') return { movie_results: [], tv_results: [{ id: 200 }] };
+    if (url.pathname === '/3/movie/100/recommendations') return { results: [{ id: 101, vote_count: 900, release_date: '2010-01-01' }, { id: 300, vote_count: 900, release_date: '2011-01-01' }] };
+    if (url.pathname === '/3/tv/200/recommendations') return { results: [{ id: 201, vote_count: 900, first_air_date: '2015-01-01' }] };
+    if (/\/similar$/.test(url.pathname)) return { results: [] };
+    throw new Error(`unexpected ${url.pathname}`);
+  });
+  try {
+    const r = await computeForYou({
+      ...empty,
+      watched: [{ id: 'tt100', type: 'movie', at: NOW }, { id: 'tt200', type: 'series', season: 1, episode: 1, at: NOW }, { id: 'tmdb:300', type: 'movie', at: NOW - 400 * DAY }],
+    }, NOW);
+    assert.deepEqual(r.movie.map((p) => p.tmdb), [101]);
+    assert.deepEqual(r.series.map((p) => p.tmdb), [201]);
+    assert.equal(r.seeds, 3);
+  } finally {
+    f.restore();
+  }
+});
+
+test('addons: the viewer URL replaces an install without it, in place; other copies dropped', () => {
+  const other = { url: 'https://other/manifest.json', enabled: true, sort_order: 1 };
+  const next = mergeAddons([{ url: 'https://h/TOK/manifest.json', enabled: true, sort_order: 0 }, other], 'https://h/TOK/v/V1/manifest.json', 'TOK', 'V1');
+  assert.deepEqual(next?.map((a) => a.url), ['https://h/TOK/v/V1/manifest.json', 'https://other/manifest.json']);
+  assert.equal(mergeAddons([{ url: 'http://lan/TOK/v/V1/manifest.json', enabled: true, sort_order: 0 }], 'https://h/TOK/v/V1/manifest.json', 'TOK', 'V1'), undefined);
+  const dup = mergeAddons([{ url: 'https://h/TOK/v/V2/manifest.json', sort_order: 0 }, { url: 'https://h/TOK/manifest.json', sort_order: 1 }, other], 'https://h/TOK/v/V1/manifest.json', 'TOK', 'V1');
+  assert.deepEqual(dup?.map((a) => [a.url, a.sort_order]), [['https://h/TOK/v/V1/manifest.json', 0], ['https://other/manifest.json', 1]]);
+});
+
+test('addon URLs: "For you" rows only with a viewer, different per viewer, never in collections', async () => {
+  const profile: Profile = {
+    name: 'Viewers', language: 'en-US', region: 'US',
+    catalogs: [
+      { id: 'foryou_movies', type: 'movie', name: '', source: { kind: 'builtin' } },
+      { id: 'pop', type: 'movie', name: 'Popular', source: { kind: 'tmdb', path: '/movie/popular' } },
+    ],
+    collections: [{ id: 'c', title: 'C', folders: [{ id: 'f', title: 'F', catalogSources: [{ addonId: '', type: 'movie', catalogId: 'foryou_movies', genre: null }, { addonId: '', type: 'movie', catalogId: 'pop', genre: null }] }] }],
+  };
+  const sp = saveProfile('viewers', profile);
+  const v1 = viewerFor('acc', 1);
+  const v2 = viewerFor('acc', 2);
+  assert.equal(viewerFor('acc', 1), v1);
+  assert.equal(getViewer(v2)?.profile, 2);
+  const picks = (ids: number[]): ForYou => ({ at: Date.now(), movie: ids.map((tmdb) => ({ tmdb, score: 1, because: 0 })), series: [], watched: 1, seeds: 1 });
+  cacheSet(`fy:${v1}`, picks([1, 2]));
+  cacheSet(`fy:${v2}`, picks([3]));
+  const f = stubFetch((url) => {
+    const m = /^\/3\/movie\/(\d+)$/.exec(url.pathname);
+    if (m) return { id: Number(m[1]), title: `Film ${m[1]}`, poster_path: '/p.jpg', imdb_id: `tt${m[1]}`, release_date: '2020-01-01' };
+    if (url.pathname === '/3/movie/popular') return { page: 1, total_pages: 1, results: [{ id: 50 }] };
+    throw new Error(`unexpected ${url.pathname}`);
+  });
+  const app = buildServer();
+  try {
+    const ids = async (path: string) => (await app.inject(path)).json<{ catalogs?: Array<{ id: string }>; metas?: Array<{ id: string }> }>();
+    assert.deepEqual((await ids(`/${sp.token}/manifest.json`)).catalogs!.filter((c) => !c.id.startsWith('myshelf.')).map((c) => c.id), ['pop']);
+    assert.deepEqual((await ids(`/${sp.token}/v/${v1}/manifest.json`)).catalogs!.filter((c) => !c.id.startsWith('myshelf.')).map((c) => c.id), ['foryou_movies', 'pop']);
+    assert.deepEqual((await ids(`/${sp.token}/v/${v1}/catalog/movie/foryou_movies.json`)).metas!.map((m) => m.id), ['tt1', 'tt2']);
+    assert.deepEqual((await ids(`/${sp.token}/v/${v2}/catalog/movie/foryou_movies.json`)).metas!.map((m) => m.id), ['tt3']);
+    assert.deepEqual((await ids(`/${sp.token}/catalog/movie/foryou_movies.json`)).metas, []);
+    // An unknown viewer: shared rows only, no error.
+    assert.deepEqual((await ids(`/${sp.token}/v/AAAAAAAAAAAAAAAA/catalog/movie/pop.json`)).metas!.map((m) => m.id), ['tt50']);
+    const cols = (await app.inject(`/${sp.token}/collections.json`)).json<Array<{ folders: Array<{ catalogSources: Array<{ catalogId: string }> }> }>>();
+    assert.deepEqual(cols[0]!.folders[0]!.catalogSources.map((s) => s.catalogId), ['pop']);
+  } finally {
+    f.restore();
+    await app.close();
+  }
+});

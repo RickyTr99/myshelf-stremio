@@ -493,6 +493,12 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
                       onClick={() => choose((c) => (on ? c.filter((x) => !sameTarget(x, target)) : [...c, target]))}
                       className={`press relative rounded-xl px-3 pt-4 pb-3 flex flex-col items-center gap-2 text-center transition-colors ${on ? 'bg-accent-400/[0.08] shadow-[0_0_0_1.5px_var(--color-accent-400)]' : 'well hover:bg-white/[0.03]'}`}
                     >
+                      {p.sharedAddons && (
+                        // Reads profile 1's addons (and its URL): no "For you" rows of its own.
+                        <span className="absolute top-2 left-2 text-gray-500" title={t('nuvio.shared_addons', { x: a.profiles.find((x) => x.index === 1)?.name ?? '1' })}>
+                          <Link2 size={13} />
+                        </span>
+                      )}
                       {on && (
                         <span className="absolute top-2 right-2 w-5 h-5 rounded-full bg-accent-400 text-accent-50 flex items-center justify-center">
                           <Check size={12} strokeWidth={3} />

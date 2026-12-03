@@ -7,6 +7,7 @@ import { log } from '../log.ts';
 import { recordCatalog, StaleData } from '../status.ts';
 import { catalogKey, typeFromId, type ResolvedCatalog } from '../profile/resolve.ts';
 import type { LoadedProfile } from '../profile/store.ts';
+import { forYouRefs } from '../foryou/index.ts';
 import { listAnimeAiring } from '../sources/anime.ts';
 import { listAddon } from '../sources/addon.ts';
 import { listChart } from '../sources/chart.ts';
@@ -59,6 +60,7 @@ async function listSource(p: LoadedProfile, c: ResolvedCatalog, ctx: Ctx, offset
     case 'chart': return slice(await listChart(s.service, s.region, c.type, ctx));
     case 'addon': return slice(await listAddon(s, c.type));
     case 'list': return slice(listItems(s.items, c.type));
+    case 'foryou': return slice(ctx.viewer ? forYouRefs(ctx.viewer, c.type) : []);
     case 'search': return [];
     case 'merged': return slice(await mergedPool(p, c, ctx));
   }
@@ -89,6 +91,16 @@ async function pageRefs(p: LoadedProfile, c: ResolvedCatalog, ctx: Ctx, offset: 
   return seededShuffle(uniqueRefs(pool), `${shuffleSeed(c)}:${c.id}`).slice(offset, offset + limit);
 }
 
+/** A row that depends on the viewer: "For you", or a merged row with one among its members. */
+export function isPersonal(p: LoadedProfile, c: ResolvedCatalog, depth = 0): boolean {
+  if (c.source.kind === 'foryou') return true;
+  if (c.source.kind !== 'merged' || depth > 2) return false;
+  return c.source.members.some((m) => {
+    const r = p.byKey.get(catalogKey(typeFromId(m) ?? c.type, m));
+    return !!r && isPersonal(p, r, depth + 1);
+  });
+}
+
 // ---- Deduplication across home rows ----
 // Each home row records the IDs (IMDb and TMDB) of its first titles when its first page is built. A row with `dedupe`
 // collects those of the rows above it and drops matching references *before* enrichment: removed titles cost no
@@ -102,7 +114,8 @@ const shownKey = (p: LoadedProfile, c: ResolvedCatalog) => `shown:${p.slug}:${p.
 /** Home rows of the same type placed above `c`, in manifest order. */
 function rowsAbove(p: LoadedProfile, c: ResolvedCatalog): ResolvedCatalog[] {
   const i = p.catalogs.indexOf(c);
-  return p.catalogs.slice(0, Math.max(0, i)).filter((r) => r.home && r.type === c.type && r.source.kind !== 'search');
+  // Personal rows differ per viewer: rows below do not skip their titles.
+  return p.catalogs.slice(0, Math.max(0, i)).filter((r) => r.home && r.type === c.type && r.source.kind !== 'search' && !isPersonal(p, r));
 }
 
 export interface Exclusion { imdb: Set<string>; tmdb: Set<number> }
@@ -172,12 +185,17 @@ function finalize(c: ResolvedCatalog, list: Enriched[]): MetaPreview[] {
   });
 }
 
-export async function getCatalog(p: LoadedProfile, type: string, id: string, extra: CatalogExtra): Promise<MetaPreview[] | undefined> {
+/** `viewer`: the Nuvio profile reading the addon (personal rows), if its URL has one. */
+export async function getCatalog(p: LoadedProfile, type: string, id: string, extra: CatalogExtra, viewer?: string): Promise<MetaPreview[] | undefined> {
   const c = p.byKey.get(catalogKey(type, id));
   if (!c) return undefined;
   const skip = Math.max(0, Number.parseInt(extra.skip ?? '0', 10) || 0);
   const genre = extra.genre && extra.genre.toLowerCase() !== 'none' ? extra.genre : undefined;
-  const ctx: Ctx = { language: p.profile.language, region: p.profile.region, genre };
+  const personal = isPersonal(p, c);
+  // Without a viewer a "For you" row has nothing to show (a merged row still shows its other members).
+  if (c.source.kind === 'foryou' && !viewer) return [];
+  const who = personal && viewer ? viewer : undefined;
+  const ctx: Ctx = { language: p.profile.language, region: p.profile.region, genre, ...(who ? { viewer: who } : {}) };
 
   if (c.source.kind === 'search') {
     const q = extra.search?.trim();
@@ -186,13 +204,15 @@ export async function getCatalog(p: LoadedProfile, type: string, id: string, ext
     return finalize(c, visible(c, await enrich(refs.slice(skip, skip + config.pageSize), ctx.language)));
   }
 
-  const base = `${p.slug}:${p.updatedAt}:${type}:${id}:${genre ?? ''}:${skip}`;
+  const v = who ? `:v=${who}` : '';
+  const base = `${p.slug}:${p.updatedAt}:${type}:${id}:${genre ?? ''}:${skip}${v}`;
   const key = `cat:${base}:${shuffleSeed(c)}`;
-  const lastGood = `lg:${p.slug}:${type}:${id}:${genre ?? ''}:${skip}`;
+  const lastGood = `lg:${p.slug}:${type}:${id}:${genre ?? ''}:${skip}${v}`;
   try {
     return await cached<MetaPreview[]>(key, { ttl: config.catalogTtl, swr: 4, reject: (v) => v.length === 0 && skip === 0 }, async () => {
       // Outcome recorded here: a failed refresh may still be answered with the stored copy, without an error.
-      const track = !genre && skip === 0;
+      // Personal rows: one outcome per viewer, not recorded per row (yet).
+      const track = !genre && skip === 0 && !personal;
       try {
         const ex = c.dedupe && c.home && !genre ? await exclusionFor(p, c, true) : undefined;
         const { value: refs, stale } = await trackStale(() =>
@@ -200,7 +220,7 @@ export async function getCatalog(p: LoadedProfile, type: string, id: string, ext
         let list = visible(c, await enrich(refs, ctx.language));
         // References that knew only one of the two IDs: the enriched title knows both.
         if (ex) list = list.filter((m) => !isExcluded(ex, { imdb: m.id, tmdb: m.tmdbId }));
-        if (c.home && !genre && skip === 0 && list.length) {
+        if (c.home && !genre && skip === 0 && list.length && !personal) {
           cacheSet(shownKey(p, c), list.slice(0, DEDUPE_DEPTH).map((m): [string, number] => [m.id, m.tmdbId]));
         }
         const metas = finalize(c, list);
@@ -228,10 +248,10 @@ export async function getCatalog(p: LoadedProfile, type: string, id: string, ext
  * First page of a catalog that may not be saved yet (editor preview). Nothing is stored at catalog level, so drafts
  * never become a "last good" response; the source HTTP responses are still cached as usual.
  */
-export async function previewCatalog(p: LoadedProfile, type: string, id: string, limit: number): Promise<MetaPreview[] | undefined> {
+export async function previewCatalog(p: LoadedProfile, type: string, id: string, limit: number, viewer?: string): Promise<MetaPreview[] | undefined> {
   const c = p.byKey.get(catalogKey(type, id));
   if (!c || c.source.kind === 'search') return undefined;
-  const ctx: Ctx = { language: p.profile.language, region: p.profile.region };
+  const ctx: Ctx = { language: p.profile.language, region: p.profile.region, ...(viewer && isPersonal(p, c) ? { viewer } : {}) };
   if (!c.dedupe || !c.home) return finalize(c, visible(c, await enrich(await pageRefs(p, c, ctx, 0, limit), ctx.language)));
   // Rows above as they are served now (recorded IDs only).
   const ex = await exclusionFor(p, c, false);

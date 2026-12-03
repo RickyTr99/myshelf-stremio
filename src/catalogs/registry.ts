@@ -8,7 +8,7 @@
 //   chart_<svc>_*                           top 10 of a streaming service, e.g. chart_netflix_movies
 //   tmdb_<popular|trending|now_playing|upcoming|airing_today|on_the_air|top_rated|new_digital|all>_*
 //   trakt_<most_watched|most_played|trending|popular|anticipated>_*
-//   mdblist_<listId>_*     anime_airing_series
+//   mdblist_<listId>_*     anime_airing_series     foryou_* (from the viewer's watch history)
 import { t } from '../i18n/index.ts';
 import type { Kind, SourceDef, TmdbParams } from '../types.ts';
 import { SERVICES } from './services.ts';
@@ -240,6 +240,7 @@ export function resolveBuiltin(id: string, language: string): Builtin | undefine
     }));
     case 'tmdb_all': return B(b('all'), discover(type, { sort_by: 'popularity.desc' }));
     case 'anime_airing': return tv ? B(b('anime_airing'), { kind: 'anime_airing', days: 7 }) : undefined;
+    case 'foryou': return B(b('foryou'), { kind: 'foryou' });
   }
 
   let x: RegExpExecArray | null;
@@ -321,7 +322,7 @@ function streaming(type: Kind, key: string, variant: Variant, language: string):
   return { type, name: named(language, variant, svc.label), source: discover(type, params, variant === 'top50' ? 50 : undefined) };
 }
 
-export type Family = 'tmdb' | 'trakt' | 'anime' | 'genre' | 'studio' | 'franchise' | 'network' | 'service' | 'chart';
+export type Family = 'foryou' | 'tmdb' | 'trakt' | 'anime' | 'genre' | 'studio' | 'franchise' | 'network' | 'service' | 'chart';
 
 export interface BuiltinEntry { id: string; type: Kind; name: string; family: Family; kind: SourceDef['kind'] }
 
@@ -332,6 +333,7 @@ const VARIANTS = ['', '_latest', '_toprated'];
 /** Every predefined catalog (MDBList lists aside, they take any list ID), with its name in `language`. */
 export function listBuiltins(language: string): BuiltinEntry[] {
   const stems: [Family, string][] = [
+    ['foryou', 'foryou'],
     ...TMDB_LISTS.map((l): [Family, string] => ['tmdb', `tmdb_${l}`]),
     ['anime', 'anime_airing'],
     ...TRAKT_LISTS.map((l): [Family, string] => ['trakt', `trakt_${l}`]),

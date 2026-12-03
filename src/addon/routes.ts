@@ -12,6 +12,8 @@ import { applyCovers, folderCoversQuick } from './covers.ts';
 import { getMeta } from '../meta/index.ts';
 import { log } from '../log.ts';
 import { collectionsHash, recordClient, recordCollectionsServed } from '../status.ts';
+import { getViewer, touchViewer } from '../foryou/viewers.ts';
+import type { LoadedProfile } from '../profile/store.ts';
 
 function parseExtra(s: string | undefined): CatalogExtra {
   if (!s) return {};
@@ -43,14 +45,28 @@ const notFound = (reply: FastifyReply) => reply.code(404).send({ error: 'not fou
 /** Public URL of this server: BASE_URL, or the address the client used. */
 export const publicBase = (req: FastifyRequest) => config.baseUrl || `${req.protocol}://${req.host}`;
 
+/** The viewer named in the URL, if it exists (an unknown one serves the shared rows, never an error). */
+function viewerOf(id: string | undefined): string | undefined {
+  if (!id) return undefined;
+  const v = getViewer(id);
+  if (v) touchViewer(v.id);
+  return v?.id;
+}
+
+type AddonParams = { token: string; viewer?: string };
+
 export function addonRoutes(app: FastifyInstance): void {
-  app.get<{ Params: { token: string } }>('/:token/manifest.json', async (req, reply) => {
+  // Every addon route also exists under /<token>/v/<viewer>/…: the URL installed on one Nuvio profile.
+  const both = (path: string) => [`/:token${path}`, `/:token/v/:viewer${path}`];
+
+  const manifest = async (req: FastifyRequest<{ Params: AddonParams }>, reply: FastifyReply) => {
     const p = loadProfile(req.params.token);
     if (!p) return notFound(reply);
     recordClient(p.slug, 'manifest', req.headers['user-agent']);
     reply.header('Cache-Control', 'max-age=300');
-    return buildManifest(p);
-  });
+    return buildManifest(p, !!viewerOf(req.params.viewer));
+  };
+  for (const url of both('/manifest.json')) app.get(url, manifest);
 
   // ?download: sent as a file to save (phones show JSON as text otherwise).
   app.get<{ Params: { token: string }; Querystring: { download?: string } }>('/:token/collections.json', async (req, reply) => {
@@ -72,22 +88,24 @@ export function addonRoutes(app: FastifyInstance): void {
     return reply.type('image/jpeg').send(fs.createReadStream(file));
   });
 
-  app.get<{ Params: { token: string; type: string; '*': string } }>('/:token/catalog/:type/*', async (req, reply) => {
+  const catalog = async (req: FastifyRequest<{ Params: AddonParams & { type: string; '*': string } }>, reply: FastifyReply) => {
     const p = loadProfile(req.params.token);
     const parsed = parseCatalogPath(req.params['*']);
     if (!p || !parsed) return notFound(reply);
     recordClient(p.slug, 'catalog', req.headers['user-agent']);
-    const metas = await getCatalog(p, req.params.type, parsed.id, parsed.extra);
+    const viewer = viewerOf(req.params.viewer);
+    const metas = await getCatalog(p, req.params.type, parsed.id, parsed.extra, viewer);
     if (!metas) return notFound(reply);
     // Short max-age: edits in the editor reach clients within minutes (rows are cached server-side anyway).
     const searching = !!parsed.extra.search;
     reply.header('Cache-Control', searching ? 'max-age=600' : 'max-age=300, stale-while-revalidate=14400, stale-if-error=604800');
     return { metas };
-  });
+  };
+  for (const url of both('/catalog/:type/*')) app.get(url, catalog);
 
   // Details page. Not found (or the source failing with nothing cached): 404, and the client asks its next addon.
-  app.get<{ Params: { token: string; type: string; '*': string } }>('/:token/meta/:type/*', async (req, reply) => {
-    const p = loadProfile(req.params.token);
+  const meta = async (req: FastifyRequest<{ Params: AddonParams & { type: string; '*': string } }>, reply: FastifyReply) => {
+    const p: LoadedProfile | undefined = loadProfile(req.params.token);
     const rest = req.params['*'];
     if (!p || p.profile.meta === false || !rest.endsWith('.json')) return notFound(reply);
     recordClient(p.slug, 'meta', req.headers['user-agent']);
@@ -104,5 +122,6 @@ export function addonRoutes(app: FastifyInstance): void {
     if (!meta) return notFound(reply);
     reply.header('Cache-Control', 'max-age=21600, stale-while-revalidate=86400, stale-if-error=604800');
     return { meta };
-  });
+  };
+  for (const url of both('/meta/:type/*')) app.get(url, meta);
 }

@@ -132,6 +132,7 @@ export function loadProfilesDir(dir = path.join(config.dataDir, 'profiles')): St
   return out;
 }
 
-export function installUrl(token: string, base = config.baseUrl): string {
-  return `${base || `http://localhost:${config.port}`}/${token}/manifest.json`;
+/** Addon URL; with `viewer`, the one installed on a single Nuvio profile (its "For you" rows). */
+export function installUrl(token: string, base = config.baseUrl, viewer?: string): string {
+  return `${base || `http://localhost:${config.port}`}/${token}${viewer ? `/v/${viewer}` : ''}/manifest.json`;
 }
