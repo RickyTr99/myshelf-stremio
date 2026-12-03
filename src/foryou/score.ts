@@ -1,6 +1,7 @@
 // "For you" scoring (pure): seeds from the watch history, candidates from TMDB recommendations and similar titles.
 import type { WatchHistory } from '../nuvio.ts';
 import type { Kind } from '../types.ts';
+import { isAnime } from '../sources/search.ts';
 import { fnv1a, prng } from '../util/random.ts';
 
 /** Seeds per type: the most weighted titles watched lately. */
@@ -92,7 +93,7 @@ export function becauseSeeds(seeds: Seed[], type: Kind, salt: string): Seed[] {
 }
 
 /** A TMDB list result (recommendations, similar). */
-export interface TmdbHit { id: number; vote_count?: number; vote_average?: number; release_date?: string; first_air_date?: string; adult?: boolean }
+export interface TmdbHit { id: number; vote_count?: number; vote_average?: number; release_date?: string; first_air_date?: string; adult?: boolean; genre_ids?: number[]; original_language?: string }
 
 export interface SeedLists { tmdb: number; weight: number; recommendations: TmdbHit[]; similar: TmdbHit[] }
 
@@ -121,7 +122,8 @@ export function scoreCandidates(lists: SeedLists[], exclude: Set<number>, today:
   const acc = new Map<number, { score: number; top: number; because: number }>();
   const add = (seed: SeedLists, hits: TmdbHit[], weight: number) => {
     hits.forEach((h, rank) => {
-      if (exclude.has(h.id) || h.adult || (h.vote_count ?? 0) < MIN_VOTES) return;
+      // Anime have rows of their own (as in search): never suggested here.
+      if (exclude.has(h.id) || h.adult || (h.vote_count ?? 0) < MIN_VOTES || isAnime(h)) return;
       const date = h.release_date || h.first_air_date;
       if (!date || date > today) return;
       const part = seed.weight * weight * (1 - rank / 40) * fameFactor(h.vote_count) * qualityFactor(h, today);

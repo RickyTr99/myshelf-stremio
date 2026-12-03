@@ -2,10 +2,12 @@
 // Never computed while a client waits: a request reads the last result and, if it is missing or old, queues a
 // refresh; viewers whose apps asked for rows lately are refreshed once a day in the background. The day's draw (library
 // sample, "Because you watched" seeds) changes with each refresh.
+import { isAnimeShow } from '../anime/mapping.ts';
 import { cacheGet, cacheSet } from '../cache.ts';
 import { findTmdbId } from '../enrich.ts';
 import { log } from '../log.ts';
 import { NuvioError, nuvioAccounts, nuvioHistory, nuvioProfiles, type WatchHistory } from '../nuvio.ts';
+import { isAnime } from '../sources/search.ts';
 import { tmdbGet, tmdbType } from '../sources/tmdb.ts';
 import type { Kind, Ref } from '../types.ts';
 import { mapLimit } from '../util/async.ts';
@@ -96,6 +98,13 @@ async function excluded(h: WatchHistory): Promise<Record<Kind, Set<number>>> {
   return out;
 }
 
+/** Japanese animation (as search tells anime apart), or a show in the anime list. */
+async function animeTitle(type: Kind, tmdb: number): Promise<boolean> {
+  if (type === 'series' && isAnimeShow(tmdb)) return true;
+  const d = await tmdbGet<{ genres?: Array<{ id: number }>; original_language?: string }>(`/${tmdbType(type)}/${tmdb}`, {}, 30 * 86400).catch(() => undefined);
+  return !!d && isAnime({ genre_ids: d.genres?.map((g) => g.id), original_language: d.original_language });
+}
+
 const hits = (type: Kind, tmdb: number, list: 'recommendations' | 'similar') =>
   tmdbGet<{ results?: TmdbHit[] }>(`/${tmdbType(type)}/${tmdb}/${list}`, {}, 7 * 86400)
     .then((r) => r.results ?? [])
@@ -124,6 +133,8 @@ export async function computeForYou(h: WatchHistory, now = Date.now(), salt = ''
       const tmdb = await toTmdb(s.id, type);
       if (!tmdb) return;
       exclude[type].add(tmdb);
+      // An anime watched says little about the films and series to suggest: not a seed.
+      if (await animeTitle(type, tmdb)) return;
       const recommendations = await hits(type, tmdb, 'recommendations');
       // Similar titles only stand in for missing recommendations (see scoreCandidates).
       const similar = recommendations.length < 10 ? await hits(type, tmdb, 'similar') : [];

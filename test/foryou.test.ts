@@ -77,6 +77,8 @@ test('candidates: summed over seeds, excluded and unreleased left out, one seed 
   // Suggested by both seeds: first.
   assert.equal(ids[0], 13);
   assert.ok(!ids.includes(99) && !ids.includes(98) && !ids.includes(97));
+  // Anime are left out.
+  assert.deepEqual(scoreCandidates([{ tmdb: 1, weight: 1, recommendations: [{ ...hit(50), genre_ids: [16], original_language: 'ja' }, { ...hit(51), genre_ids: [16], original_language: 'en' }], similar: [] }], new Set(), '2026-12-01').map((p) => p.tmdb), [51]);
   // Seed 2's own pick comes before seed 1's fourth one (spread across seeds).
   assert.ok(ids.indexOf(20) < ids.indexOf(12));
   assert.equal(picks.find((p) => p.tmdb === 20)?.because, 2);
@@ -91,6 +93,8 @@ test('computeForYou: history IDs mapped to TMDB, recommendations per seed, watch
     if (url.pathname === '/3/find/tt100') return { movie_results: [{ id: 100 }], tv_results: [] };
     if (url.pathname === '/3/find/tt200') return { movie_results: [], tv_results: [{ id: 200 }] };
     if (url.pathname === '/3/movie/100/recommendations') return { results: [{ id: 101, vote_count: 900, release_date: '2010-01-01' }, { id: 300, vote_count: 900, release_date: '2011-01-01' }] };
+    if (url.pathname === '/3/movie/400') return { id: 400, genres: [{ id: 16 }], original_language: 'ja' };
+    if (url.pathname === '/3/movie/400/recommendations') return { results: [{ id: 401, vote_count: 900, release_date: '2010-01-01' }] };
     if (url.pathname === '/3/tv/200/recommendations') return { results: [{ id: 201, vote_count: 900, first_air_date: '2015-01-01' }] };
     if (/\/similar$/.test(url.pathname)) return { results: [] };
     throw new Error(`unexpected ${url.pathname}`);
@@ -98,11 +102,12 @@ test('computeForYou: history IDs mapped to TMDB, recommendations per seed, watch
   try {
     const r = await computeForYou({
       ...empty,
-      watched: [{ id: 'tt100', type: 'movie', at: NOW }, { id: 'tt200', type: 'series', season: 1, episode: 1, at: NOW }, { id: 'tmdb:300', type: 'movie', at: NOW - 400 * DAY }],
+      watched: [{ id: 'tt100', type: 'movie', at: NOW }, { id: 'tt200', type: 'series', season: 1, episode: 1, at: NOW }, { id: 'tmdb:300', type: 'movie', at: NOW - 400 * DAY }, { id: 'tmdb:400', type: 'movie', at: NOW }],
     }, NOW);
     assert.deepEqual(r.movie.map((p) => p.tmdb), [101]);
     assert.deepEqual(r.series.map((p) => p.tmdb), [201]);
-    assert.equal(r.seeds, 3);
+    // The anime seed (400) suggests nothing.
+    assert.equal(r.seeds, 4);
     // Because you watched: one row per seed with suggestions, its own titles.
     assert.deepEqual(r.because?.movie.map((b) => [b.seed, b.picks.map((p) => p.tmdb)]), [[100, [101]]]);
     assert.deepEqual(r.because?.series.map((b) => b.seed), [200]);
