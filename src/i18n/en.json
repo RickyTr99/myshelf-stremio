@@ -28,6 +28,8 @@
     "anticipated": "Most Anticipated",
     "anime_airing": "Anime: New Episodes",
     "foryou": "For You",
+    "because": "Because You Watched… ({x})",
+    "because_title": "Because You Watched {x}",
     "all": "All",
     "mcu": "Marvel Cinematic Universe",
     "dceu": "DC Extended Universe",

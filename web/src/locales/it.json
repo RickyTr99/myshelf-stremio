@@ -156,6 +156,10 @@
     "tvdb": "Metadati forniti da"
   },
   "editor": {
+    "foryou_row": "Riga",
+    "because_n": "Perché hai visto… {n}",
+    "preview_as": "Anteprima di",
+    "preview_as_hint": "Le righe Per te cambiano per ogni profilo Nuvio: qui scegli quale mostrare nelle anteprime dell'editor (ricordato in questo browser). Le righe Perché hai visto prendono ogni giorno un titolo visto di recente e lo mettono nel nome.",
     "new_title": "Nuova riga",
     "edit_title": "Modifica riga",
     "type": "Tipo",
@@ -338,6 +342,14 @@
     "tvdb_hint": "Chiave API (progetto). Episodi da TVDB, scelta in Profilo."
   },
   "status": {
+    "foryou": "Per te",
+    "foryou_info": "Profili Nuvio con il proprio indirizzo dell'addon. Le proposte si ricalcolano una volta al giorno dalla cronologia e da un campione della libreria, solo per i profili che hanno aperto le righe negli ultimi 7 giorni.",
+    "foryou_seeds": "{n} semi ({l} dalla libreria)",
+    "foryou_picks": "{m} film, {s} serie",
+    "foryou_because": "{n} Perché hai visto",
+    "foryou_auth": "Accesso a Nuvio scaduto: accedi di nuovo in Impostazioni → Nuvio",
+    "foryou_queued": "In calcolo",
+    "foryou_never": "Mai calcolato",
     "title": "Stato",
     "since": "Server avviato {x}",
     "setup": "Per iniziare",

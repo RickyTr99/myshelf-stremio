@@ -25,6 +25,7 @@ import { NuvioError, nuvioAccounts, nuvioAddAccount, nuvioProfiles, nuvioRemoveA
 import { ActionError, HTTP_STATUS } from '../actions/errors.ts';
 import { EXAMPLE, collectionsSync, createProfileAction, editorRows, profileFile, restoreVersionAction, saveProfileAction, type CreateRequest } from '../actions/profiles.ts';
 import { previewRow, savedRowPreview } from '../actions/preview.ts';
+import { previewViewer, viewersStatus } from '../foryou/index.ts';
 import { refreshRow } from '../actions/rows.ts';
 import { aiActions } from '../mcp/log.ts';
 import { aiActive, editorSeen, forgetActivity } from '../mcp/activity.ts';
@@ -60,6 +61,7 @@ export function apiRoutes(app: FastifyInstance): void {
     animeList: animeListStatus(),
     imdbEpisodes: imdbEpisodesStatus(),
     ...(mcpEnabled() ? { ai: aiActions() } : {}),
+    viewers: viewersStatus(),
     profiles: listProfiles().map((sp) => {
       const lp = loadProfile(sp.token)!;
       const failing = lp.catalogs
@@ -68,6 +70,13 @@ export function apiRoutes(app: FastifyInstance): void {
       return { slug: sp.slug, name: sp.profile.name, meta: sp.profile.meta !== false, ...clientStatus(sp.slug), failing, unavailable: lp.unavailable.length };
     }),
   }));
+
+  // Nuvio profiles with "For you" picks, for the editor's preview picker (the default one first).
+  app.get('/api/viewers', async () => {
+    const preferred = previewViewer();
+    const all = viewersStatus().filter((v) => v.at);
+    return all.map(({ id, email, profile, name }) => ({ id, email, profile, name, preferred: id === preferred }));
+  });
 
   app.get('/api/profiles', async (req) =>
     listProfiles().map((p) => ({
@@ -146,9 +155,10 @@ export function apiRoutes(app: FastifyInstance): void {
   });
 
   // First items of a catalog, for the poster strip of each row.
-  app.get<{ Params: { slug: string; type: string; id: string } }>('/api/profiles/:slug/preview/:type/:id', async (req, reply) => {
+  // ?viewer: "For you" rows as that Nuvio profile sees them.
+  app.get<{ Params: { slug: string; type: string; id: string }; Querystring: { viewer?: string } }>('/api/profiles/:slug/preview/:type/:id', async (req, reply) => {
     try {
-      const metas = await savedRowPreview(req.params.slug, req.params.type, req.params.id);
+      const metas = await savedRowPreview(req.params.slug, req.params.type, req.params.id, typeof req.query.viewer === 'string' ? req.query.viewer : undefined);
       reply.header('Cache-Control', 'private, max-age=300');
       return { metas: metas.map(posterItem) };
     } catch (e) {
@@ -205,14 +215,15 @@ export function apiRoutes(app: FastifyInstance): void {
   });
 
   // Preview of a row as edited, before saving: `catalogs` is the editor's draft (merged rows may use unsaved rows).
-  app.post<{ Params: { slug: string }; Body: { catalogs?: unknown; type?: unknown; id?: unknown } }>(
+  app.post<{ Params: { slug: string }; Body: { catalogs?: unknown; type?: unknown; id?: unknown; viewer?: unknown } }>(
     '/api/profiles/:slug/preview',
     async (req, reply) => {
       const { type, id } = req.body ?? {};
       if (!getProfileBySlug(req.params.slug)) return reply.code(404).send({ error: 'not found' });
       if (typeof type !== 'string' || typeof id !== 'string') return reply.code(400).send({ error: 'type and id required' });
       try {
-        return { metas: (await previewRow(req.params.slug, req.body.catalogs, type, id)).map(posterItem) };
+        const viewer = typeof req.body.viewer === 'string' ? req.body.viewer : undefined;
+        return { metas: (await previewRow(req.params.slug, req.body.catalogs, type, id, undefined, viewer)).map(posterItem) };
       } catch (e) {
         return fail(reply, e);
       }

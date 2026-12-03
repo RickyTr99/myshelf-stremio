@@ -569,7 +569,7 @@ export async function nuvioPush(p: LoadedProfile, targets: Target[], base: strin
   };
   const ourId = addonId(p);
   const ours = applyCovers(buildCollections(p), await folderCoversQuick(p), base);
-  const homeRows = (personal: boolean) => buildManifest(p, personal).catalogs
+  const homeRows = (personal: boolean) => buildManifest(p, personal ? { names: new Map(), drop: new Set() } : undefined).catalogs
     .filter((c) => c.showInHome !== false && !c.extraRequired?.length)
     .map((c) => ({ type: c.type, id: c.id }));
   const sent = new Set(ours.map((c) => c.id));

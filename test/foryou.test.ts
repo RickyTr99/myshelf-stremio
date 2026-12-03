@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { buildServer } from '../src/server.ts';
 import { cacheSet } from '../src/cache.ts';
 import { computeForYou, type ForYou } from '../src/foryou/index.ts';
-import { fameFactor, pickSeeds, qualityFactor, scoreCandidates, type SeedLists } from '../src/foryou/score.ts';
+import { BECAUSE_ROWS, LIBRARY_SEEDS_PER_TYPE, becauseSeeds, fameFactor, pickSeeds, qualityFactor, scoreCandidates, type SeedLists } from '../src/foryou/score.ts';
 import { getViewer, viewerFor } from '../src/foryou/viewers.ts';
 import { mergeAddons, type WatchHistory } from '../src/nuvio.ts';
 import { saveProfile } from '../src/profile/store.ts';
@@ -29,12 +29,41 @@ test('seeds: recent and finished titles weigh more, a series counts once, abando
     library: [{ id: 'tt5', type: 'movie', at: NOW }],
   }, NOW);
   const w = Object.fromEntries(seeds.map((s) => [s.id, s.weight]));
-  assert.deepEqual(seeds.filter((s) => s.type === 'movie').map((s) => s.id), ['tt1', 'tt4', 'tt2']);
+  assert.deepEqual(seeds.filter((s) => s.type === 'movie' && s.from === 'watched').map((s) => s.id), ['tt1', 'tt4', 'tt2']);
+  // Saved and not started: a library seed, with less weight.
+  assert.deepEqual(seeds.filter((s) => s.from === 'library').map((s) => [s.id, s.weight]), [['tt5', 0.5]]);
   // 120 days = two half-lives.
   assert.ok(Math.abs(w.tt2! / w.tt1! - 0.5 ** (119 / 60)) < 1e-9);
   // Five episodes weigh more than one.
   assert.ok(w.tt9! > w.tt8!);
   assert.equal(seeds.filter((s) => s.id === 'tt9').length, 1);
+});
+
+test('library seeds: a sample per day, different with each salt, recent saves more likely, started titles left out', () => {
+  const library = Array.from({ length: 60 }, (_, i) => ({ id: `tt${1000 + i}`, type: 'movie', at: NOW - i * 30 * DAY }));
+  const h: WatchHistory = { ...empty, watched: [{ id: 'tt1000', type: 'movie', at: NOW }], library };
+  const lib = (salt: string) => pickSeeds(h, NOW, salt).filter((s) => s.from === 'library').map((s) => s.id);
+  const a = lib('2026-12-01:v');
+  assert.equal(a.length, LIBRARY_SEEDS_PER_TYPE);
+  assert.ok(!a.includes('tt1000'));
+  assert.deepEqual(lib('2026-12-01:v'), a);
+  assert.notDeepEqual(lib('2026-12-02:v'), a);
+  // Over many days, saves of the last year come up far more than those of five years ago.
+  let recent = 0;
+  let old = 0;
+  for (let d = 0; d < 200; d++) for (const id of lib(`d${d}`)) Number(id.slice(2)) - 1000 < 12 ? recent++ : Number(id.slice(2)) - 1000 >= 48 && old++;
+  assert.ok(recent > old * 3, `${recent} vs ${old}`);
+});
+
+test('because you watched: watched seeds only, drawn per salt, at most BECAUSE_ROWS', () => {
+  const watched = Array.from({ length: 12 }, (_, i) => ({ id: `tt${i + 1}`, type: 'movie', at: NOW - i * DAY }));
+  const seeds = pickSeeds({ ...empty, watched, library: [{ id: 'tt99', type: 'movie', at: NOW }] }, NOW, 's');
+  const b = becauseSeeds(seeds, 'movie', 'x');
+  assert.equal(b.length, BECAUSE_ROWS);
+  assert.ok(b.every((s) => s.from === 'watched'));
+  assert.deepEqual(becauseSeeds(seeds, 'movie', 'x'), b);
+  assert.ok([1, 2, 3, 4, 5].some((d) => becauseSeeds(seeds, 'movie', `y${d}`)[0]!.id !== b[0]!.id));
+  assert.deepEqual(becauseSeeds(seeds, 'series', 'x'), []);
 });
 
 test('candidates: summed over seeds, excluded and unreleased left out, one seed does not fill the row', () => {
@@ -74,6 +103,9 @@ test('computeForYou: history IDs mapped to TMDB, recommendations per seed, watch
     assert.deepEqual(r.movie.map((p) => p.tmdb), [101]);
     assert.deepEqual(r.series.map((p) => p.tmdb), [201]);
     assert.equal(r.seeds, 3);
+    // Because you watched: one row per seed with suggestions, its own titles.
+    assert.deepEqual(r.because?.movie.map((b) => [b.seed, b.picks.map((p) => p.tmdb)]), [[100, [101]]]);
+    assert.deepEqual(r.because?.series.map((b) => b.seed), [200]);
   } finally {
     f.restore();
   }
@@ -93,6 +125,8 @@ test('addon URLs: "For you" rows only with a viewer, different per viewer, never
     name: 'Viewers', language: 'en-US', region: 'US',
     catalogs: [
       { id: 'foryou_movies', type: 'movie', name: '', source: { kind: 'builtin' } },
+      { id: 'foryou_because_1_movies', type: 'movie', name: '', source: { kind: 'builtin' } },
+      { id: 'because2', type: 'movie', name: 'B2', source: { kind: 'foryou', because: 2 } },
       { id: 'pop', type: 'movie', name: 'Popular', source: { kind: 'tmdb', path: '/movie/popular' } },
     ],
     collections: [{ id: 'c', title: 'C', folders: [{ id: 'f', title: 'F', catalogSources: [{ addonId: '', type: 'movie', catalogId: 'foryou_movies', genre: null }, { addonId: '', type: 'movie', catalogId: 'pop', genre: null }] }] }],
@@ -103,7 +137,7 @@ test('addon URLs: "For you" rows only with a viewer, different per viewer, never
   assert.equal(viewerFor('acc', 1), v1);
   assert.equal(getViewer(v2)?.profile, 2);
   const picks = (ids: number[]): ForYou => ({ at: Date.now(), movie: ids.map((tmdb) => ({ tmdb, score: 1, because: 0 })), series: [], watched: 1, seeds: 1 });
-  cacheSet(`fy:${v1}`, picks([1, 2]));
+  cacheSet(`fy:${v1}`, { ...picks([1, 2]), because: { movie: [{ seed: 7, picks: [{ tmdb: 8, score: 1, because: 7 }] }], series: [] } });
   cacheSet(`fy:${v2}`, picks([3]));
   const f = stubFetch((url) => {
     const m = /^\/3\/movie\/(\d+)$/.exec(url.pathname);
@@ -115,7 +149,11 @@ test('addon URLs: "For you" rows only with a viewer, different per viewer, never
   try {
     const ids = async (path: string) => (await app.inject(path)).json<{ catalogs?: Array<{ id: string }>; metas?: Array<{ id: string }> }>();
     assert.deepEqual((await ids(`/${sp.token}/manifest.json`)).catalogs!.filter((c) => !c.id.startsWith('myshelf.')).map((c) => c.id), ['pop']);
-    assert.deepEqual((await ids(`/${sp.token}/v/${v1}/manifest.json`)).catalogs!.filter((c) => !c.id.startsWith('myshelf.')).map((c) => c.id), ['foryou_movies', 'pop']);
+    // Because you watched: named after the day's title; a row without one today is left out.
+    const m1 = (await app.inject(`/${sp.token}/v/${v1}/manifest.json`)).json<{ catalogs: Array<{ id: string; name: string }> }>();
+    assert.deepEqual(m1.catalogs.filter((c) => !c.id.startsWith('myshelf.')).map((c) => [c.id, c.name]), [['foryou_movies', 'For You'], ['foryou_because_1_movies', 'Because You Watched Film 7'], ['pop', 'Popular']]);
+    assert.deepEqual((await ids(`/${sp.token}/v/${v2}/manifest.json`)).catalogs!.filter((c) => !c.id.startsWith('myshelf.')).map((c) => c.id), ['foryou_movies', 'pop']);
+    assert.deepEqual((await ids(`/${sp.token}/v/${v1}/catalog/movie/foryou_because_1_movies.json`)).metas!.map((m) => m.id), ['tt8']);
     assert.deepEqual((await ids(`/${sp.token}/v/${v1}/catalog/movie/foryou_movies.json`)).metas!.map((m) => m.id), ['tt1', 'tt2']);
     assert.deepEqual((await ids(`/${sp.token}/v/${v2}/catalog/movie/foryou_movies.json`)).metas!.map((m) => m.id), ['tt3']);
     const none = await app.inject(`/${sp.token}/catalog/movie/foryou_movies.json`);

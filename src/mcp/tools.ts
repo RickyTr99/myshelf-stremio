@@ -78,7 +78,8 @@ const SOURCE_HELP = `Row source, as stored in the profile. Kinds:
 - {"kind":"tmdb_collections","ids":[10,1241]}, {"kind":"trakt","path":"/movies/trending","params":{"genres":"horror,thriller","years":"2015-2026","languages":"en","ratings":"70-100"}} (params optional, Trakt list filters), {"kind":"mdblist","listId":123},
   {"kind":"chart","service":"netflix"}, {"kind":"addon","url":"https://…/manifest.json","catalog":"<id>"} (see list_addon_catalogs),
   {"kind":"merged","members":["<row id>",…],"strategy":"interleave"|"sequential"},
-  {"kind":"foryou"} (picked from the watch history of each Nuvio profile the addon is sent to: different on every profile, empty elsewhere; or the predefined foryou_movies / foryou_series)`;
+  {"kind":"foryou"} (picked from the watch history and a daily sample of the library of each Nuvio profile the addon is sent to: different on every profile, empty elsewhere; or the predefined foryou_movies / foryou_series),
+  {"kind":"foryou","because":1} ("Because you watched X": row 1-5, X drawn from the profile's history every day and put in the row name; predefined foryou_because_1_movies…)`;
 
 const EDITOR_WARNING = 'The user has unsaved changes to this profile open in the MyShelf editor: tell them you changed it, so that they reload instead of saving over your changes.';
 

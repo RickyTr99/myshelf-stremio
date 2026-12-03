@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError, api, type CatalogDef, type Kind, type PreviewItem } from '../api';
 import { reasonText, useI18n } from '../i18n';
+import { usePreviewViewer } from '../viewer';
 
 const SHOWN = 12;
 const POSTER = 'shrink-0 aspect-[2/3] rounded-xl';
@@ -42,6 +43,8 @@ export function PosterStrip({
   const [items, setItems] = useState<PreviewItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const draftKey = draft ? JSON.stringify(draft) : '';
+  // "For you" rows as the chosen Nuvio profile sees them (ignored by other rows).
+  const viewer = usePreviewViewer();
 
   useDragScroll(ref, size === 'small');
   useEdgeFade(ref);
@@ -61,9 +64,9 @@ export function PosterStrip({
     setError(null);
     const timer = setTimeout(() => {
       const req = draftKey
-        ? api<{ metas: PreviewItem[] }>(`/profiles/${slug}/preview`, { method: 'POST', body: { catalogs: JSON.parse(draftKey), type, id } })
+        ? api<{ metas: PreviewItem[] }>(`/profiles/${slug}/preview`, { method: 'POST', body: { catalogs: JSON.parse(draftKey), type, id, ...(viewer ? { viewer } : {}) } })
         // Version and nonce in the URL: the answer is cached by the browser, a saved change or a refresh must skip it.
-        : api<{ metas: PreviewItem[] }>(`/profiles/${slug}/preview/${type}/${encodeURIComponent(id)}?v=${version}-${nonce ?? 0}`);
+        : api<{ metas: PreviewItem[] }>(`/profiles/${slug}/preview/${type}/${encodeURIComponent(id)}?v=${version}-${nonce ?? 0}${viewer ? `&viewer=${encodeURIComponent(viewer)}` : ''}`);
       req
         .then((r) => live && setItems(r.metas.slice(0, SHOWN)))
         .catch((e) => live && setError(e instanceof ApiError && e.status === 422 ? reasonText(t, e.message) : t('common.error')));
@@ -72,7 +75,7 @@ export function PosterStrip({
       live = false;
       clearTimeout(timer);
     };
-  }, [visible, slug, type, id, version, draftKey, delay, t, nonce]);
+  }, [visible, slug, type, id, version, draftKey, delay, t, nonce, viewer]);
 
   // Home rows scroll inside the card's padding (ml-1: same inset on both sides).
   return (

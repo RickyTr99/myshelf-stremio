@@ -14,6 +14,7 @@ import { ListEditor, parseListText } from './ListEditor';
 import { PosterStrip } from './PosterStrip';
 import { Toggle } from './Toggle';
 import { TraktFilters } from './TraktFilters';
+import { ViewerPicker } from './ViewerPicker';
 
 interface AddonCatalog { id: string; type: string; name: string }
 
@@ -223,6 +224,8 @@ interface Form {
   hideUnreleased: boolean;
   dedupe: boolean;
   posterShape: 'poster' | 'landscape' | 'square';
+  /** "For you" row: '' = For you, '1'…'5' = Because you watched, row N. */
+  because: string;
 }
 
 function initialForm(def?: CatalogDef): Form {
@@ -248,6 +251,7 @@ function initialForm(def?: CatalogDef): Form {
     addonUrl: kind === 'addon' && typeof s.url === 'string' ? s.url : '',
     addonCatalog: kind === 'addon' && typeof s.catalog === 'string' ? s.catalog : '',
     listItems: kind === 'list' && Array.isArray(s.items) ? (s.items as string[]) : [],
+    because: kind === 'foryou' && typeof s.because === 'number' ? String(s.because) : '',
     members: Array.isArray(s.members) ? (s.members as string[]) : [],
     strategy: s.strategy === 'sequential' ? 'sequential' : 'interleave',
     shuffle: def?.shuffle === 'daily' || def?.shuffle === 'weekly' ? def.shuffle : '',
@@ -296,7 +300,7 @@ function buildSource(f: Form): CatalogDef['source'] | undefined {
     case 'merged':
       return f.members.length ? { kind: 'merged', strategy: f.strategy, members: f.members } : undefined;
     case 'foryou':
-      return { kind: 'foryou' };
+      return f.because ? { kind: 'foryou', because: Number(f.because) } : { kind: 'foryou' };
   }
 }
 
@@ -526,6 +530,7 @@ export function RowEditor({
             {draft && previewDef && (
               <PosterStrip slug={slug} type={previewDef.type} id={previewDef.id} version={0} draft={draft} eager delay={500} size="small" />
             )}
+            {(f.kind === 'foryou' || (f.kind === 'builtin' && f.builtinId.startsWith('foryou_'))) && <ViewerPicker />}
 
             {f.kind !== 'builtin' && <FieldList title={t('editor.content')}>
 
@@ -577,6 +582,15 @@ export function RowEditor({
               {f.kind === 'tmdb_collections' && (
                 <Field label={t('editor.collection_ids')} stacked>
                   <input className={`${INPUT} font-mono`} value={f.collectionIds} placeholder="556, 125574" onChange={(e) => set('collectionIds', e.target.value)} />
+                </Field>
+              )}
+
+              {f.kind === 'foryou' && (
+                <Field label={t('editor.foryou_row')}>
+                  <Select className={FIELD_CONTROL} value={f.because} onChange={(v) => set('because', v)}>
+                    <option value="">{t('source.foryou')}</option>
+                    {[1, 2, 3, 4, 5].map((n) => <option key={n} value={String(n)}>{t('editor.because_n', { n })}</option>)}
+                  </Select>
                 </Field>
               )}
 

@@ -1,6 +1,7 @@
 // "For you" scoring (pure): seeds from the watch history, candidates from TMDB recommendations and similar titles.
 import type { WatchHistory } from '../nuvio.ts';
 import type { Kind } from '../types.ts';
+import { fnv1a, prng } from '../util/random.ts';
 
 /** Seeds per type: the most weighted titles watched lately. */
 export const SEEDS_PER_TYPE = 20;
@@ -10,16 +11,23 @@ const HALF_LIFE_DAYS = 60;
 const MIN_PROGRESS = 0.25;
 /** Below this many votes a title is too obscure to suggest. */
 const MIN_VOTES = 20;
+/** Saved titles sampled as seeds, per type and day (a library can be long: a few at a time, different every day). */
+export const LIBRARY_SEEDS_PER_TYPE = 8;
+/** Saving a title says less than watching it. */
+const LIBRARY_WEIGHT = 0.5;
+/** Recently saved titles are sampled more often: their chance halves every LIBRARY_HALF_LIFE_DAYS days. */
+const LIBRARY_HALF_LIFE_DAYS = 180;
 
-export interface Seed { id: string; type: Kind; weight: number; at: number }
+export interface Seed { id: string; type: Kind; weight: number; at: number; from: 'watched' | 'library' }
 
 const kindOf = (t: string): Kind | undefined => (t === 'movie' ? 'movie' : t === 'series' || t === 'tv' ? 'series' : undefined);
 
 /**
  * Titles that tell what the viewer likes: films watched (or mostly watched), series counted once and weighted by how
- * many episodes were watched; everything fades with time.
+ * many episodes were watched; everything fades with time. Then a sample of the library (saved, not started), drawn
+ * again with each `salt` (one a day), recent saves more likely.
  */
-export function pickSeeds(h: WatchHistory, now = Date.now(), perType = SEEDS_PER_TYPE): Seed[] {
+export function pickSeeds(h: WatchHistory, now = Date.now(), salt = '', perType = SEEDS_PER_TYPE): Seed[] {
   const by = new Map<string, { type: Kind; done: number; episodes: Set<string>; at: number }>();
   const entry = (id: string, type: Kind) => {
     let e = by.get(id);
@@ -49,10 +57,38 @@ export function pickSeeds(h: WatchHistory, now = Date.now(), perType = SEEDS_PER
     const completion = e.type === 'movie' ? e.done : Math.min(1, 0.4 + 0.12 * e.episodes.size);
     if (completion <= 0) continue;
     const days = Math.max(0, (now - e.at) / 86400_000);
-    seeds.push({ id, type: e.type, weight: completion * 0.5 ** (days / HALF_LIFE_DAYS), at: e.at });
+    seeds.push({ id, type: e.type, weight: completion * 0.5 ** (days / HALF_LIFE_DAYS), at: e.at, from: 'watched' });
   }
   seeds.sort((a, b) => b.weight - a.weight || b.at - a.at);
-  return (['movie', 'series'] as const).flatMap((t) => seeds.filter((s) => s.type === t).slice(0, perType));
+  const started = new Set([...h.watched, ...h.progress].map((x) => x.id));
+  const saved = new Map<string, { type: Kind; at: number }>();
+  for (const l of h.library) {
+    const type = kindOf(l.type);
+    if (type && !started.has(l.id) && !by.has(l.id)) saved.set(l.id, { type, at: Math.max(l.at, saved.get(l.id)?.at ?? 0) });
+  }
+  // Weighted sample without replacement (Efraimidis-Spirakis): key = u^(1/w), highest keys win.
+  const rand = prng(fnv1a(`library:${salt}`));
+  const sample = [...saved]
+    .sort((a, b) => (a[0] < b[0] ? -1 : 1))
+    .map(([id, l]) => ({ id, ...l, key: rand() ** (1 / 0.5 ** (Math.max(0, now - l.at) / 86400_000 / LIBRARY_HALF_LIFE_DAYS)) }))
+    .sort((a, b) => b.key - a.key);
+  return (['movie', 'series'] as const).flatMap((t) => [
+    ...seeds.filter((s) => s.type === t).slice(0, perType),
+    ...sample.filter((l) => l.type === t).slice(0, LIBRARY_SEEDS_PER_TYPE)
+      .map((l): Seed => ({ id: l.id, type: t, weight: LIBRARY_WEIGHT, at: l.at, from: 'library' })),
+  ]);
+}
+
+/** Seeds that may give a "Because you watched" row: the most weighted watched titles. */
+export const BECAUSE_POOL = 10;
+/** "Because you watched" rows per type (row 1, 2, 3…). */
+export const BECAUSE_ROWS = 5;
+
+/** The watched seeds of the day for the "Because you watched" rows, in row order (a different draw for each salt). */
+export function becauseSeeds(seeds: Seed[], type: Kind, salt: string): Seed[] {
+  const pool = seeds.filter((s) => s.type === type && s.from === 'watched').slice(0, BECAUSE_POOL);
+  const rand = prng(fnv1a(`because:${type}:${salt}`));
+  return pool.map((s) => ({ s, key: rand() ** (1 / s.weight) })).sort((a, b) => b.key - a.key).slice(0, BECAUSE_ROWS).map((x) => x.s);
 }
 
 /** A TMDB list result (recommendations, similar). */

@@ -122,6 +122,14 @@ export interface ServerStatus {
   /** What AI clients did over MCP (only with AI access on). */
   ai?: AiAction[];
   profiles: ProfileStatus[];
+  /** Nuvio profiles with their own addon URL ("For you" rows). */
+  viewers?: ViewerStatus[];
+}
+export interface ViewerStatus {
+  id: string; account: string; email?: string; profile: number; name?: string; seenAt?: number; at?: number;
+  watched?: number; seeds?: number; library?: number;
+  picks?: { movie: number; series: number }; because?: { movie: number; series: number };
+  error?: { at: number; error: string }; queued: boolean;
 }
 export interface AiAction { at: number; client: string; tool: string; profile?: string; ok: boolean; error?: string }
 export interface RowStatus { type: Kind; id: string; lastGood: LastGood | null; failure: Failure | null }

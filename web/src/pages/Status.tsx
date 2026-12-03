@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Loader2, RefreshCw } from 'lucide-react';
 import { peek, remember } from '../memo';
-import { api, type AiAction, type ProfileStatus, type ServerStatus, type SourceName, type SourceState } from '../api';
+import { api, type AiAction, type ProfileStatus, type ServerStatus, type SourceName, type SourceState, type ViewerStatus } from '../api';
 import { useI18n, type T } from '../i18n';
 import { useProfiles } from '../profiles';
 import { InfoTip } from '../components/InfoTip';
@@ -92,6 +92,44 @@ function AiLog({ actions, profiles }: { actions: AiAction[]; profiles: number })
           )}
         </>
       )}
+    </Section>
+  );
+}
+
+/** "For you": each Nuvio profile with its own addon URL, when its picks were computed and from what, or why not. */
+function ForYouStatus({ viewers }: { viewers: ViewerStatus[] }) {
+  const { t, lang } = useI18n();
+  return (
+    <Section title={t('status.foryou')} tip={t('status.foryou_info')}>
+      <ul>
+        {viewers.map((v) => {
+          const failed = v.error && (!v.at || v.error.at > v.at);
+          const h: Health = failed ? 'error' : v.at ? 'ok' : 'idle';
+          const label = v.name ?? `#${v.profile}`;
+          return (
+            <li key={v.id} className="flex items-center gap-3 py-3 border-b border-gray-200 dark:border-white/[0.07] last:border-b-0">
+              <span className={`w-2 h-2 rounded-full shrink-0 ${DOT[h]}`} />
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center gap-2 min-w-0">
+                  <span className="text-[14px] text-gray-900 dark:text-white truncate">{label}</span>
+                  {v.email && <span className="text-[13px] text-gray-500 dark:text-gray-400 truncate">{v.email}</span>}
+                  {failed && <InfoTip label={label}>{v.error!.error === 'auth' ? t('status.foryou_auth') : v.error!.error}</InfoTip>}
+                </p>
+                <p className="text-[13px] text-gray-500 dark:text-gray-400 truncate">
+                  {v.at
+                    ? [
+                        t('status.foryou_seeds', { n: v.seeds ?? 0, l: v.library ?? 0 }),
+                        t('status.foryou_picks', { m: v.picks?.movie ?? 0, s: v.picks?.series ?? 0 }),
+                        t('status.foryou_because', { n: (v.because?.movie ?? 0) + (v.because?.series ?? 0) }),
+                        ago(v.at, lang),
+                      ].join(' · ')
+                    : v.queued ? t('status.foryou_queued') : failed ? ago(v.error!.at, lang) : t('status.foryou_never')}
+                </p>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </Section>
   );
 }
@@ -328,6 +366,7 @@ export default function Status() {
             ))}
           </ul>
         </Section>
+        {status.viewers && status.viewers.length > 0 && <ForYouStatus viewers={status.viewers} />}
         {status.ai && <AiLog actions={status.ai} profiles={status.profiles.length} />}
         </div>
       </div>

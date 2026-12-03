@@ -7,7 +7,7 @@ import { log } from '../log.ts';
 import { recordCatalog, StaleData } from '../status.ts';
 import { catalogKey, typeFromId, type ResolvedCatalog } from '../profile/resolve.ts';
 import type { LoadedProfile } from '../profile/store.ts';
-import { forYouRefs } from '../foryou/index.ts';
+import { forYouRefs, forYouResult } from '../foryou/index.ts';
 import { listAnimeAiring } from '../sources/anime.ts';
 import { listAddon } from '../sources/addon.ts';
 import { listChart } from '../sources/chart.ts';
@@ -60,7 +60,7 @@ async function listSource(p: LoadedProfile, c: ResolvedCatalog, ctx: Ctx, offset
     case 'chart': return slice(await listChart(s.service, s.region, c.type, ctx));
     case 'addon': return slice(await listAddon(s, c.type));
     case 'list': return slice(listItems(s.items, c.type));
-    case 'foryou': return slice(ctx.viewer ? forYouRefs(ctx.viewer, c.type) : []);
+    case 'foryou': return slice(ctx.viewer ? forYouRefs(ctx.viewer, c.type, s.because) : []);
     case 'search': return [];
     case 'merged': return slice(await mergedPool(p, c, ctx));
   }
@@ -206,7 +206,8 @@ export async function getCatalog(p: LoadedProfile, type: string, id: string, ext
 
   const v = who ? `:v=${who}` : '';
   const base = `${p.slug}:${p.updatedAt}:${type}:${id}:${genre ?? ''}:${skip}${v}`;
-  const key = `cat:${base}:${shuffleSeed(c)}`;
+  // Personal rows follow the viewer's daily picks at once (row names in its manifest change with them).
+  const key = `cat:${base}:${shuffleSeed(c)}${who ? `:${forYouResult(who)?.at ?? 0}` : ''}`;
   const lastGood = `lg:${p.slug}:${type}:${id}:${genre ?? ''}:${skip}${v}`;
   try {
     return await cached<MetaPreview[]>(key, { ttl: config.catalogTtl, swr: 4, reject: (v) => v.length === 0 && skip === 0 }, async () => {

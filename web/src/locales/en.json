@@ -156,6 +156,10 @@
     "tvdb": "Metadata provided by"
   },
   "editor": {
+    "foryou_row": "Row",
+    "because_n": "Because you watched… {n}",
+    "preview_as": "Preview as",
+    "preview_as_hint": "For you rows differ for each Nuvio profile: choose which one the editor previews show (remembered in this browser). Because you watched rows take a recently watched title every day and put it in the name.",
     "new_title": "New row",
     "edit_title": "Edit row",
     "type": "Type",
@@ -338,6 +342,14 @@
     "tvdb_hint": "API key (project). Episodes from TVDB, chosen in Profile."
   },
   "status": {
+    "foryou": "For you",
+    "foryou_info": "Nuvio profiles with their own addon URL. Picks are computed once a day from the watch history and a sample of the library, only for profiles that opened the rows in the last 7 days.",
+    "foryou_seeds": "{n} seeds ({l} from the library)",
+    "foryou_picks": "{m} movies, {s} series",
+    "foryou_because": "{n} Because you watched",
+    "foryou_auth": "Nuvio sign-in expired: sign in again in Settings → Nuvio",
+    "foryou_queued": "Computing",
+    "foryou_never": "Never computed",
     "title": "Status",
     "since": "Server started {x}",
     "setup": "Getting started",

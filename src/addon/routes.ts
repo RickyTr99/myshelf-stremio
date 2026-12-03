@@ -6,7 +6,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { config } from '../config.ts';
 import { coversDir } from './billboard.ts';
 import { loadProfile } from '../profile/store.ts';
-import { buildCollections, buildManifest } from './manifest.ts';
+import { buildCollections, buildManifest, personalNames } from './manifest.ts';
 import { getCatalog, type CatalogExtra } from './catalog.ts';
 import { applyCovers, folderCoversQuick } from './covers.ts';
 import { getMeta } from '../meta/index.ts';
@@ -64,7 +64,8 @@ export function addonRoutes(app: FastifyInstance): void {
     if (!p) return notFound(reply);
     recordClient(p.slug, 'manifest', req.headers['user-agent']);
     reply.header('Cache-Control', 'max-age=300');
-    return buildManifest(p, !!viewerOf(req.params.viewer));
+    const viewer = viewerOf(req.params.viewer);
+    return buildManifest(p, viewer ? await personalNames(p, viewer) : undefined);
   };
   for (const url of both('/manifest.json')) app.get(url, manifest);
 

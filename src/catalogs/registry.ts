@@ -222,6 +222,7 @@ export function resolveBuiltin(id: string, language: string): Builtin | undefine
   const stem = m[1];
   const B = (name: string, source: SourceDef): Builtin => ({ type, name, source });
   const b = (key: string) => t(language, `builtin.${key}`);
+  let x0: RegExpExecArray | null;
 
   // TMDB lists
   switch (stem) {
@@ -241,6 +242,10 @@ export function resolveBuiltin(id: string, language: string): Builtin | undefine
     case 'tmdb_all': return B(b('all'), discover(type, { sort_by: 'popularity.desc' }));
     case 'anime_airing': return tv ? B(b('anime_airing'), { kind: 'anime_airing', days: 7 }) : undefined;
     case 'foryou': return B(b('foryou'), { kind: 'foryou' });
+  }
+  if ((x0 = /^foryou_because_([1-3])$/.exec(stem))) {
+    const n = Number(x0[1]);
+    return B(t(language, 'builtin.because', String(n)), { kind: 'foryou', because: n });
   }
 
   let x: RegExpExecArray | null;
@@ -334,6 +339,7 @@ const VARIANTS = ['', '_latest', '_toprated'];
 export function listBuiltins(language: string): BuiltinEntry[] {
   const stems: [Family, string][] = [
     ['foryou', 'foryou'],
+    ...[1, 2, 3].map((n): [Family, string] => ['foryou', `foryou_because_${n}`]),
     ...TMDB_LISTS.map((l): [Family, string] => ['tmdb', `tmdb_${l}`]),
     ['anime', 'anime_airing'],
     ...TRAKT_LISTS.map((l): [Family, string] => ['trakt', `trakt_${l}`]),

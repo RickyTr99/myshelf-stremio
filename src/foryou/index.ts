@@ -1,18 +1,19 @@
 // "For you" rows: titles picked from a Nuvio profile's watch history (src/foryou/score.ts), one set per viewer.
 // Never computed while a client waits: a request reads the last result and, if it is missing or old, queues a
-// refresh; viewers whose apps asked for rows lately are refreshed every REFRESH_HOURS in the background.
+// refresh; viewers whose apps asked for rows lately are refreshed once a day in the background. The day's draw (library
+// sample, "Because you watched" seeds) changes with each refresh.
 import { cacheGet, cacheSet } from '../cache.ts';
 import { findTmdbId } from '../enrich.ts';
 import { log } from '../log.ts';
-import { NuvioError, nuvioAccounts, nuvioHistory, type WatchHistory } from '../nuvio.ts';
+import { NuvioError, nuvioAccounts, nuvioHistory, nuvioProfiles, type WatchHistory } from '../nuvio.ts';
 import { tmdbGet, tmdbType } from '../sources/tmdb.ts';
 import type { Kind, Ref } from '../types.ts';
 import { mapLimit } from '../util/async.ts';
 import { isoDate } from '../util/dates.ts';
-import { pickSeeds, scoreCandidates, type Pick, type SeedLists, type TmdbHit } from './score.ts';
+import { becauseSeeds, pickSeeds, scoreCandidates, type Pick, type SeedLists, type TmdbHit } from './score.ts';
 import { activeViewers, getViewer, listViewers } from './viewers.ts';
 
-export const REFRESH_HOURS = 6;
+export const REFRESH_HOURS = 24;
 /** History titles mapped to TMDB to leave them out (the most recent ones; older ones rarely come up again). */
 const EXCLUDE_MAX = 400;
 /** A result stays usable this long without a refresh (the viewer stopped using the app, or Nuvio is down). */
@@ -20,16 +21,30 @@ const KEEP_DAYS = 14;
 /** After a failed refresh, wait this long before trying the same viewer again. */
 const RETRY_MS = 30 * 60_000;
 
+/** A "Because you watched" row: the seed (TMDB ID) and the titles it suggests. */
+export interface Because { seed: number; picks: Pick[] }
+
 export interface ForYou {
   at: number;
   movie: Pick[];
   series: Pick[];
-  /** History size and seeds used, for the Status page. */
+  /** "Because you watched" rows of the day, in order (row 1 = first). */
+  because?: Record<Kind, Because[]>;
+  /** History size and seeds used (from the library among them), for the Status page. */
   watched: number;
   seeds: number;
+  library?: number;
+  /** The Nuvio profile's name when last refreshed (Status page, editor previews). */
+  name?: string;
 }
 
+/** Titles in a "Because you watched" row. */
+const BECAUSE_MAX = 40;
+
 const resultKey = (viewer: string) => `fy:${viewer}`;
+
+/** Missing, a day old, or computed before "Because you watched" rows existed. */
+const due = (r: ForYou | undefined, now = Date.now()) => !r || !r.because || now - r.at > REFRESH_HOURS * 3600_000;
 
 export function forYouResult(viewer: string): ForYou | undefined {
   return cacheGet<ForYou>(resultKey(viewer))?.value;
@@ -40,11 +55,17 @@ const failed = new Map<string, { at: number; error: string }>();
 /** Last refresh error of a viewer (in memory), e.g. its Nuvio session expired. */
 export const forYouError = (viewer: string) => failed.get(viewer);
 
-/** References for a viewer's "For you" row (empty until the first refresh is done). */
-export function forYouRefs(viewer: string, type: Kind): Ref[] {
+/** References for a viewer's "For you" row, or its "Because you watched" row `because` (empty until the first refresh). */
+export function forYouRefs(viewer: string, type: Kind, because?: number): Ref[] {
   const r = forYouResult(viewer);
-  if (!r || Date.now() - r.at > REFRESH_HOURS * 3600_000) queueRefresh(viewer);
-  return (r?.[type] ?? []).map((p) => ({ type, tmdb: p.tmdb }));
+  if (due(r)) queueRefresh(viewer);
+  const picks = because ? r?.because?.[type][because - 1]?.picks : r?.[type];
+  return (picks ?? []).map((p) => ({ type, tmdb: p.tmdb }));
+}
+
+/** The seed of a viewer's "Because you watched" row (TMDB ID), if it has one today. */
+export function becauseSeed(viewer: string, type: Kind, because: number): number | undefined {
+  return forYouResult(viewer)?.because?.[type][because - 1]?.seed;
 }
 
 /** IMDb or TMDB ID as stored by the apps → TMDB ID (other IDs, e.g. kitsu:…, are skipped). */
@@ -83,24 +104,36 @@ const hits = (type: Kind, tmdb: number, list: 'recommendations' | 'similar') =>
       return [] as TmdbHit[];
     });
 
-/** Compute a viewer's picks from its history (exported for tests). */
-export async function computeForYou(h: WatchHistory, now = Date.now()): Promise<ForYou> {
-  const seeds = pickSeeds(h, now);
-  const exclude = await excluded(h);
+/**
+ * Compute a viewer's picks from its history (exported for tests). `salt` sets the day's draw: the same salt gives
+ * the same library sample and "Because you watched" seeds.
+ */
+export async function computeForYou(h: WatchHistory, now = Date.now(), salt = ''): Promise<ForYou> {
   const today = isoDate(new Date(now));
-  const out: ForYou = { at: now, movie: [], series: [], watched: h.watched.length, seeds: seeds.length };
+  const seeds = pickSeeds(h, now, `${today}:${salt}`);
+  const exclude = await excluded(h);
+  const out: ForYou = {
+    at: now, movie: [], series: [], because: { movie: [], series: [] },
+    watched: h.watched.length, seeds: seeds.length, library: seeds.filter((s) => s.from === 'library').length,
+  };
   for (const type of ['movie', 'series'] as const) {
     const mine = seeds.filter((s) => s.type === type);
-    const lists = (await mapLimit(mine, 4, async (s): Promise<SeedLists | undefined> => {
+    const byId = new Map<string, SeedLists>();
+    await mapLimit(mine, 4, async (s) => {
       const tmdb = await toTmdb(s.id, type);
-      if (!tmdb) return undefined;
+      if (!tmdb) return;
       exclude[type].add(tmdb);
       const recommendations = await hits(type, tmdb, 'recommendations');
       // Similar titles only stand in for missing recommendations (see scoreCandidates).
       const similar = recommendations.length < 10 ? await hits(type, tmdb, 'similar') : [];
-      return { tmdb, weight: s.weight, recommendations, similar };
-    })).filter((x): x is SeedLists => !!x);
+      byId.set(s.id, { tmdb, weight: s.weight, recommendations, similar });
+    });
+    const lists = mine.map((s) => byId.get(s.id)).filter((x): x is SeedLists => !!x);
     out[type] = scoreCandidates(lists, exclude[type], today);
+    out.because![type] = becauseSeeds(mine.filter((s) => byId.has(s.id)), type, `${today}:${salt}`)
+      .map((s) => byId.get(s.id)!)
+      .map((l) => ({ seed: l.tmdb, picks: scoreCandidates([{ ...l, weight: 1 }], exclude[type], today, BECAUSE_MAX) }))
+      .filter((b) => b.picks.length > 0);
   }
   return out;
 }
@@ -115,7 +148,9 @@ export async function refreshForYou(viewerId: string): Promise<ForYou | undefine
   }
   try {
     const started = Date.now();
-    const r = await computeForYou(await nuvioHistory(v.account, v.profile));
+    const r = await computeForYou(await nuvioHistory(v.account, v.profile), Date.now(), viewerId);
+    const name = await nuvioProfiles(v.account).then((ps) => ps.find((p) => p.index === v.profile)?.name, () => undefined);
+    if (name) r.name = name;
     cacheSet(resultKey(viewerId), r, KEEP_DAYS * 86400);
     failed.delete(viewerId);
     log.info(`for you: viewer refreshed (${r.watched} watched, ${r.seeds} seeds, ${r.movie.length}+${r.series.length} picks) in ${((Date.now() - started) / 1000).toFixed(1)}s`);
@@ -155,7 +190,7 @@ export function refreshDue(now = Date.now()): number {
   let n = 0;
   for (const v of activeViewers(7, now)) {
     const r = forYouResult(v.id);
-    if (!r || now - r.at > REFRESH_HOURS * 3600_000) {
+    if (due(r, now)) {
       queueRefresh(v.id);
       n++;
     }
@@ -168,8 +203,47 @@ export function startForYou(): void {
   setInterval(() => refreshDue(), 30 * 60_000).unref();
 }
 
-/** Viewer for editor previews: the one that asked last among those with picks. */
-export function previewViewer(): string | undefined {
+/** Viewer for editor previews: the one chosen (if it has picks), else the one that asked last among those with picks. */
+export function previewViewer(chosen?: string): string | undefined {
+  if (chosen && getViewer(chosen) && forYouResult(chosen)) return chosen;
   const all = listViewers().filter((v) => forYouResult(v.id));
   return all.sort((a, b) => (b.seenAt ?? 0) - (a.seenAt ?? 0))[0]?.id;
+}
+
+export interface ViewerStatus {
+  id: string;
+  account: string;
+  email?: string;
+  profile: number;
+  name?: string;
+  seenAt?: number;
+  at?: number;
+  watched?: number;
+  seeds?: number;
+  library?: number;
+  picks?: { movie: number; series: number };
+  because?: { movie: number; series: number };
+  error?: { at: number; error: string };
+  queued: boolean;
+}
+
+/** Every viewer with its last result and error, for the Status page and the editor's preview picker. */
+export function viewersStatus(): ViewerStatus[] {
+  const emails = new Map(nuvioAccounts().map((a) => [a.id, a.email]));
+  return listViewers().map((v) => {
+    const r = forYouResult(v.id);
+    const err = failed.get(v.id);
+    return {
+      id: v.id, account: v.account, profile: v.profile, queued: queue.has(v.id),
+      ...(emails.has(v.account) ? { email: emails.get(v.account) } : {}),
+      ...(v.seenAt ? { seenAt: v.seenAt } : {}),
+      ...(r ? {
+        at: r.at, watched: r.watched, seeds: r.seeds, library: r.library ?? 0,
+        picks: { movie: r.movie.length, series: r.series.length },
+        because: { movie: r.because?.movie.length ?? 0, series: r.because?.series.length ?? 0 },
+        ...(r.name ? { name: r.name } : {}),
+      } : {}),
+      ...(err ? { error: err } : {}),
+    };
+  });
 }
