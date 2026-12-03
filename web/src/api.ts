@@ -22,7 +22,14 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     headers: init.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
   });
-  const data = (await res.json().catch(() => ({}))) as { error?: string };
+  // A body cut off (the connection dropped, e.g. the phone coming back from another app) is an error, never an empty answer.
+  let data: { error?: string };
+  try {
+    data = (await res.json()) as { error?: string };
+  } catch {
+    if (res.ok) throw new ApiError(0, 'bad response');
+    data = {};
+  }
   if (!res.ok) {
     // A wrong password at login, or when changing the account, is not an expired session.
     if (res.status === 401 && !path.startsWith('/login') && !path.startsWith('/account')) listeners.forEach((fn) => fn());

@@ -40,12 +40,14 @@ export interface ProfileDraft {
 }
 
 const savedOf = (d: ProfileDetail): HomeDraft => ({ catalogs: d.profile.catalogs, collections: d.profile.collections ?? [] });
+/** A remembered copy that is really a profile (memo.ts keeps only good answers, but a page must never break on one). */
+const usable = (d: ProfileDetail | undefined): ProfileDetail | null => (d && Array.isArray(d.profile?.catalogs) ? d : null);
 
 export function useProfileDraft(): ProfileDraft {
   const { t } = useI18n();
   const { current, list, error: listError, reload: reloadList } = useProfiles();
   // Shown at once from the last copy (memo.ts); the fresh one replaces it, and the draft only if the saved profile changed.
-  const [detail, setDetail] = useState<ProfileDetail | null>(() => (current ? peek<ProfileDetail>(`/profiles/${current.slug}`) ?? null : null));
+  const [detail, setDetail] = useState<ProfileDetail | null>(() => (current ? usable(peek<ProfileDetail>(`/profiles/${current.slug}`)) : null));
   const [draft, setDraft] = useState<HomeDraft>(() => (detail ? savedOf(detail) : { catalogs: [], collections: [] }));
   const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -70,7 +72,7 @@ export function useProfileDraft(): ProfileDraft {
     setRemote(null);
     setSaveError(null);
     const path = `/profiles/${current.slug}`;
-    const cached = peek<ProfileDetail>(path);
+    const cached = usable(peek<ProfileDetail>(path));
     if (cached && shownRef.current?.slug !== current.slug) {
       setDetail(cached);
       setDraft(savedOf(cached));
