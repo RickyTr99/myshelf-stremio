@@ -222,6 +222,15 @@ test('builtins list resolves every entry once, in the profile language', async (
   assert.equal(catalogs.find((c) => c.id === 'tmdb_now_playing_movies')?.name, 'Al cinema');
   assert.ok(!catalogs.some((c) => c.id === 'tmdb_now_playing_series'));
   assert.ok(services.some((s) => s.key === 'netflix'));
+
+  // One predefined catalog's source, for "Customize".
+  const one = await app.inject({ url: '/api/profiles/builtins/builtins/genre_action_movies', headers: { cookie } });
+  const b = one.json() as { type: string; source: { kind: string; path: string; params: Record<string, unknown> } };
+  assert.equal(b.type, 'movie');
+  assert.equal(b.source.kind, 'tmdb');
+  assert.equal(b.source.path, '/discover/movie');
+  assert.equal(b.source.params.with_genres, '28');
+  assert.equal((await app.inject({ url: '/api/profiles/builtins/builtins/nope_movies', headers: { cookie } })).statusCode, 404);
 });
 
 test('changing the account needs the current password and ends the other sessions', async () => {
