@@ -50,7 +50,7 @@ const router = createBrowserRouter([
           { path: '/details', element: <DetailsRedirect /> },
           { path: '/status', element: <Status /> },
           { path: '/install', element: <Install /> },
-          { path: '/settings', element: <Navigate to="/settings/profile" replace /> },
+          { path: '/settings', element: <Navigate to="/settings/general" replace /> },
           { path: '/settings/:section', element: <Settings /> },
           { path: '*', element: <Navigate to="/home" replace /> },
         ],
