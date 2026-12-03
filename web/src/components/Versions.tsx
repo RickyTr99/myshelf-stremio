@@ -1,12 +1,13 @@
-// Version history of the current profile (Settings → Versions): who saved each earlier state and when, and restoring
+// Version history of the current profile (Settings → Profiles, the button on each profile): who saved each earlier state and when, and restoring
 // one. A restore is a save too: it can be undone from the same list.
 import { useCallback, useEffect, useState } from 'react';
-import { FileText, FileUp, Loader2, Pencil, RotateCcw, Sparkles, Terminal, type LucideIcon } from 'lucide-react';
+import { FileText, FileUp, Loader2, Pencil, RotateCcw, Sparkles, Terminal, X, type LucideIcon } from 'lucide-react';
 import { ApiError, api } from '../api';
 import { useI18n } from '../i18n';
 import { useProfiles } from '../profiles';
 import { ago } from '../time';
-import { BTN_SECONDARY } from '../ui';
+import { BTN_GHOST, BTN_SECONDARY } from '../ui';
+import { Modal } from './Modal';
 import { ConfirmPopover } from './ConfirmPopover';
 import { FIELD_LIST } from './Field';
 import { InfoTip } from './InfoTip';
@@ -89,26 +90,48 @@ function Entry({ v, notes, busy, onRestore }: { v: Version; notes: string[]; bus
   );
 }
 
-export function Versions() {
+/** The versions of one profile, in a popup opened from its row in Settings → Profiles. */
+export function VersionsModal({ slug, name, onClose }: { slug: string; name: string; onClose: () => void }) {
   const { t } = useI18n();
-  const { current, reload } = useProfiles();
+  return (
+    <Modal size="lg" onClose={onClose}>
+      {({ close }) => (
+        <>
+          <header className="flex items-center gap-3 px-5 sm:px-6 pt-5 pb-3">
+            <h2 className="flex-1 min-w-0 font-display text-xl font-medium text-white truncate">{t('versions.title')} · {name}</h2>
+            <button type="button" onClick={close} aria-label={t('common.close')} className={`${BTN_GHOST} -mr-2`}>
+              <X size={20} />
+            </button>
+          </header>
+          <div className="flex-1 overflow-y-auto px-5 sm:px-6 pb-5">
+            <Versions slug={slug} />
+          </div>
+        </>
+      )}
+    </Modal>
+  );
+}
+
+function Versions({ slug }: { slug: string }) {
+  const { t } = useI18n();
+  const { reload } = useProfiles();
   const [data, setData] = useState<VersionList | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
 
   const load = useCallback(() => {
-    if (!current) return;
-    api<VersionList>(`/profiles/${current.slug}/versions`).then(setData).catch(() => setError(true));
-  }, [current]);
+    api<VersionList>(`/profiles/${slug}/versions`).then(setData).catch(() => setError(true));
+  }, [slug]);
   useEffect(load, [load]);
 
-  if (!current || !data) return null;
+  if (!data) return error ? <p className="text-sm text-red-400">{t('common.error')}</p> : <Loader2 size={16} className="animate-spin text-gray-400" />;
   const restore = async (id: number) => {
     setBusy(true);
     setError(false);
     try {
-      await api(`/profiles/${current.slug}/versions/${id}/restore`, { method: 'POST', body: { updatedAt: data.updatedAt } });
+      await api(`/profiles/${slug}/versions/${id}/restore`, { method: 'POST', body: { updatedAt: data.updatedAt } });
       reload();
+      load();
     } catch (e) {
       // Saved meanwhile somewhere else: the list is read again, nothing restored.
       if (e instanceof ApiError && e.status === 409) load();

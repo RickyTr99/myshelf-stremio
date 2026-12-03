@@ -284,7 +284,6 @@
     "delete_last": "This is the only profile: create another one before deleting it.",
     "delete_confirm": "Delete \"{x}\"? Clients using it will lose its rows.",
     "section_details": "Titles",
-    "section_services": "Services",
     "section_search": "Search",
     "section_keys": "API keys",
     "section_app": "App",
@@ -562,7 +561,7 @@
     "can_nuvio": "Send to Nuvio",
     "cannot_keys": "Keys and accounts",
     "cannot_delete": "Delete profiles",
-    "edit_info": "Rows, collections, folders and profile settings. Every change can be undone from Settings → Versions.",
+    "edit_info": "Rows, collections, folders and profile settings. Every change can be undone from Settings → Profiles → Versions.",
     "keys_info": "API keys, editor username and password, Nuvio account logins: never visible to or changeable by the AI.",
     "allow": "Allow",
     "expired": "Request expired or not valid: start again from the client."

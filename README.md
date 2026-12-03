@@ -195,11 +195,11 @@ ID, so merged rows and collections still work.
 
 ## AI access (MCP)
 
-Off by default: turn it on in **Settings → Services → AI**. An MCP client such as Claude can then read and edit your profiles.
+Off by default: turn it on in **Settings → AI**. An MCP client such as Claude can then read and edit your profiles.
 You can ask things like "add a row of Korean thrillers from 2000 on", "make a Studio Ghibli collection", "move the
 anime rows up", "undo that" or "send it to Nuvio".
 
-Changes are saved right away and kept in the version history (Settings → Versions), so you can roll them
+Changes are saved right away and kept in the version history (Settings → Profiles, versions button), so you can roll them
 back there or ask the assistant to. It can't see API keys, the editor account or Nuvio logins, and it can't delete
 profiles. **Status** lists what it did recently.
 

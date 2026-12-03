@@ -13,6 +13,10 @@ export const BTN_PRIMARY =
 export const BTN_SECONDARY =
   'btn-key inline-flex items-center justify-center gap-2 h-9 px-3.5 rounded-lg text-[13.5px] font-medium text-gray-700 dark:text-gray-100 disabled:opacity-50 transition-[background-color,box-shadow,transform] duration-150 active:translate-y-px';
 
+/** Square icon button with the key surface (row actions that stay visible). */
+export const BTN_ICON =
+  'btn-key inline-flex items-center justify-center shrink-0 w-9 h-9 rounded-lg text-gray-200 disabled:opacity-50 transition-[background-color,box-shadow,transform] duration-150 active:translate-y-px [&_svg]:shrink-0';
+
 /** Round icon button without a background until hovered (row actions). */
 export const BTN_GHOST =
   'press inline-flex items-center justify-center shrink-0 w-9 h-9 rounded-lg text-gray-400 dark:text-gray-500 hover:text-gray-800 dark:hover:text-gray-100 hover:bg-black/5 dark:hover:bg-white/[0.06] disabled:opacity-50';
