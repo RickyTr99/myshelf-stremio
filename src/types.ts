@@ -33,8 +33,8 @@ export type SourceDef =
   | { kind: 'tmdb'; path: string; params?: TmdbParams; maxItems?: number }
   /** Union of TMDB collections (franchises), sorted by release date. */
   | { kind: 'tmdb_collections'; ids: number[] }
-  /** Trakt list endpoint, e.g. /movies/watched/weekly. Needs TRAKT_CLIENT_ID. */
-  | { kind: 'trakt'; path: string; maxItems?: number }
+  /** Trakt list endpoint, e.g. /movies/watched/weekly, with optional filters (genres, years, languages, ratings). Needs TRAKT_CLIENT_ID. */
+  | { kind: 'trakt'; path: string; params?: Record<string, string>; maxItems?: number }
   /** MDBList list by numeric ID. Needs MDBLIST_API_KEY. */
   | { kind: 'mdblist'; listId: number }
   /** Anime with an episode aired in the last `days` days (AniList). */

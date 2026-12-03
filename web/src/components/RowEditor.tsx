@@ -1,7 +1,7 @@
 // Popup to create a row or edit one: source, name, options, and a live preview of the row as edited.
 // Nothing is saved here: "Apply" puts the row in the page's draft, saved with the rest of the home.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Pencil, Plus, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Pencil, Plus, RotateCcw, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { api, type Builtins, type CatalogDef, type Family, type Kind } from '../api';
 import { useI18n } from '../i18n';
 import { BTN_GHOST, BTN_PRIMARY, BTN_SECONDARY, CHIP, INPUT, LABEL } from '../ui';
@@ -13,6 +13,7 @@ import { Modal } from './Modal';
 import { ListEditor, parseListText } from './ListEditor';
 import { PosterStrip } from './PosterStrip';
 import { Toggle } from './Toggle';
+import { TraktFilters } from './TraktFilters';
 
 interface AddonCatalog { id: string; type: string; name: string }
 
@@ -208,6 +209,7 @@ interface Form {
   tmdbParams: [string, string][];
   maxItems: string;
   traktPath: string;
+  traktParams: Record<string, string>;
   mdblistId: string;
   collectionIds: string;
   animeDays: string;
@@ -238,6 +240,7 @@ function initialForm(def?: CatalogDef): Form {
     tmdbParams: kind === 'tmdb' && s.params && typeof s.params === 'object' ? Object.entries(s.params).map(([k, v]) => [k, String(v)]) : [],
     maxItems: typeof s.maxItems === 'number' ? String(s.maxItems) : '',
     traktPath: kind === 'trakt' && typeof s.path === 'string' ? s.path : '',
+    traktParams: kind === 'trakt' && s.params && typeof s.params === 'object' ? Object.fromEntries(Object.entries(s.params).map(([k, v]) => [k, String(v)])) : {},
     mdblistId: mdb ? mdb[1]! : typeof s.listId === 'number' ? String(s.listId) : '',
     collectionIds: Array.isArray(s.ids) ? s.ids.join(', ') : '',
     animeDays: typeof s.days === 'number' ? String(s.days) : '7',
@@ -267,8 +270,11 @@ function buildSource(f: Form): CatalogDef['source'] | undefined {
       const max = positiveInt(f.maxItems);
       return { kind: 'tmdb', path: f.tmdbPath.trim(), ...(Object.keys(params).length ? { params } : {}), ...(max ? { maxItems: max } : {}) };
     }
-    case 'trakt':
-      return f.traktPath.startsWith('/') ? { kind: 'trakt', path: f.traktPath.trim() } : undefined;
+    case 'trakt': {
+      if (!f.traktPath.startsWith('/')) return undefined;
+      const params = Object.fromEntries(Object.entries(f.traktParams).filter(([, v]) => v.trim()));
+      return { kind: 'trakt', path: f.traktPath.trim(), ...(Object.keys(params).length ? { params } : {}) };
+    }
     case 'mdblist': {
       const id = positiveInt(f.mdblistId);
       return id ? { kind: 'mdblist', listId: id } : undefined;
@@ -421,28 +427,36 @@ export function RowEditor({
       // A predefined row has no name of its own: the new source starts from the predefined one.
       ...(k !== 'builtin' && !x.name.trim() && editingBuiltin ? { name: editingBuiltin } : {}),
     }));
-  // "Customize": the predefined catalog's own filters become an editable TMDB row (same ID and place).
-  const customizable = f.kind === 'builtin' && builtins?.catalogs.find((b) => b.id === f.builtinId && b.type === f.type)?.kind === 'tmdb';
+  // "Customize": the predefined catalog's own source becomes an editable row of its kind (same ID and place);
+  // "Back to predefined" undoes it.
+  const presetKind = builtins?.catalogs.find((b) => b.id === f.builtinId && b.type === f.type)?.kind;
+  const customizable = f.kind === 'builtin' && (SOURCE_KINDS as readonly string[]).includes(presetKind ?? '') && presetKind !== 'builtin';
   const [customizing, setCustomizing] = useState(false);
   const customize = () => {
     setCustomizing(true);
-    api<{ name: string; source: { kind: string; path?: string; params?: Record<string, unknown>; maxItems?: number } }>(
-      `/profiles/${slug}/builtins/${encodeURIComponent(f.builtinId)}`,
-    )
+    api<{ name: string; source: CatalogDef['source'] }>(`/profiles/${slug}/builtins/${encodeURIComponent(f.builtinId)}`)
       .then(({ name, source: s }) => {
-        if (s.kind !== 'tmdb' || !s.path) return;
+        const g = initialForm({ id: f.builtinId, type: f.type, name: '', source: s });
         setF((x) => ({
           ...x,
-          kind: 'tmdb',
+          kind: g.kind,
           name: x.name.trim() || name,
-          tmdbPath: s.path!,
-          tmdbParams: Object.entries(s.params ?? {}).map(([k, v]) => [k, String(v)]),
-          maxItems: s.maxItems ? String(s.maxItems) : '',
+          tmdbPath: g.tmdbPath,
+          tmdbParams: g.tmdbParams,
+          maxItems: g.maxItems,
+          traktPath: g.traktPath,
+          traktParams: g.traktParams,
+          collectionIds: g.collectionIds,
+          animeDays: g.animeDays,
+          service: g.service,
         }));
       })
       .catch(() => {})
       .finally(() => setCustomizing(false));
   };
+  const restorable = Boolean(editing && f.kind !== 'builtin' && builtinName(editing.id, editing.type));
+  const restore = () =>
+    setF((x) => ({ ...x, kind: 'builtin', builtinId: editing!.id, name: x.name.trim() === builtinName(editing!.id, editing!.type) ? '' : x.name }));
   const memberDef = (id: string): CatalogDef | undefined =>
     others.find((c) => c.id === id && c.type === f.type) ??
     (builtinName(id, f.type) !== undefined ? { id, type: f.type, name: '', home: false, source: { kind: 'builtin' } } : undefined);
@@ -515,6 +529,16 @@ export function RowEditor({
                 </Field>
               )}
 
+              {restorable && (
+                <Field label={t('editor.preset')} hint={t('editor.restore_hint')}>
+                  <span className="text-sm text-gray-500 dark:text-gray-400">{builtinName(editing!.id, editing!.type)}</span>
+                  <button type="button" className={BTN_SECONDARY} onClick={restore}>
+                    <RotateCcw size={15} />
+                    {t('editor.restore')}
+                  </button>
+                </Field>
+              )}
+
               {f.kind === 'tmdb' && (
                 <>
                   <Field label={t('editor.list')}>
@@ -550,6 +574,7 @@ export function RowEditor({
                       <input className={`${INPUT} font-mono`} value={f.traktPath} placeholder="/users/…/lists/…/items" onChange={(e) => set('traktPath', e.target.value)} />
                     </Field>
                   )}
+                  {traktList !== 'custom' && <TraktFilters type={f.type} params={f.traktParams} onChange={(p) => set('traktParams', p)} />}
                 </>
               )}
 

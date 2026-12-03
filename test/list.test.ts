@@ -41,3 +41,28 @@ test('list source: titles in the given order, tt and tmdb: both enriched', async
     f.restore();
   }
 });
+
+test('trakt source: filters checked and sent as query parameters', async () => {
+  const { setKey } = await import('../src/secrets.ts');
+  const { listTrakt } = await import('../src/sources/trakt.ts');
+  const trakt = (params: unknown): Profile => ({
+    name: 'T', language: 'en-US', region: 'US',
+    catalogs: [{ id: 'trakt_most_watched_movies', type: 'movie', name: 'W', source: { kind: 'trakt', path: '/movies/watched/weekly', params } as SourceDef }],
+  });
+  assert.doesNotThrow(() => validateProfile(trakt({ genres: 'horror,thriller', years: '2015-2026' })));
+  for (const bad of [[], 'horror', { genres: ['horror'] }]) assert.throws(() => validateProfile(trakt(bad)), ProfileError);
+
+  setKey('trakt', 'test-client');
+  const f = stubFetch(() => [{ movie: { ids: { tmdb: 1 } } }]);
+  try {
+    const refs = await listTrakt({ path: '/movies/watched/weekly', params: { genres: 'horror', ratings: '70-100', languages: '' } }, 'movie', { language: 'en-US', region: 'US' } as never);
+    assert.equal(refs.length, 1);
+    const url = new URL(f.calls[0]!, 'https://api.trakt.tv');
+    assert.equal(url.searchParams.get('genres'), 'horror');
+    assert.equal(url.searchParams.get('ratings'), '70-100');
+    assert.equal(url.searchParams.has('languages'), false);
+  } finally {
+    f.restore();
+    setKey('trakt', '');
+  }
+});

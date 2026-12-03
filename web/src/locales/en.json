@@ -208,7 +208,11 @@
     "custom": "Custom",
     "catalog": "Catalog",
     "customize": "Customize",
-    "customize_hint": "Copies the predefined catalog's filters into a TMDB row you can edit. Later improvements to the predefined catalog will no longer change it."
+    "customize_hint": "Copies the predefined catalog's filters into a row you can edit. Later improvements to the predefined catalog will no longer change it.",
+    "years": "Years",
+    "restore": "Back to predefined",
+    "restore_hint": "Goes back to the predefined catalog: the filters changed here are lost.",
+    "preset": "Predefined"
   },
   "family": {
     "all": "All",
@@ -567,5 +571,30 @@
     "keys_info": "API keys, editor username and password, Nuvio account logins: never visible to or changeable by the AI.",
     "allow": "Allow",
     "expired": "Request expired or not valid: start again from the client."
+  },
+  "trakt_genre": {
+    "action": "Action",
+    "adventure": "Adventure",
+    "animation": "Animation",
+    "anime": "Anime",
+    "comedy": "Comedy",
+    "crime": "Crime",
+    "documentary": "Documentary",
+    "drama": "Drama",
+    "family": "Family",
+    "fantasy": "Fantasy",
+    "history": "History",
+    "horror": "Horror",
+    "music": "Music",
+    "mystery": "Mystery",
+    "romance": "Romance",
+    "science-fiction": "Science fiction",
+    "sports": "Sports",
+    "superhero": "Superhero",
+    "thriller": "Thriller",
+    "war": "War",
+    "western": "Western",
+    "reality": "Reality",
+    "talk-show": "Talk show"
   }
 }
