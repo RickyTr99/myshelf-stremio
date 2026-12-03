@@ -118,7 +118,10 @@ test('addon URLs: "For you" rows only with a viewer, different per viewer, never
     assert.deepEqual((await ids(`/${sp.token}/v/${v1}/manifest.json`)).catalogs!.filter((c) => !c.id.startsWith('myshelf.')).map((c) => c.id), ['foryou_movies', 'pop']);
     assert.deepEqual((await ids(`/${sp.token}/v/${v1}/catalog/movie/foryou_movies.json`)).metas!.map((m) => m.id), ['tt1', 'tt2']);
     assert.deepEqual((await ids(`/${sp.token}/v/${v2}/catalog/movie/foryou_movies.json`)).metas!.map((m) => m.id), ['tt3']);
-    assert.deepEqual((await ids(`/${sp.token}/catalog/movie/foryou_movies.json`)).metas, []);
+    const none = await app.inject(`/${sp.token}/catalog/movie/foryou_movies.json`);
+    assert.deepEqual(none.json().metas, []);
+    // An empty answer is not kept by the client.
+    assert.equal(none.headers['cache-control'], 'no-store');
     // An unknown viewer: shared rows only, no error.
     assert.deepEqual((await ids(`/${sp.token}/v/AAAAAAAAAAAAAAAA/catalog/movie/pop.json`)).metas!.map((m) => m.id), ['tt50']);
     const cols = (await app.inject(`/${sp.token}/collections.json`)).json<Array<{ folders: Array<{ catalogSources: Array<{ catalogId: string }> }> }>>();

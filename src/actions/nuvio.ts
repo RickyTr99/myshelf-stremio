@@ -2,6 +2,8 @@
 import { buildCollections } from '../addon/manifest.ts';
 import { NuvioError, nuvioAccounts, nuvioPush, nuvioUnshare, type PushProgress, type PushResult } from '../nuvio.ts';
 import { loadProfile } from '../profile/store.ts';
+import { forYouResult, refreshForYou } from '../foryou/index.ts';
+import { viewerFor } from '../foryou/viewers.ts';
 import { collectionsHash, recordCollectionsServed } from '../status.ts';
 import { ActionError } from './errors.ts';
 import { requireProfile } from './profiles.ts';
@@ -63,6 +65,15 @@ export async function sendToNuvio(slug: string, rawTargets: unknown, base: strin
     const err = unshareErrors.get(`${r.account}:${r.profile}`);
     return err && r.ok ? { ...r, unshareError: err } : r;
   });
+  // "For you" picks of profiles that just got their own URL, computed before answering: the app asks for the rows
+  // as soon as the profile is opened, and an empty first answer would stay in its cache.
+  if (lp.catalogs.some((c) => c.source.kind === 'foryou')) {
+    for (const r of results) {
+      if (!r.ok || !r.personal) continue;
+      const v = viewerFor(r.account, r.profile);
+      if (!forYouResult(v)) await refreshForYou(v);
+    }
+  }
   if (results.some((r) => r.ok)) recordCollectionsServed(sp.slug, collectionsHash(buildCollections(lp)));
   return results;
 }

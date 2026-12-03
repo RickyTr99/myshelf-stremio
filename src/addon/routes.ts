@@ -98,7 +98,8 @@ export function addonRoutes(app: FastifyInstance): void {
     if (!metas) return notFound(reply);
     // Short max-age: edits in the editor reach clients within minutes (rows are cached server-side anyway).
     const searching = !!parsed.extra.search;
-    reply.header('Cache-Control', searching ? 'max-age=600' : 'max-age=300, stale-while-revalidate=14400, stale-if-error=604800');
+    // An empty row (e.g. "For you" not computed yet) is not kept by the client: it asks again next time.
+    reply.header('Cache-Control', !metas.length ? 'no-store' : searching ? 'max-age=600' : 'max-age=300, stale-while-revalidate=14400, stale-if-error=604800');
     return { metas };
   };
   for (const url of both('/catalog/:type/*')) app.get(url, catalog);
