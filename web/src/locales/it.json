@@ -206,13 +206,11 @@
     "advanced": "Avanzate",
     "list": "Elenco",
     "custom": "Personalizzato",
-    "catalog": "Catalogo",
     "customize": "Personalizza",
     "customize_hint": "Copia i filtri del catalogo predefinito in una riga da modificare. I miglioramenti futuri del catalogo predefinito non la cambieranno più.",
     "years": "Anni",
     "restore": "Torna al predefinito",
-    "restore_hint": "Torna al catalogo predefinito: i filtri cambiati qui vanno persi.",
-    "preset": "Predefinito"
+    "restore_hint": "Torna al catalogo predefinito: i filtri cambiati qui vanno persi."
   },
   "family": {
     "all": "Tutti",

@@ -503,6 +503,18 @@ export function RowEditor({
                 <Select aria-label={t('editor.source')} className={`${FIELD_CONTROL} !h-[34px]`} value={f.kind} onChange={(v) => pickKind(v as SourceKind)}>
                   {kinds.map((k) => <option key={k} value={k}>{t(`source.${k}`)}</option>)}
                 </Select>
+                {customizable && editing && (
+                  <button type="button" className={`${BTN_SECONDARY} !h-[34px]`} disabled={customizing} onClick={customize} title={t('editor.customize_hint')}>
+                    <SlidersHorizontal size={15} />
+                    {t('editor.customize')}
+                  </button>
+                )}
+                {restorable && (
+                  <button type="button" className={`${BTN_SECONDARY} !h-[34px]`} onClick={restore} title={t('editor.restore_hint')}>
+                    <RotateCcw size={15} />
+                    {t('editor.restore')}
+                  </button>
+                )}
               </div>
             </div>
             <button type="button" onClick={close} aria-label={t('common.close')} className={`${BTN_GHOST} -mr-2`}>
@@ -515,29 +527,7 @@ export function RowEditor({
               <PosterStrip slug={slug} type={previewDef.type} id={previewDef.id} version={0} draft={draft} eager delay={500} size="small" />
             )}
 
-            {(editing || f.kind !== 'builtin') && <FieldList title={t('editor.content')}>
-
-              {editing && f.kind === 'builtin' && (
-                <Field label={t('editor.catalog')} hint={customizable ? t('editor.customize_hint') : undefined}>
-                  <span className="text-sm text-gray-500 dark:text-gray-400">{builtinName(f.builtinId, f.type) ?? f.builtinId}</span>
-                  {customizable && (
-                    <button type="button" className={BTN_SECONDARY} disabled={customizing} onClick={customize}>
-                      <SlidersHorizontal size={15} />
-                      {t('editor.customize')}
-                    </button>
-                  )}
-                </Field>
-              )}
-
-              {restorable && (
-                <Field label={t('editor.preset')} hint={t('editor.restore_hint')}>
-                  <span className="text-sm text-gray-500 dark:text-gray-400">{builtinName(editing!.id, editing!.type)}</span>
-                  <button type="button" className={BTN_SECONDARY} onClick={restore}>
-                    <RotateCcw size={15} />
-                    {t('editor.restore')}
-                  </button>
-                </Field>
-              )}
+            {f.kind !== 'builtin' && <FieldList title={t('editor.content')}>
 
               {f.kind === 'tmdb' && (
                 <>

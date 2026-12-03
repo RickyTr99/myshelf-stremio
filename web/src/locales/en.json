@@ -206,13 +206,11 @@
     "advanced": "Advanced",
     "list": "List",
     "custom": "Custom",
-    "catalog": "Catalog",
     "customize": "Customize",
     "customize_hint": "Copies the predefined catalog's filters into a row you can edit. Later improvements to the predefined catalog will no longer change it.",
     "years": "Years",
     "restore": "Back to predefined",
-    "restore_hint": "Goes back to the predefined catalog: the filters changed here are lost.",
-    "preset": "Predefined"
+    "restore_hint": "Goes back to the predefined catalog: the filters changed here are lost."
   },
   "family": {
     "all": "All",
