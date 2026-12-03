@@ -1,4 +1,4 @@
-import { Loader2 } from 'lucide-react';
+import { Loader2, RotateCcw } from 'lucide-react';
 import { Navigate, Outlet, RouterProvider, createBrowserRouter, useLocation } from 'react-router-dom';
 import Layout from './components/Layout';
 import Authorize from './pages/Authorize';
@@ -11,6 +11,8 @@ import Setup from './pages/Setup';
 import Status from './pages/Status';
 import { ProfilesProvider } from './profiles';
 import { useSession } from './session';
+import { useI18n } from './i18n';
+import { BTN_SECONDARY } from './ui';
 
 /** The editor's pages: the setup wizard first if there is no account yet, then the login. */
 function RequireAuth() {
@@ -31,7 +33,23 @@ function DetailsRedirect() {
   return <Navigate to={`/search${search}`} replace />;
 }
 
+/** Anything that breaks a page: a way back instead of the router's developer screen. */
+function Crash() {
+  const { t } = useI18n();
+  return (
+    <div className="min-h-screen bg-page flex flex-col items-center justify-center gap-4 px-6 text-center">
+      <p className="text-sm text-gray-300">{t('common.error')}</p>
+      <button type="button" className={BTN_SECONDARY} onClick={() => window.location.reload()}>
+        <RotateCcw size={16} /> {t('common.reload')}
+      </button>
+    </div>
+  );
+}
+
 const router = createBrowserRouter([
+  {
+    errorElement: <Crash />,
+    children: [
   { path: '/setup', element: <Setup /> },
   { path: '/login', element: <Login /> },
   {
@@ -55,6 +73,8 @@ const router = createBrowserRouter([
           { path: '*', element: <Navigate to="/home" replace /> },
         ],
       },
+    ],
+  },
     ],
   },
 ]);
