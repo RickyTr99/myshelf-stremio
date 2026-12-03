@@ -1,7 +1,7 @@
 // Nuvio accounts: link (a popup), manage (Settings → Nuvio) and send a profile to Nuvio profiles (Install). The server
 // writes the addon, the collections and the home order through Nuvio's sync API.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, ChevronDown, ChevronRight, Link2, Minus, Loader2, Plus, RefreshCw, Send, Unlink, X } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, ChevronRight, Link2, Minus, Loader2, Plus, RefreshCw, Send, Unlink, X, Undo2 } from 'lucide-react';
 import { ApiError, api } from '../api';
 import { useI18n } from '../i18n';
 import { ago } from '../time';
@@ -10,11 +10,11 @@ import { ConfirmPopover } from './ConfirmPopover';
 import { InfoTip } from './InfoTip';
 import { Modal } from './Modal';
 
-export interface NuvioAccount { id: string; email: string; server: string; customKey: boolean; expired: boolean }
+export interface NuvioAccount { id: string; email: string; server: string; customKey: boolean; expired: boolean; sharingBackup?: boolean }
 export interface NuvioProfile { index: number; name: string; color?: string; avatar?: string; sharedAddons: boolean }
 interface Target { account: string; profile: number }
 interface PushProgress { done?: number; total?: number; current?: Target }
-interface PushResult extends Target { ok: boolean; addon?: 'added' | 'present' | 'shared_missing'; collections?: number; rows?: number; error?: string }
+interface PushResult extends Target { ok: boolean; addon?: 'added' | 'present' | 'shared_missing'; personal?: boolean; unshareError?: string; collections?: number; rows?: number; error?: string }
 interface Overview {
   accounts: Array<NuvioAccount & { profiles: NuvioProfile[]; error?: string }>;
   targets: Target[];
@@ -211,6 +211,86 @@ function UnlinkButton({ account, onDone }: { account: NuvioAccount; onDone: (lis
   );
 }
 
+/** Put back the profile sharing saved before "Send to Nuvio" separated the addons. */
+function RestoreSharingButton({ account, onDone }: { account: NuvioAccount; onDone: (list: NuvioAccount[]) => void }) {
+  const { t } = useI18n();
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    try {
+      onDone((await api<{ accounts: NuvioAccount[] }>(`/nuvio/accounts/${account.id}/restore-sharing`, { method: 'POST', body: {} })).accounts);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="relative">
+      <button type="button" className={BTN_SECONDARY} disabled={busy} onClick={() => setConfirm((v) => !v)} title={t('nuvio.restore_sharing')}>
+        {busy ? <Loader2 size={16} className="animate-spin" /> : <Undo2 size={16} />} <span className="hidden sm:inline">{t('nuvio.restore_sharing')}</span>
+      </button>
+      <ConfirmPopover
+        open={confirm}
+        align="right"
+        message={t('nuvio.restore_sharing_confirm')}
+        confirmLabel={t('nuvio.restore_sharing')}
+        onCancel={() => setConfirm(false)}
+        onConfirm={() => {
+          setConfirm(false);
+          void run();
+        }}
+      />
+    </div>
+  );
+}
+
+/** Before sending: the chosen profiles that read profile 1's addons, and whether to give them their own. */
+function UnshareModal({ groups, onClose, onSend }: {
+  groups: Array<{ email: string; main?: string; profiles: NuvioProfile[] }>;
+  onClose: () => void;
+  onSend: (unshare: boolean) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <Modal size="md" onClose={onClose}>
+      {({ close }) => (
+        <div className="flex flex-col min-h-0">
+          <header className="flex items-center gap-3 px-5 sm:px-6 pt-5 pb-3">
+            <h2 className="flex-1 min-w-0 font-display text-xl font-medium text-white truncate">{t('nuvio.unshare_title')}</h2>
+            <InfoTip label={t('nuvio.unshare_title')}>{t('nuvio.unshare_hint')}</InfoTip>
+            <button type="button" onClick={close} aria-label={t('common.close')} className={`${BTN_GHOST} -mr-2`}>
+              <X size={20} />
+            </button>
+          </header>
+          <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-3 flex flex-col gap-4">
+            {groups.map((g) => (
+              <div key={g.email} className="flex flex-col gap-2">
+                <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.07em] text-gray-500 truncate">{g.email}</span>
+                <ul className="flex flex-col gap-1.5">
+                  {g.profiles.map((p) => (
+                    <li key={p.index} className="well rounded-lg px-3 py-2 flex items-center gap-3">
+                      <NuvioAvatar profile={p} size={28} />
+                      <span className="flex-1 min-w-0 text-sm text-white truncate">{p.name}</span>
+                      <span className="flex items-center gap-1 text-xs text-gray-500 truncate"><Link2 size={12} /> {g.main ?? '1'}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+          <footer className="flex flex-wrap items-center justify-end gap-2 px-5 sm:px-6 py-4 border-t border-white/[0.07]">
+            <button type="button" className={BTN_SECONDARY} onClick={close}>{t('common.cancel')}</button>
+            <button type="button" className={BTN_SECONDARY} onClick={() => { onClose(); onSend(false); }}>{t('nuvio.send_shared')}</button>
+            <button type="button" className={BTN_PRIMARY} onClick={() => { onClose(); onSend(true); }}>
+              <Unlink size={16} /> {t('nuvio.unshare_send')}
+            </button>
+          </footer>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 /** One linked account in Settings: status, its Nuvio profiles, log in again, unlink. */
 function AccountCard({ account, onChange, onRelink }: { account: NuvioAccount; onChange: (list: NuvioAccount[]) => void; onRelink: () => void }) {
   const { t } = useI18n();
@@ -251,6 +331,7 @@ function AccountCard({ account, onChange, onRelink }: { account: NuvioAccount; o
             <RefreshCw size={16} /> <span className="hidden sm:inline">{t('nuvio.relink_short')}</span>
           </button>
         )}
+        {account.sharingBackup && <RestoreSharingButton account={account} onDone={onChange} />}
         <UnlinkButton account={account} onDone={onChange} />
       </div>
       {failed !== 'expired' && (
@@ -339,6 +420,7 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
   const [state, setState] = useState<'idle' | 'busy' | 'error'>('idle');
   const [progress, setProgress] = useState<PushProgress>({});
   const [modal, setModal] = useState<{ email?: string } | null>(null);
+  const [asking, setAsking] = useState(false);
   const [folded, setFolded] = useState<string[]>(loadFolded);
   const toggleFolded = (id: string) =>
     setFolded((f) => {
@@ -379,11 +461,11 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
     return () => { stop = true; clearInterval(id); };
   }, [state, slug]);
 
-  const send = async () => {
+  const send = async (unshare = false) => {
     setProgress({});
     setState('busy');
     try {
-      const r = await api<Overview & { results: PushResult[]; accounts: NuvioAccount[] }>(`/profiles/${slug}/nuvio`, { method: 'POST', body: { targets: chosen } });
+      const r = await api<Overview & { results: PushResult[]; accounts: NuvioAccount[] }>(`/profiles/${slug}/nuvio`, { method: 'POST', body: { targets: chosen, unshare } });
       setData((d) => {
         if (!d) return d;
         const next = { ...d, targets: r.targets, pushed: r.pushed, accounts: d.accounts.map((a) => ({ ...a, expired: r.accounts.find((x) => x.id === a.id)?.expired ?? a.expired })) };
@@ -391,6 +473,8 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
         return next;
       });
       setState('idle');
+      // Separated profiles no longer share: read the profiles again.
+      if (unshare) load();
     } catch {
       setState('error');
     }
@@ -399,7 +483,17 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
   if (!data) {
     return <div className={`${CARD} p-6 flex justify-center`}><Loader2 size={20} className="animate-spin text-gray-500" /></div>;
   }
-  const modalEl = modal && <LinkAccountModal email={modal.email} onClose={() => setModal(null)} onLinked={load} />;
+  // Chosen profiles reading profile 1's addons: asked about before sending.
+  const sharedGroups = data.accounts
+    .map((a) => ({ email: a.email, main: a.profiles.find((p) => p.index === 1)?.name, profiles: a.profiles.filter((p) => p.sharedAddons && chosen.some((c) => sameTarget(c, { account: a.id, profile: p.index }))) }))
+    .filter((g) => g.profiles.length > 0);
+  const start = () => (sharedGroups.length ? setAsking(true) : void send());
+  const modalEl = (
+    <>
+      {modal && <LinkAccountModal email={modal.email} onClose={() => setModal(null)} onLinked={load} />}
+      {asking && <UnshareModal groups={sharedGroups} onClose={() => setAsking(false)} onSend={(u) => void send(u)} />}
+    </>
+  );
 
   if (data.accounts.length === 0) {
     return (
@@ -422,7 +516,7 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
 
   const result = (target: Target) => data.pushed?.results.find((r) => sameTarget(r, target));
   const profileName = (target: Target) => data.accounts.find((a) => a.id === target.account)?.profiles.find((p) => p.index === target.profile)?.name ?? `#${target.profile}`;
-  const problems = data.pushed?.results.filter((r) => !r.ok || r.addon === 'shared_missing') ?? [];
+  const problems = data.pushed?.results.filter((r) => !r.ok || r.addon === 'shared_missing' || r.unshareError) ?? [];
   return (
     <section className={`${CARD} p-5 sm:p-6 flex flex-col gap-5`}>
       <div className="flex items-center gap-3">
@@ -525,7 +619,7 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" className={BTN_PRIMARY} disabled={!chosen.length || state === 'busy'} onClick={() => void send()}>
+        <button type="button" className={BTN_PRIMARY} disabled={!chosen.length || state === 'busy'} onClick={start}>
           {state === 'busy' ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
           {chosen.length === 1 ? t('nuvio.send_one') : t('nuvio.send_n', { n: chosen.length })}
         </button>
@@ -539,7 +633,7 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
             <li key={`${r.account}:${r.profile}`} className={`flex items-start gap-1.5 text-xs ${r.ok ? 'text-amber-400' : 'text-red-400'}`}>
               <AlertTriangle size={14} className="shrink-0 mt-px" />
               <span className="break-words">
-                {profileName(r)}: {r.ok ? t('nuvio.shared_missing', { x: profileName({ account: r.account, profile: 1 }) }) : r.error === 'auth' ? t('nuvio.expired') : r.error}
+                {profileName(r)}: {!r.ok ? (r.error === 'auth' ? t('nuvio.expired') : r.error) : r.unshareError ? `${t('nuvio.unshare_failed')}: ${r.unshareError}` : t('nuvio.shared_missing', { x: profileName({ account: r.account, profile: 1 }) })}
               </span>
             </li>
           ))}

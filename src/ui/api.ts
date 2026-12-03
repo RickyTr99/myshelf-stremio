@@ -21,7 +21,7 @@ import { imdbEpisodesStatus } from '../imdb/episodes.ts';
 import { getMeta } from '../meta/index.ts';
 import { searchRanked } from '../sources/search.ts';
 import { catalogFailure, catalogLastGood, clientStatus, sourcesStatus, startedAt } from '../status.ts';
-import { NuvioError, nuvioAccounts, nuvioAddAccount, nuvioProfiles, nuvioRemoveAccount, nuvioTargets } from '../nuvio.ts';
+import { NuvioError, nuvioAccounts, nuvioAddAccount, nuvioProfiles, nuvioRemoveAccount, nuvioRestoreSharing, nuvioTargets } from '../nuvio.ts';
 import { ActionError, HTTP_STATUS } from '../actions/errors.ts';
 import { EXAMPLE, collectionsSync, createProfileAction, editorRows, profileFile, restoreVersionAction, saveProfileAction, type CreateRequest } from '../actions/profiles.ts';
 import { previewRow, savedRowPreview } from '../actions/preview.ts';
@@ -400,6 +400,17 @@ export function apiRoutes(app: FastifyInstance): void {
     return { accounts: nuvioAccounts() };
   });
 
+  // Profiles separated from profile 1's addons ("Send to Nuvio"): put the old sharing and addon lists back.
+  app.post<{ Params: { id: string } }>('/api/nuvio/accounts/:id/restore-sharing', async (req, reply) => {
+    if (!nuvioAccounts().some((a) => a.id === req.params.id)) return reply.code(404).send({ error: 'not found' });
+    try {
+      if (!(await nuvioRestoreSharing(req.params.id))) return reply.code(404).send({ error: 'no backup' });
+      return { accounts: nuvioAccounts() };
+    } catch (e) {
+      return nuvioFail(reply, e);
+    }
+  });
+
   // Nuvio profiles of an account (avatars, names), for Settings.
   app.get<{ Params: { id: string } }>('/api/nuvio/accounts/:id/profiles', async (req, reply) => {
     if (!nuvioAccounts().some((a) => a.id === req.params.id)) return reply.code(404).send({ error: 'not found' });
@@ -431,9 +442,9 @@ export function apiRoutes(app: FastifyInstance): void {
   // Progress of a push in course, per profile (read by the editor while it waits).
   app.get<{ Params: { slug: string } }>('/api/profiles/:slug/nuvio/progress', async (req) => pushProgress(req.params.slug));
 
-  app.post<{ Params: { slug: string }; Body: { targets?: unknown } }>('/api/profiles/:slug/nuvio', async (req, reply) => {
+  app.post<{ Params: { slug: string }; Body: { targets?: unknown; unshare?: unknown } }>('/api/profiles/:slug/nuvio', async (req, reply) => {
     try {
-      const results = await sendToNuvio(req.params.slug, req.body?.targets, publicBase(req));
+      const results = await sendToNuvio(req.params.slug, req.body?.targets, publicBase(req), { unshare: req.body?.unshare === true });
       return { results, accounts: nuvioAccounts(), ...nuvioTargets(req.params.slug) };
     } catch (e) {
       return fail(reply, e);

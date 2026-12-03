@@ -1,6 +1,6 @@
 // "Send to Nuvio", shared by the editor API and MCP: one push per profile at a time, its progress readable meanwhile.
 import { buildCollections } from '../addon/manifest.ts';
-import { nuvioAccounts, nuvioPush, type PushProgress } from '../nuvio.ts';
+import { NuvioError, nuvioAccounts, nuvioPush, nuvioUnshare, type PushProgress, type PushResult } from '../nuvio.ts';
 import { loadProfile } from '../profile/store.ts';
 import { collectionsHash, recordCollectionsServed } from '../status.ts';
 import { ActionError } from './errors.ts';
@@ -29,19 +29,40 @@ export function parseTargets(raw: unknown): NuvioTarget[] {
   return targets;
 }
 
-/** Push the saved profile (addon, collections, home order) to the given Nuvio profiles; waits for the end. */
-export async function sendToNuvio(slug: string, rawTargets: unknown, base: string) {
+/**
+ * Push the saved profile (addon, collections, home order) to the given Nuvio profiles; waits for the end.
+ * `unshare`: first give the chosen profiles that use profile 1's addons their own copy, so they get their own
+ * "For you" rows (a profile whose separation fails is still sent, as shared, with the error).
+ */
+export async function sendToNuvio(slug: string, rawTargets: unknown, base: string, opts: { unshare?: boolean } = {}) {
   const sp = requireProfile(slug);
   const lp = loadProfile(sp.token)!;
   const targets = parseTargets(rawTargets);
   if (pushing.has(sp.slug)) throw new ActionError('busy', 'busy');
   pushing.set(sp.slug, { done: 0, total: 0 });
-  let results;
+  let results: PushResult[];
+  const unshareErrors = new Map<string, string>();
   try {
+    if (opts.unshare) {
+      const byAccount = new Map<string, number[]>();
+      for (const t of targets) byAccount.set(t.account, [...(byAccount.get(t.account) ?? []), t.profile]);
+      await Promise.all([...byAccount].map(async ([account, profiles]) => {
+        try {
+          for (const r of await nuvioUnshare(account, profiles)) if (!r.ok) unshareErrors.set(`${account}:${r.profile}`, r.error ?? 'error');
+        } catch (e) {
+          const msg = e instanceof NuvioError && e.code === 'auth' ? 'auth' : (e as Error).message;
+          for (const p of profiles) unshareErrors.set(`${account}:${p}`, msg);
+        }
+      }));
+    }
     results = await nuvioPush(lp, targets, base, (pr) => pushing.set(sp.slug, pr));
   } finally {
     pushing.delete(sp.slug);
   }
+  results = results.map((r) => {
+    const err = unshareErrors.get(`${r.account}:${r.profile}`);
+    return err && r.ok ? { ...r, unshareError: err } : r;
+  });
   if (results.some((r) => r.ok)) recordCollectionsServed(sp.slug, collectionsHash(buildCollections(lp)));
   return results;
 }

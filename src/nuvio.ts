@@ -153,8 +153,8 @@ async function errorText(res: Response): Promise<string> {
 type TokenResponse = { access_token: string; refresh_token: string; expires_in?: number };
 const session = (r: TokenResponse) => ({ access: r.access_token, refresh: r.refresh_token, expires: Date.now() + (r.expires_in ?? 3600) * 1000, expired: false });
 
-export interface AccountInfo { id: string; email: string; server: string; customKey: boolean; expired: boolean }
-const info = (a: Account): AccountInfo => ({ id: a.id, email: a.email, server: a.server ?? '', customKey: Boolean(a.key), expired: Boolean(a.expired) });
+export interface AccountInfo { id: string; email: string; server: string; customKey: boolean; expired: boolean; /** Profiles were separated: their old sharing can be restored. */ sharingBackup: boolean }
+const info = (a: Account): AccountInfo => ({ id: a.id, email: a.email, server: a.server ?? '', customKey: Boolean(a.key), expired: Boolean(a.expired), sharingBackup: !!getSetting(`nuvio.backup.${a.id}`) });
 
 export const nuvioAccounts = (): AccountInfo[] => readAccounts().map(info);
 
@@ -191,6 +191,7 @@ export async function nuvioRemoveAccount(id: string): Promise<boolean> {
   if (!acc) return false;
   writeAccounts(list.filter((a) => a !== acc));
   deleteViewers(id);
+  deleteSetting(backupKey(id));
   if (!acc.expired) await call(acc, '/auth/v1/logout', { token: acc.access }).then((r) => r.body?.cancel(), () => undefined);
   log.info('Nuvio account unlinked');
   return true;
@@ -279,6 +280,97 @@ export async function nuvioProfiles(id: string): Promise<NuvioProfile[]> {
       const color = av?.color ?? r.avatar_color_hex;
       return { index: r.profile_index, name: r.name, ...(color ? { color } : {}), ...(avatar ? { avatar } : {}), sharedAddons: r.profile_index > 1 && Boolean(r.uses_primary_addons) };
     });
+}
+
+// ---- Separate addons (profiles that use profile 1's) ----
+// A Nuvio profile with "uses_primary_addons" reads profile 1's addons, so profile 1's addon URL and its "For you"
+// rows. Separating gives it a copy of profile 1's list (same order, same addons, so streams keep working) and then
+// turns the sharing off. Profiles and addon lists are saved first (settings), and can be put back.
+
+/** A profile row as sync_pull_profiles returns it (all fields kept: sync_push_profiles replaces the whole list). */
+type RawProfile = Record<string, unknown> & { profile_index: number; uses_primary_addons?: boolean };
+
+const backupKey = (account: string) => `nuvio.backup.${account}`;
+
+export interface SharingBackup { at: number; profiles: RawProfile[]; addons: Record<string, NuvioAddon[]> }
+
+export const nuvioSharingBackup = (account: string) => parse<SharingBackup>(backupKey(account));
+
+const ADDON_COLUMNS = 'select=url,name,enabled,sort_order';
+const addonsOf = (account: string, index: number) => restGet<NuvioAddon[]>(account, `addons?${ADDON_COLUMNS}&profile_id=eq.${index}&order=sort_order`);
+const asPush = (list: NuvioAddon[]) =>
+  [...list].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)).map((a, i) => ({ url: a.url, ...(a.name ? { name: a.name } : {}), enabled: a.enabled !== false, sort_order: i }));
+const sameUrls = (a: NuvioAddon[], b: NuvioAddon[]) => JSON.stringify(asPush(a).map((x) => x.url)) === JSON.stringify(asPush(b).map((x) => x.url));
+
+/** The profile list as the apps push it: every profile with its fields, `shared` deciding uses_primary_addons. */
+function profilesPayload(rows: RawProfile[], shared: (r: RawProfile) => boolean) {
+  return {
+    p_client_max_profiles: MAX_PROFILES,
+    p_profiles: [...rows].sort((a, b) => a.profile_index - b.profile_index).map((r) => ({
+      profile_index: r.profile_index,
+      name: r.name,
+      avatar_color_hex: r.avatar_color_hex ?? null,
+      uses_primary_addons: shared(r),
+      uses_primary_plugins: r.uses_primary_plugins === true,
+      avatar_id: r.avatar_url ? null : (r.avatar_id ?? null),
+      avatar_url: r.avatar_url || null,
+      profile_background_id: r.profile_background_id ?? null,
+      profile_background_url: r.profile_background_url || null,
+    })),
+  };
+}
+
+export interface UnshareResult { profile: number; ok: boolean; error?: string }
+
+/**
+ * Give profiles that use profile 1's addons their own copy of them, then turn the sharing off for those whose copy
+ * was verified. A profile whose copy fails keeps sharing (nothing lost: it still reads profile 1's addons).
+ */
+export async function nuvioUnshare(account: string, indexes: number[]): Promise<UnshareResult[]> {
+  const rows = ((await rpc<RawProfile[]>(account, 'sync_pull_profiles', {})) ?? []).filter((r) => r.profile_index >= 1 && r.profile_index <= MAX_PROFILES);
+  const targets = indexes.filter((i) => i > 1 && rows.some((r) => r.profile_index === i && r.uses_primary_addons));
+  if (!targets.length) return indexes.map((profile) => ({ profile, ok: true }));
+  const primary = await addonsOf(account, 1);
+  if (!primary?.length) throw new NuvioError('api', 'profile 1 has no addons');
+  const addons: Record<string, NuvioAddon[]> = { 1: primary };
+  for (const i of targets) addons[i] = (await addonsOf(account, i)) ?? [];
+  // The oldest backup is kept until restored: a second run must not save the already separated state over it.
+  if (!nuvioSharingBackup(account)) setSetting(backupKey(account), JSON.stringify({ at: Date.now(), profiles: rows, addons } satisfies SharingBackup));
+
+  const copied = new Set<number>();
+  const results: UnshareResult[] = [];
+  for (const i of targets) {
+    try {
+      await rpc(account, 'sync_push_addons', { p_profile_id: i, p_addons: asPush(primary) });
+      if (!sameUrls((await addonsOf(account, i)) ?? [], primary)) throw new NuvioError('api', 'addon copy not saved');
+      copied.add(i);
+    } catch (e) {
+      results.push({ profile: i, ok: false, error: e instanceof NuvioError && e.code === 'auth' ? 'auth' : (e as Error).message });
+    }
+  }
+  if (copied.size) {
+    await rpc(account, 'sync_push_profiles', profilesPayload(rows, (r) => r.uses_primary_addons === true && !copied.has(r.profile_index)));
+    const after = (await rpc<RawProfile[]>(account, 'sync_pull_profiles', {})) ?? [];
+    for (const i of copied) {
+      const off = after.some((r) => r.profile_index === i && !r.uses_primary_addons);
+      results.push(off ? { profile: i, ok: true } : { profile: i, ok: false, error: 'sharing not turned off' });
+    }
+  }
+  log.info(`Nuvio: addons separated on ${results.filter((r) => r.ok).length} of ${targets.length} profiles`);
+  return [...results, ...indexes.filter((i) => !targets.includes(i)).map((profile) => ({ profile, ok: true }))].sort((a, b) => a.profile - b.profile);
+}
+
+/** Put back the profiles and addon lists saved before the first separation, then forget the backup. */
+export async function nuvioRestoreSharing(account: string): Promise<boolean> {
+  const b = nuvioSharingBackup(account);
+  if (!b) return false;
+  for (const [i, list] of Object.entries(b.addons)) {
+    if (i !== '1') await rpc(account, 'sync_push_addons', { p_profile_id: Number(i), p_addons: asPush(list) });
+  }
+  await rpc(account, 'sync_push_profiles', profilesPayload(b.profiles, (r) => r.uses_primary_addons === true));
+  deleteSetting(backupKey(account));
+  log.info('Nuvio: profile sharing restored');
+  return true;
 }
 
 // ---- Watch history (read only, for the "For you" rows) ----
@@ -442,6 +534,8 @@ export interface PushResult extends Target {
   addon?: 'added' | 'present' | 'shared_missing';
   /** The profile has its own addons, so its own "For you" rows (profiles sharing profile 1's addons do not). */
   personal?: boolean;
+  /** Separating its addons from profile 1's failed (it was sent as shared). */
+  unshareError?: string;
   collections?: number;
   rows?: number;
   /** `auth`: the account's session is gone; otherwise Nuvio's message. */

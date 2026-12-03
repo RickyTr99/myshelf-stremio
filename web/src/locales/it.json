@@ -518,7 +518,14 @@
     "sent": "Inviato {x}",
     "failed": "Errore",
     "shared_missing": "usa gli addon di {x}: installa MyShelf lì",
-    "shared_addons": "Addon di {x}: niente Per te"
+    "shared_addons": "Addon di {x}: niente Per te",
+    "unshare_title": "Addon condivisi",
+    "unshare_hint": "Questi profili usano gli addon del profilo principale, quindi anche le sue righe Per te. Separa: ognuno riceve una copia degli stessi addon (stesso ordine, stessi stream) e la condivisione si spegne. Copia di sicurezza in Impostazioni → Nuvio (Ripristina condivisione).",
+    "unshare_send": "Separa e invia",
+    "send_shared": "Invia senza separare",
+    "unshare_failed": "separazione non riuscita",
+    "restore_sharing": "Ripristina condivisione",
+    "restore_sharing_confirm": "Rimettere i profili come prima della separazione (condivisione e vecchie liste di addon)?"
   },
   "list": {
     "titles": "Titoli",

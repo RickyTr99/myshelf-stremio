@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadProfile, saveProfile } from '../src/profile/store.ts';
 import { deleteSetting, getSetting, setSetting } from '../src/db.ts';
-import { homeSequence, mergeAddons, mergeCollections, mergeHomeOrder, nuvioAccounts, nuvioAddAccount, nuvioProfiles, nuvioPush, nuvioRemoveAccount, nuvioTargets, type HomeItem } from '../src/nuvio.ts';
+import { homeSequence, mergeAddons, mergeCollections, mergeHomeOrder, nuvioAccounts, nuvioAddAccount, nuvioProfiles, nuvioPush, nuvioRemoveAccount, nuvioRestoreSharing, nuvioTargets, nuvioUnshare, type HomeItem } from '../src/nuvio.ts';
 import type { NuvioCollection, Profile } from '../src/types.ts';
 import { viewerFor } from '../src/foryou/viewers.ts';
 
@@ -201,6 +201,63 @@ test('two accounts: push to both, an expired session fails only its own profiles
     assert.deepEqual(nuvioAccounts().map((x) => x.id), [a.id]);
     // Targets of a removed account are forgotten.
     assert.deepEqual(nuvioTargets('nuvio-push').targets, [{ account: a.id, profile: 1 }]);
+  } finally {
+    f.restore();
+  }
+});
+
+test('separate addons: backup, copy of profile 1\'s list, sharing off only where the copy is verified; restore', async () => {
+  const profiles = [
+    { profile_index: 1, name: 'Main', avatar_color_hex: '#111111', uses_primary_addons: false, uses_primary_plugins: false, avatar_id: 'a1', avatar_url: null, pin_enabled: true },
+    { profile_index: 2, name: 'Kid', avatar_color_hex: '#222222', uses_primary_addons: true, uses_primary_plugins: true, avatar_id: 'a2', avatar_url: null },
+    { profile_index: 3, name: 'Guest', avatar_color_hex: '#333333', uses_primary_addons: true, uses_primary_plugins: false, avatar_id: null, avatar_url: 'https://img/x.png' },
+  ];
+  const addons: Record<number, Array<{ url: string; name?: string; enabled?: boolean; sort_order: number }>> = {
+    1: [{ url: 'https://shelf/T/v/X/manifest.json', name: 'MyShelf', enabled: true, sort_order: 0 }, { url: 'https://streams/manifest.json', enabled: true, sort_order: 1 }],
+    2: [{ url: 'https://old/manifest.json', enabled: true, sort_order: 0 }],
+    3: [],
+  };
+  const pushedProfiles: unknown[] = [];
+  let failCopyOf3 = true;
+  const f = stubFetch(async (url, init) => {
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    if (url.pathname === '/auth/v1/token') return { access_token: 'u1', refresh_token: 'r1', expires_in: 3600 };
+    if (url.pathname === '/rest/v1/rpc/sync_pull_profiles') return profiles;
+    if (url.pathname === '/rest/v1/addons') return addons[Number(url.searchParams.get('profile_id')!.slice(3))] ?? [];
+    if (url.pathname === '/rest/v1/rpc/sync_push_addons') {
+      // Profile 3's copy is lost the first time (verification must catch it).
+      if (!(body.p_profile_id === 3 && failCopyOf3)) addons[body.p_profile_id] = body.p_addons;
+      return new Response(null, { status: 204 });
+    }
+    if (url.pathname === '/rest/v1/rpc/sync_push_profiles') {
+      pushedProfiles.push(body);
+      for (const p of body.p_profiles) Object.assign(profiles.find((x) => x.profile_index === p.profile_index)!, { uses_primary_addons: p.uses_primary_addons });
+      return new Response(null, { status: 204 });
+    }
+    throw new Error(`unexpected ${url.pathname}`);
+  });
+  try {
+    const acc = await nuvioAddAccount('sep@example.com', 'pw');
+    const r = await nuvioUnshare(acc.id, [1, 2, 3]);
+    assert.deepEqual(r.map((x) => [x.profile, x.ok]), [[1, true], [2, true], [3, false]]);
+    assert.deepEqual(addons[2]!.map((a) => a.url), addons[1]!.map((a) => a.url));
+    assert.deepEqual(profiles.map((p) => p.uses_primary_addons), [false, false, true]);
+    // The whole list is sent, with every profile's fields; avatar_id left out when there is an avatar URL.
+    const sent = pushedProfiles[0] as { p_client_max_profiles: number; p_profiles: Array<Record<string, unknown>> };
+    assert.equal(sent.p_client_max_profiles, 6);
+    assert.deepEqual(sent.p_profiles.map((p) => [p.profile_index, p.name, p.uses_primary_plugins, p.avatar_id, p.avatar_url]), [[1, 'Main', false, 'a1', null], [2, 'Kid', true, 'a2', null], [3, 'Guest', false, null, 'https://img/x.png']]);
+    assert.equal(nuvioAccounts().find((a) => a.id === acc.id)?.sharingBackup, true);
+
+    // Again: profile 3 now copied; the first backup (both shared) is kept.
+    failCopyOf3 = false;
+    assert.deepEqual((await nuvioUnshare(acc.id, [3])).map((x) => x.ok), [true]);
+    assert.deepEqual(profiles.map((p) => p.uses_primary_addons), [false, false, false]);
+
+    assert.equal(await nuvioRestoreSharing(acc.id), true);
+    assert.deepEqual(profiles.map((p) => p.uses_primary_addons), [false, true, true]);
+    assert.deepEqual(addons[2]!.map((a) => a.url), ['https://old/manifest.json']);
+    assert.equal(nuvioAccounts().find((a) => a.id === acc.id)?.sharingBackup, false);
+    await nuvioRemoveAccount(acc.id);
   } finally {
     f.restore();
   }

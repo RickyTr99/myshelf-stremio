@@ -518,7 +518,14 @@
     "sent": "Sent {x}",
     "failed": "Error",
     "shared_missing": "uses the addons of {x}: install MyShelf there",
-    "shared_addons": "Addons of {x}: no For you"
+    "shared_addons": "Addons of {x}: no For you",
+    "unshare_title": "Shared addons",
+    "unshare_hint": "These profiles use the main profile's addons, so its For you rows too. Separate: each gets a copy of the same addons (same order, same streams) and sharing is turned off. Backup in Settings → Nuvio (Restore sharing).",
+    "unshare_send": "Separate and send",
+    "send_shared": "Send without separating",
+    "unshare_failed": "separation failed",
+    "restore_sharing": "Restore sharing",
+    "restore_sharing_confirm": "Put the profiles back as before the separation (sharing and old addon lists)?"
   },
   "list": {
     "titles": "Titles",
