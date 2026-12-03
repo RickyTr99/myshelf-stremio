@@ -15,6 +15,7 @@ import { reasonText, useI18n } from '../i18n';
 import { useProfileDraft } from '../draft';
 import { peek, remember } from '../memo';
 import { AiWorking } from '../components/ProfileChanged';
+import { usePreviewViewer } from '../viewer';
 import { PosterStrip } from '../components/PosterStrip';
 import { InfoTip } from '../components/InfoTip';
 import { RowEditor, Segmented, keyOf } from '../components/RowEditor';
@@ -262,11 +263,13 @@ export default function Home() {
     };
   }, [slug, updatedAt]);
 
+  // "For you" rows: new picks for the Nuvio profile the previews show.
+  const viewer = usePreviewViewer();
   const refresh = async (c: CatalogDef) => {
     const k = keyOf(c);
     setRefreshing((s) => new Set(s).add(k));
     try {
-      const r = await api<Omit<RowStatus, 'type' | 'id'>>(`/profiles/${slug}/rows/${c.type}/${encodeURIComponent(c.id)}/refresh`, { method: 'POST' });
+      const r = await api<Omit<RowStatus, 'type' | 'id'>>(`/profiles/${slug}/rows/${c.type}/${encodeURIComponent(c.id)}/refresh`, { method: 'POST', body: viewer ? { viewer } : {} });
       setHealth((h) => new Map(h).set(k, { type: c.type, id: c.id, ...r }));
       setNonces((n) => new Map(n).set(k, (n.get(k) ?? 0) + 1));
     } catch {

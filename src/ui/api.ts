@@ -307,9 +307,10 @@ export function apiRoutes(app: FastifyInstance): void {
   });
 
   // Rebuild a row now, asking its sources again (posters and titles already known stay cached).
-  app.post<{ Params: { slug: string; type: string; id: string } }>('/api/profiles/:slug/rows/:type/:id/refresh', async (req, reply) => {
+  app.post<{ Params: { slug: string; type: string; id: string }; Body: { viewer?: unknown } }>('/api/profiles/:slug/rows/:type/:id/refresh', async (req, reply) => {
     try {
-      const r = await refreshRow(req.params.slug, req.params.type, req.params.id);
+      const viewer = typeof req.body?.viewer === 'string' ? req.body.viewer : undefined;
+      const r = await refreshRow(req.params.slug, req.params.type, req.params.id, viewer);
       return { ...r, metas: r.metas.map(posterItem) };
     } catch (e) {
       return fail(reply, e);

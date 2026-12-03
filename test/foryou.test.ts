@@ -106,6 +106,9 @@ test('computeForYou: history IDs mapped to TMDB, recommendations per seed, watch
     // Because you watched: one row per seed with suggestions, its own titles.
     assert.deepEqual(r.because?.movie.map((b) => [b.seed, b.picks.map((p) => p.tmdb)]), [[100, [101]]]);
     assert.deepEqual(r.because?.series.map((b) => b.seed), [200]);
+    // A reroll leaves out the titles shown before.
+    const again = await computeForYou({ ...empty, watched: [{ id: 'tt100', type: 'movie', at: NOW }] }, NOW, 'r', { movie: [101], series: [] });
+    assert.deepEqual(again.movie.map((p) => p.tmdb), [300]);
   } finally {
     f.restore();
   }

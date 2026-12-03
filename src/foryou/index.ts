@@ -106,12 +106,13 @@ const hits = (type: Kind, tmdb: number, list: 'recommendations' | 'similar') =>
 
 /**
  * Compute a viewer's picks from its history (exported for tests). `salt` sets the day's draw: the same salt gives
- * the same library sample and "Because you watched" seeds.
+ * the same library sample and "Because you watched" seeds. `avoid`: titles left out this time (a reroll).
  */
-export async function computeForYou(h: WatchHistory, now = Date.now(), salt = ''): Promise<ForYou> {
+export async function computeForYou(h: WatchHistory, now = Date.now(), salt = '', avoid?: Record<Kind, number[]>): Promise<ForYou> {
   const today = isoDate(new Date(now));
   const seeds = pickSeeds(h, now, `${today}:${salt}`);
   const exclude = await excluded(h);
+  for (const type of ['movie', 'series'] as const) for (const id of avoid?.[type] ?? []) exclude[type].add(id);
   const out: ForYou = {
     at: now, movie: [], series: [], because: { movie: [], series: [] },
     watched: h.watched.length, seeds: seeds.length, library: seeds.filter((s) => s.from === 'library').length,
@@ -138,7 +139,14 @@ export async function computeForYou(h: WatchHistory, now = Date.now(), salt = ''
   return out;
 }
 
-export async function refreshForYou(viewerId: string): Promise<ForYou | undefined> {
+/** Titles of the current picks a reroll leaves out (about what the apps show on the first screens). */
+const REROLL_AVOID = 20;
+
+/**
+ * Recompute a viewer's picks. `reroll` (the editor's refresh button): a new draw (library sample, "Because you
+ * watched" seeds) and the first titles shown so far left out, so the rows change.
+ */
+export async function refreshForYou(viewerId: string, reroll = false): Promise<ForYou | undefined> {
   const v = getViewer(viewerId);
   if (!v) return undefined;
   const acc = nuvioAccounts().find((a) => a.id === v.account);
@@ -148,7 +156,13 @@ export async function refreshForYou(viewerId: string): Promise<ForYou | undefine
   }
   try {
     const started = Date.now();
-    const r = await computeForYou(await nuvioHistory(v.account, v.profile), Date.now(), viewerId);
+    const prev = reroll ? forYouResult(viewerId) : undefined;
+    const avoid = prev && {
+      movie: [...prev.movie.slice(0, REROLL_AVOID), ...(prev.because?.movie.flatMap((b) => b.picks.slice(0, REROLL_AVOID / 2)) ?? [])].map((p) => p.tmdb),
+      series: [...prev.series.slice(0, REROLL_AVOID), ...(prev.because?.series.flatMap((b) => b.picks.slice(0, REROLL_AVOID / 2)) ?? [])].map((p) => p.tmdb),
+    };
+    const salt = reroll ? `${viewerId}:${Date.now()}` : viewerId;
+    const r = await computeForYou(await nuvioHistory(v.account, v.profile), Date.now(), salt, avoid);
     const name = await nuvioProfiles(v.account).then((ps) => ps.find((p) => p.index === v.profile)?.name, () => undefined);
     if (name) r.name = name;
     cacheSet(resultKey(viewerId), r, KEEP_DAYS * 86400);
