@@ -1,7 +1,8 @@
 // Text search (the search catalogs). TMDB's own order is loose ("The Gentleman" put the 2025 film after the
 // filmography of a namesake), so candidates are ranked here: how well a title matches the query (localized,
 // original and English title), how known it is, and the year when the query ends with one. The works of a person
-// are added only when the query is that person's name. IMDb IDs and TMDB/IMDb links find that title.
+// are added only when the query is that person's name. IMDb IDs and TMDB/IMDb links find that title. A query with a
+// typo that finds nothing close is retried without it (TMDB has no fuzzy search) and matched a letter or two apart.
 import type { Ctx, Kind, Ref } from '../types.ts';
 import { tmdbGet, tmdbType } from './tmdb.ts';
 
@@ -33,6 +34,8 @@ const MAX_PER_PERSON = 60;
 // Talk shows, news and reality: appearances as themselves, not works of the person.
 const NOT_WORKS = new Set([10763, 10764, 10767]);
 const MIN_EPISODES = 3;
+// Votes of a title well known enough that a query matching it has no typo.
+const KNOWN = 100;
 const AS_SELF = /\b(self|himself|herself|themselves|s[eé] stess[oaie])\b/i;
 // Leading articles, ignored when comparing a title with the query ("Gentleman" = "The Gentleman").
 const ARTICLES = new Set(['the', 'a', 'an', 'il', 'lo', 'la', 'i', 'gli', 'le', 'l', 'un', 'uno', 'una', 'el', 'los', 'las',
@@ -67,6 +70,59 @@ export function matchQuality(query: string, title: string | undefined): number {
   const qw = qa.split(' ');
   if (qw.every((w) => words.has(w))) return 2;
   return qw.some((w) => w.length >= 3 && words.has(w)) ? 1 : 0;
+}
+
+/** Edit distance counting a swap of two neighbouring letters as one edit (optimal string alignment). */
+export function editDistance(a: string, b: string): number {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0]![j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let v = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, d[i - 2]![j - 2]! + 1);
+      d[i]![j] = v;
+    }
+  }
+  return d[a.length]![b.length]!;
+}
+
+/** Typos allowed in a word: none in short words, one from 4 letters, two from 8. */
+const slack = (w: string) => (w.length >= 8 ? 2 : w.length >= 4 ? 1 : 0);
+
+/** matchQuality with typos: each word of the query is read as the closest word of the title ("nosferetu" →
+ *  "nosferatu"); 0 when a word is too far from all of them. */
+export function fuzzyQuality(query: string, title: string | undefined): number {
+  if (!title) return 0;
+  const tw = normalize(title).split(' ');
+  const fixed: string[] = [];
+  for (const w of normalize(query).split(' ')) {
+    let best = tw.includes(w) ? w : undefined;
+    for (let i = 0, min = slack(w) + 1; !best && i < tw.length; i++) {
+      // The length gap alone is a lower bound of the distance.
+      if (Math.abs(tw[i]!.length - w.length) >= min) continue;
+      const d = editDistance(w, tw[i]!);
+      if (d < min) [min, best] = [d, tw[i]];
+    }
+    if (!best) return 0;
+    fixed.push(best);
+  }
+  return matchQuality(fixed.join(' '), title);
+}
+
+/** TMDB does not forgive typos but matches the last word as a prefix: queries that may find what a misspelled one
+ *  missed. Several words: each of the longest left out in turn; one word (or only articles besides): it cut short. */
+export function typoQueries(text: string): string[] {
+  const words = normalize(text).split(' ').filter(Boolean);
+  const content = (w: string) => w.length >= 3 && !ARTICLES.has(w);
+  const suspects = [...new Set(words.filter((w) => w.length >= 4))].sort((a, b) => b.length - a.length).slice(0, 3);
+  const out = new Set<string>();
+  for (const w of suspects) {
+    const others = words.filter((o) => o !== w);
+    if (others.some(content)) out.add(others.join(' '));
+    else if (w.length >= 5) for (const n of [Math.ceil(w.length / 2) + 1, 4]) out.add([...others, w.slice(0, n)].join(' '));
+  }
+  return [...out];
 }
 
 /** "Title 2025" or "Title (2025)": the title and the year. A year alone, or one too far ahead, is part of the title. */
@@ -178,6 +234,21 @@ export async function searchRanked(type: Kind, query: string, ctx: Ctx, scope: S
       hits.set(h.id, { hit: h, rank: i, quality });
     }
   }
+  // Nothing close and known (a typo: "nosferetu"; "interstelar" is also an unknown short film), and not a person's
+  // name: what TMDB finds for queries without the typo, kept only if each word is a letter or two away from the
+  // title, one step below a title matched as typed.
+  const picked = pickPeople(text, people.results ?? [], ctx.language);
+  const close = [...hits.values()].some((h) => h.quality >= 2 && (h.hit.vote_count ?? 0) >= KNOWN);
+  if (!close && !picked.length) {
+    const pages = await Promise.all(typoQueries(text).map((q) => tmdbGet<Page>(path, { ...base, query: q }, TTL).catch(() => empty)));
+    for (const page of pages) {
+      for (const [i, h] of (page.results ?? []).entries()) {
+        const quality = Math.max(...namesOf(h).map((n) => fuzzyQuality(text, n))) - 1;
+        if (quality < 1 || (hits.get(h.id)?.quality ?? 0) >= quality) continue;
+        hits.set(h.id, { hit: h, rank: i, quality });
+      }
+    }
+  }
   const scoreOf = ({ hit: h, rank, quality }: { hit: Hit; rank: number; quality: number }) => {
     const y = yearOf(h);
     return quality * 1.5
@@ -189,7 +260,6 @@ export async function searchRanked(type: Kind, query: string, ctx: Ctx, scope: S
   };
   const titles = [...hits.values()].filter((h) => keep(h.hit)).map((h) => ({ hit: h.hit, score: scoreOf(h) }));
 
-  const picked = pickPeople(text, people.results ?? [], ctx.language);
   const works = await Promise.all(picked.map((p) => personWorks(p.id, type, ctx).catch(() => [] as Hit[])));
   // Best known works first, whoever's they are (a minor namesake's titles end up at the bottom).
   const byPeople = works.flat().sort((a, b) => (b.vote_count ?? 0) - (a.vote_count ?? 0));

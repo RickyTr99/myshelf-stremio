@@ -1,7 +1,7 @@
 import { stubFetch } from './helpers.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { matchQuality, normalize, searchTitles, splitYear } from '../src/sources/search.ts';
+import { editDistance, fuzzyQuality, matchQuality, normalize, searchTitles, splitYear, typoQueries } from '../src/sources/search.ts';
 
 const IT = { language: 'it-IT', region: 'IT' };
 type Hit = Record<string, unknown> & { id: number };
@@ -143,6 +143,51 @@ test('search finds the works of a person: local names first, appearances as them
   try {
     const refs = await searchTitles('movie', 'name', IT);
     assert.deepEqual(refs.map((r) => r.tmdb), [21, 20, 1]);
+  } finally {
+    stub.restore();
+  }
+});
+
+test('typo helpers: edit distance, fuzzy match and the queries without the typo', () => {
+  assert.equal(editDistance('nosferetu', 'nosferatu'), 1);
+  assert.equal(editDistance('nosfreatu', 'nosferatu'), 1);
+  assert.equal(editDistance('glad', 'gladiatore'), 6);
+  assert.equal(fuzzyQuality('nosferetu', 'Nosferatu'), 4);
+  assert.equal(fuzzyQuality('nosferetu', 'Nosferatu il vampiro'), 3);
+  assert.equal(fuzzyQuality('il signre degli anelli', "Il Signore degli Anelli - Il ritorno del re"), 3);
+  // Too far: short words allow no typo, long ones at most two.
+  assert.equal(fuzzyQuality('nosferetu', 'NOSFREAKATU'), 0);
+  assert.equal(fuzzyQuality('bat', 'Cat'), 0);
+  assert.deepEqual(typoQueries('nosferetu'), ['nosfer', 'nosf']);
+  assert.deepEqual(typoQueries('il signre degli anelli'), ['il degli anelli', 'il signre degli', 'il signre anelli']);
+  assert.deepEqual(typoQueries('the matirx'), ['the mati']);
+  assert.deepEqual(typoQueries('up'), []);
+});
+
+test('search: a typo finds the title through a query without it; a right query searches once', async () => {
+  const nosferatu = [
+    { id: 51, title: 'Nosferatu', release_date: '2024-12-25', vote_count: 4000, popularity: 30 },
+    { id: 52, title: 'Nosferatu il vampiro', original_title: 'Nosferatu, eine Symphonie des Grauens', vote_count: 2600, popularity: 5 },
+    { id: 53, title: 'NOSFREAKATU', vote_count: 2, popularity: 0.1 },
+  ];
+  const stub = fakeSearch({
+    titles: (q) => {
+      if (q === 'nosfer' || q === 'nosf' || q === 'nosferatu') return nosferatu;
+      if (q === 'interstelar') return [{ id: 71, title: 'Interstelar', vote_count: 3, popularity: 0.2 }];
+      if (q === 'interst') return [{ id: 72, title: 'Interstellar', vote_count: 38000, popularity: 50 }, { id: 71, title: 'Interstelar', vote_count: 3 }];
+      if (q === 'pulp') return [{ id: 61, title: 'Pulp Fiction', vote_count: 28000, popularity: 40 }, { id: 62, title: 'Pulp', vote_count: 50 }];
+      return [];
+    },
+  });
+  try {
+    assert.deepEqual((await searchTitles('movie', 'nosferetu', IT)).map((r) => r.tmdb), [51, 52]);
+    assert.deepEqual((await searchTitles('movie', 'pulp fction', IT)).map((r) => r.tmdb), [61]);
+    // An unknown title named as typed does not hide the known one a letter away.
+    assert.deepEqual((await searchTitles('movie', 'interstelar', IT)).map((r) => r.tmdb), [72, 71]);
+    const before = stub.calls.filter((c) => c.startsWith('/3/search/movie')).length;
+    await searchTitles('movie', 'nosferatu', IT);
+    // Page 1, page 2 and the English titles: no extra query when the titles found are close.
+    assert.equal(stub.calls.filter((c) => c.startsWith('/3/search/movie')).length - before, 3);
   } finally {
     stub.restore();
   }
