@@ -206,7 +206,9 @@
     "advanced": "Avanzate",
     "list": "Elenco",
     "custom": "Personalizzato",
-    "catalog": "Catalogo"
+    "catalog": "Catalogo",
+    "customize": "Personalizza",
+    "customize_hint": "Copia i filtri del catalogo predefinito in una riga TMDB da modificare. I miglioramenti futuri del catalogo predefinito non la cambieranno più."
   },
   "family": {
     "all": "Tutti",

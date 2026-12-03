@@ -1,7 +1,7 @@
 // Popup to create a row or edit one: source, name, options, and a live preview of the row as edited.
 // Nothing is saved here: "Apply" puts the row in the page's draft, saved with the rest of the home.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Pencil, Plus, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { api, type Builtins, type CatalogDef, type Family, type Kind } from '../api';
 import { useI18n } from '../i18n';
 import { BTN_GHOST, BTN_PRIMARY, BTN_SECONDARY, CHIP, INPUT, LABEL } from '../ui';
@@ -421,6 +421,28 @@ export function RowEditor({
       // A predefined row has no name of its own: the new source starts from the predefined one.
       ...(k !== 'builtin' && !x.name.trim() && editingBuiltin ? { name: editingBuiltin } : {}),
     }));
+  // "Customize": the predefined catalog's own filters become an editable TMDB row (same ID and place).
+  const customizable = f.kind === 'builtin' && builtins?.catalogs.find((b) => b.id === f.builtinId && b.type === f.type)?.kind === 'tmdb';
+  const [customizing, setCustomizing] = useState(false);
+  const customize = () => {
+    setCustomizing(true);
+    api<{ name: string; source: { kind: string; path?: string; params?: Record<string, unknown>; maxItems?: number } }>(
+      `/profiles/${slug}/builtins/${encodeURIComponent(f.builtinId)}`,
+    )
+      .then(({ name, source: s }) => {
+        if (s.kind !== 'tmdb' || !s.path) return;
+        setF((x) => ({
+          ...x,
+          kind: 'tmdb',
+          name: x.name.trim() || name,
+          tmdbPath: s.path!,
+          tmdbParams: Object.entries(s.params ?? {}).map(([k, v]) => [k, String(v)]),
+          maxItems: s.maxItems ? String(s.maxItems) : '',
+        }));
+      })
+      .catch(() => {})
+      .finally(() => setCustomizing(false));
+  };
   const memberDef = (id: string): CatalogDef | undefined =>
     others.find((c) => c.id === id && c.type === f.type) ??
     (builtinName(id, f.type) !== undefined ? { id, type: f.type, name: '', home: false, source: { kind: 'builtin' } } : undefined);
@@ -482,8 +504,14 @@ export function RowEditor({
             {(editing || f.kind !== 'builtin') && <FieldList title={t('editor.content')}>
 
               {editing && f.kind === 'builtin' && (
-                <Field label={t('editor.catalog')}>
+                <Field label={t('editor.catalog')} hint={customizable ? t('editor.customize_hint') : undefined}>
                   <span className="text-sm text-gray-500 dark:text-gray-400">{builtinName(f.builtinId, f.type) ?? f.builtinId}</span>
+                  {customizable && (
+                    <button type="button" className={BTN_SECONDARY} disabled={customizing} onClick={customize}>
+                      <SlidersHorizontal size={15} />
+                      {t('editor.customize')}
+                    </button>
+                  )}
                 </Field>
               )}
 

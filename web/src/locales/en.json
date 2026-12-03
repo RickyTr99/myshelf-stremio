@@ -206,7 +206,9 @@
     "advanced": "Advanced",
     "list": "List",
     "custom": "Custom",
-    "catalog": "Catalog"
+    "catalog": "Catalog",
+    "customize": "Customize",
+    "customize_hint": "Copies the predefined catalog's filters into a TMDB row you can edit. Later improvements to the predefined catalog will no longer change it."
   },
   "family": {
     "all": "All",

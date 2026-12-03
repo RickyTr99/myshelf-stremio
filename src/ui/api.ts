@@ -6,7 +6,7 @@ import { config } from '../config.ts';
 import { KEY_NAMES, checkKey, getKey, keyHint, keys, setKey, type KeyName } from '../secrets.ts';
 import { cacheDelete } from '../cache.ts';
 import { folderCoversQuick } from '../addon/covers.ts';
-import { listBuiltins } from '../catalogs/registry.ts';
+import { listBuiltins, resolveBuiltin } from '../catalogs/registry.ts';
 import { addonCatalogs } from '../sources/addon.ts';
 import { SERVICES } from '../catalogs/services.ts';
 import { getCatalog } from '../addon/catalog.ts';
@@ -183,6 +183,14 @@ export function apiRoutes(app: FastifyInstance): void {
       catalogs: listBuiltins(sp.profile.language),
       services: Object.entries(SERVICES).map(([key, s]) => ({ key, label: s.label })),
     };
+  });
+
+  // A predefined catalog's source, so that the editor can turn it into a custom row ("Customize").
+  app.get<{ Params: { slug: string; id: string } }>('/api/profiles/:slug/builtins/:id', async (req, reply) => {
+    const sp = getProfileBySlug(req.params.slug);
+    const b = sp && resolveBuiltin(req.params.id, sp.profile.language);
+    if (!b) return reply.code(404).send({ error: 'not found' });
+    return { type: b.type, name: b.name, source: b.source };
   });
 
   // Catalogs of another addon (rows with the "addon" source), read here so that the browser needs no CORS.
