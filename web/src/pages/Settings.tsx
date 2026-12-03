@@ -1,8 +1,9 @@
-// Settings, one section at a time (/settings/<section>): the profile (name, language, country), its title details, search,
-// the API keys, the Nuvio account, AI access (MCP), profiles (new, import, delete) and the app itself (accent color, interface language, log out, account).
+// Settings, one section at a time (/settings/<section>): the profile (name, language, country, title details, search,
+// versions), services (API keys, Nuvio accounts, AI access), profiles (new, import, delete) and the app itself
+// (accent color, interface language, log out, account).
 // A menu on the left from md up, a row of tabs above the section below.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, Clapperboard, Search, FileDown, FileUp, KeyRound, Link2, Loader2, LogOut, MonitorSmartphone, MonitorX, Plus, Sparkles, Trash2, User, Users, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, Check, FileDown, FileUp, Link2, Loader2, LogOut, MonitorSmartphone, MonitorX, Plus, Trash2, User, Users, type LucideIcon } from 'lucide-react';
 import { Navigate, NavLink, useParams } from 'react-router-dom';
 import { ApiError, api, type ProfileDetail } from '../api';
 import { ConfirmPopover } from '../components/ConfirmPopover';
@@ -34,9 +35,8 @@ function Section({ title, children }: { title?: string; children: React.ReactNod
 }
 
 
-/** The profile's own fields: `profile` (name, language, country), `details` (title details, episode source) or
- *  `search` (search rows, anime apart). */
-function ProfileForm({ part }: { part: 'profile' | 'details' | 'search' }) {
+/** The profile's own fields, one save: name, language, country; title details (episode source); search rows. */
+function ProfileForm() {
   const { t, lang } = useI18n();
   const { current, reload } = useProfiles();
   const [detail, setDetail] = useState<ProfileDetail | null>(null);
@@ -93,8 +93,8 @@ function ProfileForm({ part }: { part: 'profile' | 'details' | 'search' }) {
   const languages = LANGUAGES.includes(language) ? LANGUAGES : [language, ...LANGUAGES];
   const regions = REGIONS.includes(region) ? REGIONS : [region, ...REGIONS];
   return (
-    <Section>
-      {part === 'profile' ? (
+    <>
+      <Section>
         <FieldList>
           <Field label={t('settings.name')}>
             <input className={`${FIELD_CONTROL} w-56`} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
@@ -110,18 +110,8 @@ function ProfileForm({ part }: { part: 'profile' | 'details' | 'search' }) {
             </Select>
           </Field>
         </FieldList>
-      ) : part === 'search' ? (
-        <FieldList>
-          <Field label={t('settings.search')} hint={t('settings.search_info')}>
-            <Toggle checked={search} onChange={setSearch} label={t('settings.search')} />
-          </Field>
-          {search && (
-            <Field label={t('settings.search_anime')} hint={t('settings.search_anime_info')}>
-              <Toggle checked={searchAnime} onChange={setSearchAnime} label={t('settings.search_anime')} />
-            </Field>
-          )}
-        </FieldList>
-      ) : (
+      </Section>
+      <Section title={t('settings.section_details')}>
         <FieldList>
           <Field label={t('settings.meta')} hint={t(meta ? 'settings.meta_on' : 'settings.meta_off')}>
             <Toggle checked={meta} onChange={setMeta} label={t('settings.meta')} />
@@ -132,7 +122,19 @@ function ProfileForm({ part }: { part: 'profile' | 'details' | 'search' }) {
             </Field>
           )}
         </FieldList>
-      )}
+      </Section>
+      <Section title={t('settings.section_search')}>
+        <FieldList>
+          <Field label={t('settings.search')} hint={t('settings.search_info')}>
+            <Toggle checked={search} onChange={setSearch} label={t('settings.search')} />
+          </Field>
+          {search && (
+            <Field label={t('settings.search_anime')} hint={t('settings.search_anime_info')}>
+              <Toggle checked={searchAnime} onChange={setSearchAnime} label={t('settings.search_anime')} />
+            </Field>
+          )}
+        </FieldList>
+      </Section>
       <div className="flex flex-wrap items-center gap-3">
         <button className={BTN_PRIMARY} disabled={!dirty || !name.trim() || state === 'saving'} onClick={save}>
           {state === 'saving' && <Loader2 size={16} className="animate-spin" />} {t('common.save')}
@@ -145,7 +147,7 @@ function ProfileForm({ part }: { part: 'profile' | 'details' | 'search' }) {
           </button>
         )}
       </div>
-    </Section>
+    </>
   );
 }
 
@@ -467,17 +469,15 @@ function AppSection() {
   );
 }
 
-type SectionId = 'profile' | 'details' | 'search' | 'keys' | 'nuvio' | 'ai' | 'profiles' | 'app';
+type SectionId = 'profile' | 'services' | 'profiles' | 'app';
 const SECTIONS: { id: SectionId; Icon: LucideIcon }[] = [
   { id: 'profile', Icon: User },
-  { id: 'details', Icon: Clapperboard },
-  { id: 'search', Icon: Search },
-  { id: 'keys', Icon: KeyRound },
-  { id: 'nuvio', Icon: Link2 },
-  { id: 'ai', Icon: Sparkles },
+  { id: 'services', Icon: Link2 },
   { id: 'profiles', Icon: Users },
   { id: 'app', Icon: MonitorSmartphone },
 ];
+/** Sections merged into others: old links still land in the right place. */
+const MOVED: Record<string, SectionId> = { details: 'profile', search: 'profile', keys: 'services', nuvio: 'services', ai: 'services' };
 
 const MENU_ITEM = 'press shrink-0 flex items-center gap-2.5 h-9 px-3 rounded-lg text-sm font-medium whitespace-nowrap transition-colors';
 
@@ -498,7 +498,7 @@ export default function Settings() {
     tabs.current[index]?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
   }, [index]);
   const current = SECTIONS[index];
-  if (!current) return <Navigate to="/settings/profile" replace />;
+  if (!current) return <Navigate to={`/settings/${MOVED[section ?? ''] ?? 'profile'}`} replace />;
   return (
     <div className="flex flex-col gap-6 md:gap-10 stagger">
       <h1 className={H1}>{t('settings.title')}</h1>
@@ -533,15 +533,17 @@ export default function Settings() {
             <h2 className="font-display text-xl md:text-2xl font-normal text-gray-900 dark:text-white">{t(`settings.section_${current.id}`)}</h2>
             {current.id === 'profile' && (
               <>
-                <ProfileForm part="profile" />
+                <ProfileForm />
                 <FieldList><Versions /></FieldList>
               </>
             )}
-            {current.id === 'details' && <ProfileForm part="details" />}
-            {current.id === 'search' && <ProfileForm part="search" />}
-            {current.id === 'keys' && <KeysSection />}
-            {current.id === 'nuvio' && <NuvioAccounts />}
-            {current.id === 'ai' && <AiAccess />}
+            {current.id === 'services' && (
+              <>
+                <Section title={t('settings.section_keys')}><KeysSection /></Section>
+                <Section title={t('settings.section_nuvio')}><NuvioAccounts /></Section>
+                <Section title={t('settings.section_ai')}><AiAccess /></Section>
+              </>
+            )}
             {current.id === 'profiles' && (
               <>
                 <NewProfileSection />
