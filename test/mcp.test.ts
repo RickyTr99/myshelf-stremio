@@ -176,7 +176,7 @@ test('mcp edits: add, move, one version for the round, restore; collections and 
     // Home order changes; the hidden row keeps its slot among the rows.
     assert.deepEqual(getProfileBySlug('edit')!.profile.catalogs.filter((c) => c.home !== false).map((c) => c.id), ['korean_thrillers_movies', 'pop_movies']);
     assert.equal(listVersions('edit').length, 1);
-    assert.deepEqual(listVersions('edit')[0]!.notes, ['added row Korean thrillers', 'moved row Korean thrillers']);
+    assert.deepEqual(listVersions('edit')[0]!.notes, ['added row Korean thrillers (movie)', 'moved row Korean thrillers (movie)']);
 
     // A series path in a movie row, an unknown row, a duplicate: nothing saved.
     assert.match((await call(app, token, 'add_row', { profile: 'edit', type: 'movie', name: 'X', source: { kind: 'tmdb', path: '/discover/tv' } })).text, /^invalid: source\.path/);

@@ -25,27 +25,50 @@ export interface Version {
   restore: boolean;
 }
 
+interface VersionList { updatedAt: number; author: Author; versions: Version[] }
+
 const ICONS: Record<Author, LucideIcon> = { editor: Pencil, ai: Sparkles, file: FileText, import: FileUp, cli: Terminal };
 
-function Entry({ v, busy, onRestore }: { v: Version; busy: boolean; onRestore: () => void }) {
+/** The AI's notes of a group, one per change (older saves joined several with "; "), repeats counted. */
+function changeList(notes: string[]): string[] {
+  const counts = new Map<string, number>();
+  for (const n of notes.flatMap((x) => x.split('; '))) counts.set(n, (counts.get(n) ?? 0) + 1);
+  return [...counts].map(([n, c]) => (c > 1 ? `${n} ×${c}` : n));
+}
+
+function AiChanges({ notes }: { notes: string[] }) {
+  const { t } = useI18n();
+  if (!notes.length) return null;
+  return (
+    <InfoTip label={t('versions.ai_changes')}>
+      <span className="block font-medium mb-1">{t('versions.ai_changes')}</span>
+      <ul className="list-disc pl-4">{changeList(notes).map((n, i) => <li key={i}>{n}</li>)}</ul>
+    </InfoTip>
+  );
+}
+
+function Head({ author, at, sub }: { author: Author; at: number; sub: string }) {
   const { t, lang } = useI18n();
+  const Icon = ICONS[author] ?? Pencil;
+  return (
+    <>
+      <Icon size={16} className="shrink-0 text-gray-400" aria-label={t(`versions.author_${author}`)} />
+      <span className="min-w-0 flex-1 flex flex-col">
+        <span className="text-sm text-gray-200">{ago(at, lang)}</span>
+        <span className="font-mono text-[12px] text-gray-500 tabular-nums truncate">{sub}</span>
+      </span>
+    </>
+  );
+}
+
+// `notes`: the AI changes that made this version (kept on the version they replaced, the next older one).
+function Entry({ v, notes, busy, onRestore }: { v: Version; notes: string[]; busy: boolean; onRestore: () => void }) {
+  const { t } = useI18n();
   const [confirm, setConfirm] = useState(false);
-  const Icon = ICONS[v.author] ?? Pencil;
   return (
     <li className="py-2.5 flex items-center gap-3">
-      <Icon size={16} className="shrink-0 text-gray-400" aria-label={t(`versions.author_${v.author}`)} />
-      <span className="min-w-0 flex-1 flex flex-col">
-        <span className="text-sm text-gray-200">{ago(v.savedAt, lang)}</span>
-        <span className="font-mono text-[12px] text-gray-500 tabular-nums">
-          {t('versions.summary', { rows: v.summary.rows, collections: v.summary.collections })}
-        </span>
-      </span>
-      {v.notes.length > 0 && (
-        <InfoTip label={t('versions.ai_changes')}>
-          <span className="block font-medium mb-1">{t('versions.ai_changes')}</span>
-          <ul className="list-disc pl-4">{v.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
-        </InfoTip>
-      )}
+      <Head author={v.author} at={v.savedAt} sub={t('versions.summary', { rows: v.summary.rows, collections: v.summary.collections })} />
+      <AiChanges notes={notes} />
       <div className="relative">
         <button type="button" className={`${BTN_SECONDARY} h-8 px-3`} disabled={busy} onClick={() => setConfirm((x) => !x)}>
           <RotateCcw size={15} /> <span className="hidden sm:inline">{t('versions.restore')}</span>
@@ -69,13 +92,13 @@ function Entry({ v, busy, onRestore }: { v: Version; busy: boolean; onRestore: (
 export function Versions() {
   const { t } = useI18n();
   const { current, reload } = useProfiles();
-  const [data, setData] = useState<{ updatedAt: number; versions: Version[] } | null>(null);
+  const [data, setData] = useState<VersionList | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
 
   const load = useCallback(() => {
     if (!current) return;
-    api<{ updatedAt: number; versions: Version[] }>(`/profiles/${current.slug}/versions`).then(setData).catch(() => setError(true));
+    api<VersionList>(`/profiles/${current.slug}/versions`).then(setData).catch(() => setError(true));
   }, [current]);
   useEffect(load, [load]);
 
@@ -101,7 +124,15 @@ export function Versions() {
       {error && <p className="text-sm text-red-400 mb-2">{t('common.error')}</p>}
       {data.versions.length > 0 && (
         <ul className="flex flex-col divide-y divide-white/[0.06]">
-          {data.versions.map((v) => <Entry key={v.id} v={v} busy={busy} onRestore={() => void restore(v.id)} />)}
+          <li className="py-2.5 flex items-center gap-3">
+            <Head author={data.author} at={data.updatedAt} sub={t('versions.current')} />
+            <AiChanges notes={data.versions[0]!.replacedBy === 'ai' ? data.versions[0]!.notes : []} />
+          </li>
+          {data.versions.map((v, i) => {
+            const older = data.versions[i + 1];
+            const notes = v.author === 'ai' && older?.replacedBy === 'ai' ? older.notes : [];
+            return <Entry key={v.id} v={v} notes={notes} busy={busy} onRestore={() => void restore(v.id)} />;
+          })}
         </ul>
       )}
     </Disclosure>
