@@ -16,6 +16,7 @@ import { hasUnsaved } from '../update';
 import { BTN_ICON, BTN_PRIMARY, BTN_SECONDARY, INPUT, H1 } from '../ui';
 import { Field, FieldList, FIELD_CONTROL, FIELD_LIST } from '../components/Field';
 import { useSession } from '../session';
+import { peek, prefetch, remember, useRemembered } from '../memo';
 import { ACCENTS, useAccent, type Accent } from '../accent';
 import { Select } from '../components/Select';
 import { LANGUAGES, REGIONS, browserLocale, displayName } from '../regions';
@@ -39,30 +40,40 @@ function Section({ title, children }: { title?: string; children: React.ReactNod
 function ProfileForm() {
   const { t, lang } = useI18n();
   const { current, reload } = useProfiles();
-  const [detail, setDetail] = useState<ProfileDetail | null>(null);
-  const [name, setName] = useState('');
-  const [language, setLanguage] = useState('');
-  const [region, setRegion] = useState('');
-  const [meta, setMeta] = useState(true);
-  const [episodes, setEpisodes] = useState<'tmdb' | 'tvdb'>('tmdb');
-  const [search, setSearch] = useState(true);
-  const [searchAnime, setSearchAnime] = useState(true);
+  const path = current ? `/profiles/${current.slug}?only=profile` : null;
+  const [detail, setDetail] = useState<Pick<ProfileDetail, 'profile' | 'updatedAt'> | null>(() => (path ? peek(path) ?? null : null));
+  const [name, setName] = useState(detail?.profile.name ?? '');
+  const [language, setLanguage] = useState(detail?.profile.language ?? '');
+  const [region, setRegion] = useState(detail?.profile.region ?? '');
+  const [meta, setMeta] = useState(detail?.profile.meta !== false);
+  const [episodes, setEpisodes] = useState<'tmdb' | 'tvdb'>(detail?.profile.episodes === 'tvdb' ? 'tvdb' : 'tmdb');
+  const [search, setSearch] = useState(detail?.profile.search?.enabled !== false);
+  const [searchAnime, setSearchAnime] = useState(detail?.profile.search?.anime !== false);
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error' | 'conflict'>('idle');
 
+  const show = useCallback((d: Pick<ProfileDetail, 'profile' | 'updatedAt'>) => {
+    setDetail(d);
+    setName(d.profile.name);
+    setLanguage(d.profile.language);
+    setRegion(d.profile.region);
+    setMeta(d.profile.meta !== false);
+    setEpisodes(d.profile.episodes === 'tvdb' ? 'tvdb' : 'tmdb');
+    setSearch(d.profile.search?.enabled !== false);
+    setSearchAnime(d.profile.search?.anime !== false);
+  }, []);
+
+  // The fields are reset only when the saved profile changed since the copy shown (a save made elsewhere).
   const load = useCallback(() => {
-    if (!current) return;
-    api<ProfileDetail>(`/profiles/${current.slug}`).then((d) => {
-      setDetail(d);
-      setName(d.profile.name);
-      setLanguage(d.profile.language);
-      setRegion(d.profile.region);
-      setMeta(d.profile.meta !== false);
-      setEpisodes(d.profile.episodes === 'tvdb' ? 'tvdb' : 'tmdb');
-      setSearch(d.profile.search?.enabled !== false);
-      setSearchAnime(d.profile.search?.anime !== false);
+    if (!path) return;
+    api<Pick<ProfileDetail, 'profile' | 'updatedAt'>>(path).then((d) => {
+      remember(path, d);
+      setDetail((old) => {
+        if (old?.updatedAt !== d.updatedAt) show(d);
+        return d;
+      });
       setState('idle');
     });
-  }, [current]);
+  }, [path, show]);
   useEffect(load, [load]);
 
   if (!detail || !current) return null;
@@ -82,7 +93,9 @@ function ProfileForm() {
         ...(meta ? {} : { meta: false }), ...(episodes === 'tvdb' ? { episodes } : {}), ...(searchDef ? { search: searchDef } : {}),
       };
       const r = await api<{ updatedAt: number }>(`/profiles/${current.slug}`, { method: 'PUT', body: { profile, updatedAt: detail.updatedAt } });
-      setDetail({ ...detail, profile, updatedAt: r.updatedAt });
+      const saved = { profile, updatedAt: r.updatedAt };
+      if (path) remember(path, saved);
+      setDetail(saved);
       setState('saved');
       reload();
     } catch (e) {
@@ -152,10 +165,7 @@ function ProfileForm() {
 }
 
 function KeysSection() {
-  const [keys, setKeys] = useState<Record<KeyName, KeyStatus> | null>(null);
-  useEffect(() => {
-    api<Record<KeyName, KeyStatus>>('/keys').then(setKeys).catch(() => setKeys(null));
-  }, []);
+  const { data: keys, set: setKeys } = useRemembered<Record<KeyName, KeyStatus>>('/keys');
   if (!keys) return null;
   return (
     <Section>
@@ -493,6 +503,12 @@ export default function Settings() {
   const { current: profile } = useProfiles();
   const { section } = useParams();
   const index = SECTIONS.findIndex((s) => s.id === section);
+  // The other sections' data, so they show at once when opened.
+  useEffect(() => {
+    if (profile) prefetch(`/profiles/${profile.slug}?only=profile`);
+    prefetch('/keys');
+    prefetch('/mcp');
+  }, [profile]);
   // Direction of the last move in the menu: the new section slides in from that side.
   const prev = useRef(index);
   const dir = useRef(0);

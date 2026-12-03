@@ -2,6 +2,7 @@
 // with the Claude Code command ready).
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, KeyRound, Loader2, Plug, Plus, Trash2 } from 'lucide-react';
+import { peek, remember } from '../memo';
 import { api } from '../api';
 import { useI18n } from '../i18n';
 import { ago } from '../time';
@@ -114,9 +115,16 @@ function NewToken({ url, onClose, onCreated }: { url: string | null; onClose: ()
 
 export function AiAccess() {
   const { t } = useI18n();
-  const [state, setState] = useState<McpState | null>(null);
+  const [state, setState] = useState<McpState | null>(() => {
+    const s = peek<McpState>('/mcp');
+    return s ? { ...s, clients: s.clients ?? [] } : null;
+  });
   const [error, setError] = useState(false);
   const [creating, setCreating] = useState(false);
+  // Every change is remembered too: the section shown again starts from it.
+  useEffect(() => {
+    if (state) remember('/mcp', state);
+  }, [state]);
 
   const load = useCallback(() => {
     api<McpState>('/mcp').then((s) => setState({ ...s, clients: s.clients ?? [] })).catch(() => setError(true));
