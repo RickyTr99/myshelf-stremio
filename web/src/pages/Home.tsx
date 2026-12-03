@@ -13,6 +13,7 @@ import { api, type Builtins, type CatalogDef, type Collection, type Folder, type
 import { ago } from '../time';
 import { reasonText, useI18n } from '../i18n';
 import { useProfileDraft } from '../draft';
+import { peek, remember } from '../memo';
 import { AiWorking } from '../components/ProfileChanged';
 import { PosterStrip } from '../components/PosterStrip';
 import { InfoTip } from '../components/InfoTip';
@@ -201,16 +202,18 @@ function NewChooser({ onClose, onRow, onCollection }: { onClose: () => void; onR
   );
 }
 
+const healthMap = (list: RowStatus[] | undefined) => new Map((list ?? []).map((r) => [keyOf(r), r]));
+
 export default function Home() {
   const { t, lang } = useI18n();
   const { slug, detail, draft: home, setDraft: setHome, dirty, ai, placeholder, saveBar } = useProfileDraft();
   const draft = home.catalogs;
-  const [builtins, setBuiltins] = useState<Builtins | null>(null);
+  const [builtins, setBuiltins] = useState<Builtins | null>(() => (slug ? peek<Builtins>(`/profiles/${slug}/builtins`) ?? null : null));
   // Open row editors, innermost last: the row as it was when opened, null for a new row (kept while the popup animates out).
   const [editors, setEditors] = useState<{ editing: CatalogDef | null }[]>([]);
   const setEditor = (e: { editing: CatalogDef | null } | null) => setEditors(e ? [e] : []);
   // Health of each saved row (titles, last update, last failure) and rows being refreshed.
-  const [health, setHealth] = useState<Map<string, RowStatus>>(new Map());
+  const [health, setHealth] = useState<Map<string, RowStatus>>(() => healthMap(slug ? peek<RowStatus[]>(`/profiles/${slug}/rows/status`) : undefined));
   const [refreshing, setRefreshing] = useState<Set<string>>(new Set());
   const [nonces, setNonces] = useState<Map<string, number>>(new Map());
   const [filter, setFilter] = useState<'all' | Kind>('all');
@@ -219,7 +222,7 @@ export default function Home() {
   const [newCollection, setNewCollection] = useState(false);
   // "+": choose between a row and a collection.
   const [chooser, setChooser] = useState(false);
-  const [covers, setCovers] = useState<Record<string, string>>({});
+  const [covers, setCovers] = useState<Record<string, string>>(() => (slug ? peek<{ covers: Record<string, string> }>(`/profiles/${slug}/covers`)?.covers : undefined) ?? {});
   const updatedAt = detail?.updatedAt;
 
   // Covers of saved folders. They are drawn in the background after a change: ask again while some are missing.
@@ -231,6 +234,7 @@ export default function Home() {
       api<{ covers: Record<string, string>; pending: boolean }>(`/profiles/${slug}/covers`)
         .then((r) => {
           if (!live) return;
+          remember(`/profiles/${slug}/covers`, r);
           setCovers(r.covers);
           if (r.pending && attempt < 6) timer = setTimeout(() => fetchCovers(attempt + 1), 5000);
         })
@@ -248,7 +252,10 @@ export default function Home() {
     if (!slug) return;
     let live = true;
     api<RowStatus[]>(`/profiles/${slug}/rows/status`)
-      .then((list) => live && setHealth(new Map(list.map((r) => [keyOf(r), r]))))
+      .then((list) => {
+        remember(`/profiles/${slug}/rows/status`, list);
+        if (live) setHealth(healthMap(list));
+      })
       .catch(() => undefined);
     return () => {
       live = false;
@@ -278,7 +285,10 @@ export default function Home() {
     if (!slug) return;
     let live = true;
     api<Builtins>(`/profiles/${slug}/builtins`)
-      .then((b) => live && setBuiltins(b))
+      .then((b) => {
+        remember(`/profiles/${slug}/builtins`, b);
+        if (live) setBuiltins(b);
+      })
       .catch(() => {
         /* names fall back to IDs; the picker shows an empty list */
       });
@@ -357,7 +367,13 @@ export default function Home() {
     return merged + folders;
   };
 
-  if (placeholder || !detail || !slug) return placeholder;
+  // Nothing remembered yet: the page's title at once, the wait below it.
+  if (placeholder || !detail || !slug) return (
+    <div className="flex flex-col">
+      <h1 className={H1}>{t('home.title')}</h1>
+      {placeholder}
+    </div>
+  );
 
   const rows = new Map(detail.rows.map((r) => [keyOf(r), r]));
   const saved = new Map(detail.profile.catalogs.map((c) => [keyOf(c), c]));

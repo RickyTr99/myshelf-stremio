@@ -9,6 +9,7 @@ import { useI18n } from '../i18n';
 import { Logo } from './Logo';
 import { Stage } from './Stage';
 import { useProfiles } from '../profiles';
+import { prefetchApp } from '../memo';
 import { hasUnsaved } from '../update';
 import { pageScrollTop } from '../ui';
 
@@ -155,6 +156,9 @@ function SettingsButton({ active }: { active: boolean }) {
 
 export default function Layout() {
   const { t } = useI18n();
+  // The pages' data in the background, so each one shows at once (memo.ts).
+  const slug = useProfiles().current?.slug;
+  useEffect(() => prefetchApp(slug), [slug]);
   const location = useLocation();
   const [logoOpacity, setLogoOpacity] = useState(1);
   const [tvdb, setTvdb] = useState(false);

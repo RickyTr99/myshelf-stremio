@@ -16,7 +16,7 @@ import { hasUnsaved } from '../update';
 import { BTN_ICON, BTN_PRIMARY, BTN_SECONDARY, INPUT, H1 } from '../ui';
 import { Field, FieldList, FIELD_CONTROL, FIELD_LIST } from '../components/Field';
 import { useSession } from '../session';
-import { peek, prefetch, remember, useRemembered } from '../memo';
+import { peek, remember, useRemembered } from '../memo';
 import { ACCENTS, useAccent, type Accent } from '../accent';
 import { Select } from '../components/Select';
 import { LANGUAGES, REGIONS, browserLocale, displayName } from '../regions';
@@ -503,12 +503,6 @@ export default function Settings() {
   const { current: profile } = useProfiles();
   const { section } = useParams();
   const index = SECTIONS.findIndex((s) => s.id === section);
-  // The other sections' data, so they show at once when opened.
-  useEffect(() => {
-    if (profile) prefetch(`/profiles/${profile.slug}?only=profile`);
-    prefetch('/keys');
-    prefetch('/mcp');
-  }, [profile]);
   // Direction of the last move in the menu: the new section slides in from that side.
   const prev = useRef(index);
   const dir = useRef(0);

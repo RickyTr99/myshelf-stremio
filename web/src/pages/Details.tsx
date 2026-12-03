@@ -1,6 +1,7 @@
 // Search: the profile's search rows as a client shows them; a title opens its page (meta resource) with every
 // episode's ID, so a missing stream can be traced to the ID the stream addons receive. With an empty box, the last
 // titles opened and the last searches (kept in this browser).
+import { peek, remember } from '../memo';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Check, Copy, History, Loader2, Play, Search, Star, Trash2, X } from 'lucide-react';
@@ -312,10 +313,21 @@ export default function Details() {
       return;
     }
     let live = true;
+    // A search made before (back from a title) shows at once, without waiting.
+    const path = `/profiles/${current.slug}/find?q=${encodeURIComponent(q)}`;
+    const known = peek<FindRow[]>(path);
+    if (known) {
+      setRows(known);
+      setSearching(false);
+      return;
+    }
     setSearching(true);
     const timer = setTimeout(() => {
-      api<{ rows: FindRow[] }>(`/profiles/${current.slug}/find?q=${encodeURIComponent(q)}`)
-        .then((r) => live && setRows(r.rows))
+      api<{ rows: FindRow[] }>(path)
+        .then((r) => {
+          remember(path, r.rows);
+          if (live) setRows(r.rows);
+        })
         .catch(() => live && setRows([]))
         .finally(() => live && setSearching(false));
     }, 350);
@@ -333,9 +345,15 @@ export default function Details() {
       return;
     }
     let live = true;
-    setState('loading');
-    api<{ meta: FullMeta }>(`/profiles/${current.slug}/meta/${type}/${encodeURIComponent(id)}`)
+    const path = `/profiles/${current.slug}/meta/${type}/${encodeURIComponent(id)}`;
+    const known = peek<FullMeta>(path);
+    if (known) {
+      setMeta(known);
+      setState('idle');
+    } else setState('loading');
+    api<{ meta: FullMeta }>(path)
       .then((r) => {
+        remember(path, r.meta);
         if (!live) return;
         setMeta(r.meta);
         setState('idle');
