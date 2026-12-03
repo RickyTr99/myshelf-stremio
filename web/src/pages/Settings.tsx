@@ -1,9 +1,9 @@
-// Settings, one section at a time (/settings/<section>), in two groups. The current profile's: general (name, language,
-// country, title details, search; one save) and versions. Shared by all: profiles (list, new, import, export, delete),
-// services (API keys, Nuvio accounts, AI access) and the app itself (accent color, interface language, log out, account).
+// Settings, one section at a time (/settings/<section>): general (the current profile's name, language, country, title
+// details, search; one save), profiles (list, new, import; versions, export, delete on each), API keys, Nuvio accounts,
+// AI access and the app itself (accent color, interface language, log out, account).
 // A menu on the left from md up, a row of tabs above the section below.
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, FileDown, FileUp, History, Link2, Loader2, LogOut, MonitorSmartphone, MonitorX, Plus, SlidersHorizontal, Trash2, Users, type LucideIcon } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AlertTriangle, Check, FileDown, FileUp, History, KeyRound, Link2, Loader2, LogOut, MonitorSmartphone, MonitorX, Plus, SlidersHorizontal, Sparkles, Trash2, Users, type LucideIcon } from 'lucide-react';
 import { Navigate, NavLink, useParams } from 'react-router-dom';
 import { ApiError, api, type ProfileDetail, type ProfileSummary } from '../api';
 import { ConfirmPopover } from '../components/ConfirmPopover';
@@ -13,7 +13,7 @@ import { Segmented } from '../components/RowEditor';
 import { useI18n } from '../i18n';
 import { useProfiles } from '../profiles';
 import { hasUnsaved } from '../update';
-import { BTN_PRIMARY, BTN_SECONDARY, INPUT, H1 } from '../ui';
+import { BTN_ICON, BTN_PRIMARY, BTN_SECONDARY, INPUT, H1 } from '../ui';
 import { Field, FieldList, FIELD_CONTROL, FIELD_LIST } from '../components/Field';
 import { useSession } from '../session';
 import { ACCENTS, useAccent, type Accent } from '../accent';
@@ -21,7 +21,7 @@ import { Select } from '../components/Select';
 import { LANGUAGES, REGIONS, browserLocale, displayName } from '../regions';
 import { KeyRow, type KeyName, type KeyStatus } from '../components/KeyRow';
 import { NuvioAccounts } from '../components/Nuvio';
-import { Versions } from '../components/Versions';
+import { VersionsModal } from '../components/Versions';
 import { AiAccess } from '../components/AiAccess';
 
 
@@ -184,6 +184,7 @@ function ProfileItem({ p, active, last, onError }: { p: ProfileSummary; active: 
   const { t } = useI18n();
   const { list, select, reload } = useProfiles();
   const [confirm, setConfirm] = useState(false);
+  const [history, setHistory] = useState(false);
   const [busy, setBusy] = useState<'export' | 'delete' | null>(null);
 
   const open = () => {
@@ -222,19 +223,23 @@ function ProfileItem({ p, active, last, onError }: { p: ProfileSummary; active: 
           <span className="font-mono text-[12px] text-gray-500 tabular-nums truncate">{t('versions.summary', { rows: p.catalogs, collections: p.collections })}</span>
         </span>
       </button>
-      <button type="button" className={`${BTN_SECONDARY} h-8 w-8 px-0`} disabled={busy !== null} onClick={() => void exportIt()} title={t('settings.export')} aria-label={t('settings.export')}>
-        {busy === 'export' ? <Loader2 size={15} className="animate-spin" /> : <FileDown size={15} />}
+      <button type="button" className={BTN_ICON} onClick={() => setHistory(true)} title={t('versions.title')} aria-label={t('versions.title')}>
+        <History size={17} />
+      </button>
+      {history && <VersionsModal slug={p.slug} name={p.name} onClose={() => setHistory(false)} />}
+      <button type="button" className={BTN_ICON} disabled={busy !== null} onClick={() => void exportIt()} title={t('settings.export')} aria-label={t('settings.export')}>
+        {busy === 'export' ? <Loader2 size={17} className="animate-spin" /> : <FileDown size={17} />}
       </button>
       <div className="relative">
         <button
           type="button"
-          className={`${BTN_SECONDARY} h-8 w-8 px-0 text-red-600 dark:text-red-400`}
+          className={`${BTN_ICON} !text-red-400`}
           disabled={last || busy !== null}
           onClick={() => setConfirm((v) => !v)}
           title={last ? t('settings.delete_last') : t('common.delete')}
           aria-label={t('common.delete')}
         >
-          {busy === 'delete' ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
+          {busy === 'delete' ? <Loader2 size={17} className="animate-spin" /> : <Trash2 size={17} />}
         </button>
         <ConfirmPopover
           open={confirm}
@@ -467,19 +472,18 @@ function AppSection() {
   );
 }
 
-type SectionId = 'general' | 'versions' | 'profiles' | 'services' | 'app';
-// Two groups: the current profile's own settings (under its name), then what is shared by all of them.
-const SECTIONS: { id: SectionId; Icon: LucideIcon; label: string; group: 'profile' | 'global' }[] = [
-  { id: 'general', Icon: SlidersHorizontal, label: 'settings.section_general', group: 'profile' },
-  { id: 'versions', Icon: History, label: 'versions.title', group: 'profile' },
-  { id: 'profiles', Icon: Users, label: 'settings.section_profiles', group: 'global' },
-  { id: 'services', Icon: Link2, label: 'settings.section_services', group: 'global' },
-  { id: 'app', Icon: MonitorSmartphone, label: 'settings.section_app', group: 'global' },
+type SectionId = 'general' | 'profiles' | 'keys' | 'nuvio' | 'ai' | 'app';
+const SECTIONS: { id: SectionId; Icon: LucideIcon; label: string; profile?: boolean }[] = [
+  { id: 'general', Icon: SlidersHorizontal, label: 'settings.section_general', profile: true },
+  { id: 'profiles', Icon: Users, label: 'settings.section_profiles' },
+  { id: 'keys', Icon: KeyRound, label: 'settings.section_keys' },
+  { id: 'nuvio', Icon: Link2, label: 'settings.section_nuvio' },
+  { id: 'ai', Icon: Sparkles, label: 'settings.section_ai' },
+  { id: 'app', Icon: MonitorSmartphone, label: 'settings.section_app' },
 ];
 /** Sections renamed or merged into others: old links still land in the right place. */
 const MOVED: Record<string, SectionId> = {
-  profile: 'general', details: 'general', search: 'general', history: 'versions',
-  keys: 'services', nuvio: 'services', ai: 'services',
+  profile: 'general', details: 'general', search: 'general', versions: 'profiles', history: 'profiles', services: 'keys',
 };
 
 const MENU_ITEM = 'press shrink-0 flex items-center gap-2.5 h-9 px-3 rounded-lg text-sm font-medium whitespace-nowrap transition-colors';
@@ -508,15 +512,9 @@ export default function Settings() {
       <h1 className={H1}>{t('settings.title')}</h1>
       <div className="flex flex-col md:flex-row gap-6 md:gap-10">
         <nav className="flex md:flex-col gap-1 md:w-48 shrink-0 overflow-x-auto md:overflow-visible -mx-4 px-4 -my-1 py-1 md:m-0 md:p-0 md:sticky md:top-28 md:self-start">
-          {profile && (
-            <span className="hidden md:block px-3 pb-1.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.07em] text-gray-500 truncate">{profile.name}</span>
-          )}
-          {SECTIONS.map(({ id, Icon, label, group }, i) => (
-            <Fragment key={id}>
-              {group === 'global' && SECTIONS[i - 1]?.group === 'profile' && (
-                <span aria-hidden="true" className="shrink-0 self-center w-px h-5 mx-1 md:w-auto md:h-px md:mx-3 md:my-3 bg-white/[0.08]" />
-              )}
+          {SECTIONS.map(({ id, Icon, label }, i) => (
               <NavLink
+                key={id}
                 ref={(el) => {
                   tabs.current[i] = el;
                 }}
@@ -535,22 +533,16 @@ export default function Settings() {
                   </>
                 )}
               </NavLink>
-            </Fragment>
           ))}
         </nav>
         {/* Clips the sideways slide without cutting the edges of the controls (they are drawn just outside the box). */}
         <div className="flex-1 min-w-0 overflow-x-clip -mx-2 px-2">
-          <div key={`${current.id}:${current.group === 'profile' ? profile?.slug : ''}`} className={`flex flex-col gap-8 md:gap-10 ${dir.current > 0 ? 'animate-sectionNext' : dir.current < 0 ? 'animate-sectionPrev' : 'animate-fadeIn'}`}>
+          <div key={`${current.id}:${current.profile ? profile?.slug : ''}`} className={`flex flex-col gap-8 md:gap-10 ${dir.current > 0 ? 'animate-sectionNext' : dir.current < 0 ? 'animate-sectionPrev' : 'animate-fadeIn'}`}>
             {current.id === 'general' && <ProfileForm />}
-            {current.id === 'versions' && <Versions />}
             {current.id === 'profiles' && <ProfilesSection />}
-            {current.id === 'services' && (
-              <>
-                <Section title={t('settings.section_keys')}><KeysSection /></Section>
-                <Section title={t('settings.section_nuvio')}><NuvioAccounts /></Section>
-                <Section title={t('settings.section_ai')}><AiAccess /></Section>
-              </>
-            )}
+            {current.id === 'keys' && <KeysSection />}
+            {current.id === 'nuvio' && <NuvioAccounts />}
+            {current.id === 'ai' && <AiAccess />}
             {current.id === 'app' && (
               <>
                 <AppSection />

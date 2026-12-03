@@ -284,7 +284,6 @@
     "delete_last": "È l'unico profilo: creane un altro prima di eliminarlo.",
     "delete_confirm": "Eliminare \"{x}\"? I client che lo usano non vedranno più le righe.",
     "section_details": "Titoli",
-    "section_services": "Servizi",
     "section_search": "Ricerca",
     "section_keys": "Chiavi API",
     "section_app": "App",
@@ -562,7 +561,7 @@
     "can_nuvio": "Inviare a Nuvio",
     "cannot_keys": "Chiavi e account",
     "cannot_delete": "Eliminare profili",
-    "edit_info": "Righe, collection, cartelle e impostazioni dei profili. Ogni modifica si annulla da Impostazioni → Versioni.",
+    "edit_info": "Righe, collection, cartelle e impostazioni dei profili. Ogni modifica si annulla da Impostazioni → Profili → Versioni.",
     "keys_info": "Chiavi API, utente e password dell'editor, login degli account Nuvio: mai visibili né modificabili dall'IA.",
     "allow": "Consenti",
     "expired": "Richiesta scaduta o non valida: ricomincia dal client."
