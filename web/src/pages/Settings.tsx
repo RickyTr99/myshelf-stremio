@@ -1,9 +1,9 @@
 // Settings, one section at a time (/settings/<section>): the profile (name, language, country, title details, search,
-// versions), services (API keys, Nuvio accounts, AI access), profiles (new, import, delete) and the app itself
+// versions, export, delete; a new or imported one at the end), services (API keys, Nuvio accounts, AI access) and the app itself
 // (accent color, interface language, log out, account).
 // A menu on the left from md up, a row of tabs above the section below.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, FileDown, FileUp, Link2, Loader2, LogOut, MonitorSmartphone, MonitorX, Plus, Trash2, User, Users, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, Check, FileDown, FileUp, Link2, Loader2, LogOut, MonitorSmartphone, MonitorX, Plus, Trash2, User, type LucideIcon } from 'lucide-react';
 import { Navigate, NavLink, useParams } from 'react-router-dom';
 import { ApiError, api, type ProfileDetail } from '../api';
 import { ConfirmPopover } from '../components/ConfirmPopover';
@@ -469,15 +469,14 @@ function AppSection() {
   );
 }
 
-type SectionId = 'profile' | 'services' | 'profiles' | 'app';
+type SectionId = 'profile' | 'services' | 'app';
 const SECTIONS: { id: SectionId; Icon: LucideIcon }[] = [
   { id: 'profile', Icon: User },
   { id: 'services', Icon: Link2 },
-  { id: 'profiles', Icon: Users },
   { id: 'app', Icon: MonitorSmartphone },
 ];
 /** Sections merged into others: old links still land in the right place. */
-const MOVED: Record<string, SectionId> = { details: 'profile', search: 'profile', keys: 'services', nuvio: 'services', ai: 'services' };
+const MOVED: Record<string, SectionId> = { profiles: 'profile', details: 'profile', search: 'profile', keys: 'services', nuvio: 'services', ai: 'services' };
 
 const MENU_ITEM = 'press shrink-0 flex items-center gap-2.5 h-9 px-3 rounded-lg text-sm font-medium whitespace-nowrap transition-colors';
 
@@ -535,6 +534,9 @@ export default function Settings() {
               <>
                 <ProfileForm />
                 <FieldList><Versions /></FieldList>
+                <ExportProfileSection />
+                <DeleteProfileSection />
+                <NewProfileSection />
               </>
             )}
             {current.id === 'services' && (
@@ -542,13 +544,6 @@ export default function Settings() {
                 <Section title={t('settings.section_keys')}><KeysSection /></Section>
                 <Section title={t('settings.section_nuvio')}><NuvioAccounts /></Section>
                 <Section title={t('settings.section_ai')}><AiAccess /></Section>
-              </>
-            )}
-            {current.id === 'profiles' && (
-              <>
-                <NewProfileSection />
-                <ExportProfileSection />
-                <DeleteProfileSection />
               </>
             )}
             {current.id === 'app' && (
