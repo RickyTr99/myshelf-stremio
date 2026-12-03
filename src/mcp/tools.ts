@@ -75,7 +75,7 @@ const SOURCE_HELP = `Row source, as stored in the profile. Kinds:
 - {"kind":"tmdb","path":"/discover/movie","params":{"with_genres":"27","primary_release_date.gte":"2000-01-01","vote_average.gte":6.5,"vote_count.gte":200,"sort_by":"popularity.desc"}} (any TMDB list path: /discover/movie, /discover/tv, /trending/movie/week, /movie/top_rated…; params may use $today, $today-30d, $today+1w, $today-6m, $region; genre and provider IDs from discover_options; providers need "watch_region":"$region")
 - {"kind":"list","items":["tt0111161","tmdb:603"]} (hand-picked titles in order, IDs from search_titles, max 500)
 - {"kind":"builtin","id":"genre_horror_movies"} (a predefined catalog from list_builtins; it keeps its ID as row ID)
-- {"kind":"tmdb_collections","ids":[10,1241]}, {"kind":"trakt","path":"/movies/trending"}, {"kind":"mdblist","listId":123},
+- {"kind":"tmdb_collections","ids":[10,1241]}, {"kind":"trakt","path":"/movies/trending","params":{"genres":"horror,thriller","years":"2015-2026","languages":"en","ratings":"70-100"}} (params optional, Trakt list filters), {"kind":"mdblist","listId":123},
   {"kind":"chart","service":"netflix"}, {"kind":"addon","url":"https://…/manifest.json","catalog":"<id>"} (see list_addon_catalogs),
   {"kind":"merged","members":["<row id>",…],"strategy":"interleave"|"sequential"}`;
 

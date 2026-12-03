@@ -83,6 +83,12 @@ export function validateProfile(input: unknown): Profile {
     }
     if (s.kind === 'tmdb' && (typeof s.path !== 'string' || !s.path.startsWith('/'))) fail(`${at}.source.path: TMDB path like /discover/movie`);
     if (s.kind === 'trakt' && (typeof s.path !== 'string' || !s.path.startsWith('/'))) fail(`${at}.source.path: Trakt path like /movies/watched/weekly`);
+    if (s.kind === 'trakt' && s.params !== undefined) {
+      const p = s.params as unknown;
+      if (!p || typeof p !== 'object' || Array.isArray(p) || Object.values(p).some((v) => typeof v !== 'string' && typeof v !== 'number')) {
+        fail(`${at}.source.params: object of Trakt filters, e.g. {"genres":"horror","years":"2020-2025"}`);
+      }
+    }
     if (s.kind === 'mdblist' && !Number.isInteger(s.listId)) fail(`${at}.source.listId: number`);
     if (s.kind === 'tmdb_collections' && !Array.isArray(s.ids)) fail(`${at}.source.ids: array of TMDB collection IDs`);
     if (s.kind === 'chart' && typeof s.service !== 'string') fail(`${at}.source.service: e.g. "netflix"`);
