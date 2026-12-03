@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, onUnauthorized } from './api';
 import { forgetNuvioCache } from './components/Nuvio';
+import { forgetAll } from './memo';
 
 interface Session {
   ready: boolean;
@@ -40,6 +41,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     await api('/logout', { method: 'POST', body: {} }).catch(() => {});
     forgetNuvioCache();
+    forgetAll();
     setState((s) => ({ ...s, authenticated: false }));
   }, []);
   const setUsername = useCallback((username: string) => setState((s) => ({ ...s, username })), []);

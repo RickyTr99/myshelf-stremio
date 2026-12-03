@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ChevronRight, Download, ExternalLink, ShieldAlert } from 'lucide-react';
+import { peek, remember } from '../memo';
 import { api, type ProfileDetail } from '../api';
 import { useI18n } from '../i18n';
 import { useProfiles } from '../profiles';
@@ -29,7 +30,7 @@ function Steps({ prefix, count }: { prefix: string; count: number }) {
 export default function Install() {
   const { t, lang } = useI18n();
   const { current } = useProfiles();
-  const [detail, setDetail] = useState<ProfileDetail | null>(null);
+  const [detail, setDetail] = useState<ProfileDetail | null>(() => (current ? peek<ProfileDetail>(`/profiles/${current.slug}`) ?? null : null));
   const [client, setClient] = useState<'nuvio' | 'stremio'>('nuvio');
   // Linked Nuvio accounts (null while loading): with one, the manual install is folded away.
   const [accounts, setAccounts] = useState<number | null>(null);
@@ -37,7 +38,12 @@ export default function Install() {
 
   useEffect(() => {
     if (!current) return;
-    api<ProfileDetail>(`/profiles/${current.slug}`).then(setDetail).catch(() => setDetail(null));
+    const path = `/profiles/${current.slug}`;
+    setDetail(peek<ProfileDetail>(path) ?? null);
+    api<ProfileDetail>(path).then((d) => {
+      remember(path, d);
+      setDetail(d);
+    }).catch(() => undefined);
   }, [current]);
 
   if (!current) return null;

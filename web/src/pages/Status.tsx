@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Loader2, RefreshCw } from 'lucide-react';
+import { peek, remember } from '../memo';
 import { api, type AiAction, type ProfileStatus, type ServerStatus, type SourceName, type SourceState } from '../api';
 import { useI18n, type T } from '../i18n';
 import { useProfiles } from '../profiles';
@@ -163,11 +164,14 @@ function SourceRow({ name, state, hasKey, t, lang }: { name: SourceName; state?:
 export default function Status() {
   const { t, lang } = useI18n();
   const { current } = useProfiles();
-  const [status, setStatus] = useState<ServerStatus | null>(null);
+  const [status, setStatus] = useState<ServerStatus | null>(() => peek<ServerStatus>('/status') ?? null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    api<ServerStatus>('/status').then(setStatus).catch(() => undefined);
+    api<ServerStatus>('/status').then((s) => {
+      remember('/status', s);
+      setStatus(s);
+    }).catch(() => undefined);
   }, []);
   useEffect(() => {
     load();
@@ -175,7 +179,23 @@ export default function Status() {
     return () => clearInterval(timer);
   }, [load]);
 
-  if (!status) return <div className="flex justify-center py-16 text-gray-400"><Loader2 className="animate-spin" /></div>;
+  // Nothing remembered yet: the page at once, a spinner in each section.
+  if (!status) {
+    const wait = <div className="py-6 flex justify-center text-gray-500"><Loader2 size={18} className="animate-spin" /></div>;
+    return (
+      <div className="flex flex-col gap-10">
+        <h1 className={H1}>{t('status.title')}</h1>
+        <div className="grid lg:grid-cols-2 gap-x-12 gap-y-10 items-start">
+          <div className="flex flex-col gap-10">
+            <Section title={t('status.client')} tip={t('status.counts_hint')}>{wait}</Section>
+            <Section title={t('status.rows')}>{wait}</Section>
+            <Section title={t('status.server')}>{wait}</Section>
+          </div>
+          <Section title={t('status.sources')}>{wait}</Section>
+        </div>
+      </div>
+    );
+  }
   const profile = status.profiles.find((p) => p.slug === current?.slug);
 
   const refresh = async (type: string, id: string) => {

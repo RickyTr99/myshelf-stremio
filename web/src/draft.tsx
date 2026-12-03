@@ -8,6 +8,7 @@ import { AlertTriangle, Loader2, RotateCcw } from 'lucide-react';
 import { ApiError, api, type CatalogDef, type Collection, type ProfileDetail, type Row } from './api';
 import { useI18n } from './i18n';
 import { useProfiles } from './profiles';
+import { peek, remember } from './memo';
 import { BTN_PRIMARY, BTN_SECONDARY, CARD } from './ui';
 import { blockReload } from './update';
 import { ProfileChanged, ProfileReloaded, type AiActive, type Updated } from './components/ProfileChanged';
@@ -43,8 +44,9 @@ const savedOf = (d: ProfileDetail): HomeDraft => ({ catalogs: d.profile.catalogs
 export function useProfileDraft(): ProfileDraft {
   const { t } = useI18n();
   const { current, list, error: listError, reload: reloadList } = useProfiles();
-  const [detail, setDetail] = useState<ProfileDetail | null>(null);
-  const [draft, setDraft] = useState<HomeDraft>({ catalogs: [], collections: [] });
+  // Shown at once from the last copy (memo.ts); the fresh one replaces it, and the draft only if the saved profile changed.
+  const [detail, setDetail] = useState<ProfileDetail | null>(() => (current ? peek<ProfileDetail>(`/profiles/${current.slug}`) ?? null : null));
+  const [draft, setDraft] = useState<HomeDraft>(() => (detail ? savedOf(detail) : { catalogs: [], collections: [] }));
   const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -55,16 +57,29 @@ export function useProfileDraft(): ProfileDraft {
   const [notice, setNotice] = useState<Updated | null>(null);
   const [ai, setAi] = useState<AiActive[]>([]);
 
+  const shownRef = useRef(detail);
+  shownRef.current = detail;
+  useEffect(() => {
+    if (detail) remember(`/profiles/${detail.slug}`, detail);
+  }, [detail]);
+
   const load = useCallback((): Promise<void> => {
     if (!current) return Promise.resolve();
     setLoadError(false);
     setConflict(false);
     setRemote(null);
     setSaveError(null);
-    return api<ProfileDetail>(`/profiles/${current.slug}`)
+    const path = `/profiles/${current.slug}`;
+    const cached = peek<ProfileDetail>(path);
+    if (cached && shownRef.current?.slug !== current.slug) {
+      setDetail(cached);
+      setDraft(savedOf(cached));
+    }
+    return api<ProfileDetail>(path)
       .then((d) => {
+        const shown = shownRef.current;
+        if (!shown || shown.slug !== d.slug || shown.updatedAt !== d.updatedAt) setDraft(savedOf(d));
         setDetail(d);
-        setDraft(savedOf(d));
       })
       .catch(() => setLoadError(true));
   }, [current]);
