@@ -95,13 +95,22 @@ export function becauseSeeds(seeds: Seed[], type: Kind, salt: string): Seed[] {
 /** A TMDB list result (recommendations, similar). */
 export interface TmdbHit { id: number; vote_count?: number; vote_average?: number; release_date?: string; first_air_date?: string; adult?: boolean; genre_ids?: number[]; original_language?: string }
 
-export interface SeedLists { tmdb: number; weight: number; recommendations: TmdbHit[]; similar: TmdbHit[] }
+export interface SeedLists {
+  tmdb: number;
+  weight: number;
+  recommendations: TmdbHit[];
+  similar: TmdbHit[];
+  /** The seed's genres and votes (from its TMDB details, when read). */
+  genres?: number[];
+  votes?: number;
+}
 
 export interface Pick { tmdb: number; score: number; /** The seed that contributed most. */ because: number }
 
-/** Very well-known titles weigh less: the viewer has likely heard of them already. */
+/** Very well-known titles weigh less (the viewer has likely heard of them already), and so do little-known ones. */
 export function fameFactor(votes = 0): number {
-  return 1 / (1 + Math.max(0, Math.log10(votes + 1) - 3.5) * 0.6);
+  const obscure = votes < 100 ? 0.7 : votes < 300 ? 0.85 : 1;
+  return obscure / (1 + Math.max(0, Math.log10(votes + 1) - 3.5) * 0.6);
 }
 
 /** Old titles and poorly rated ones weigh less (TMDB's recommendations for little-known films are noisy). */
@@ -113,12 +122,41 @@ export function qualityFactor(h: TmdbHit, today: string): number {
 }
 
 /**
+ * How far a seed's recommendations can be trusted: TMDB's lists for little-known titles (a few hundred votes or
+ * less) are close to random, e.g. cheap TV films of the same season.
+ */
+export function seedReliability(votes?: number): number {
+  return votes == null ? 1 : Math.min(1, Math.max(0.3, Math.log10(votes + 1) / 3));
+}
+
+/** Share of the seeds' weight per genre: what the viewer watches most. */
+export function genreProfile(lists: SeedLists[]): Map<number, number> {
+  const out = new Map<number, number>();
+  let total = 0;
+  for (const l of lists) {
+    if (!l.genres?.length) continue;
+    total += l.weight;
+    for (const g of l.genres) out.set(g, (out.get(g) ?? 0) + l.weight);
+  }
+  for (const [g, w] of out) out.set(g, w / total);
+  return out;
+}
+
+/** Titles in genres the viewer rarely watches weigh less (×0.6 with none in common, up to ×1.4). */
+export function genreFactor(h: TmdbHit, profile: Map<number, number>): number {
+  if (!profile.size || !h.genre_ids?.length) return 1;
+  const shares = h.genre_ids.map((g) => profile.get(g) ?? 0).sort((a, b) => b - a).slice(0, 2);
+  return 0.6 + 0.8 * (shares.reduce((a, b) => a + b, 0) / shares.length);
+}
+
+/**
  * Candidates scored by the seeds that suggest them (earlier positions count more; TMDB's "similar" titles, matched
- * on genres and keywords, are much noisier than its recommendations: only for seeds with few of those), minus the
+ * on genres and keywords, are much noisier than its recommendations: only for seeds with few of those; little-known
+ seeds count less; genres the viewer watches count more, from `profile`, by default the seeds' own), minus the
  * excluded ones (watched, saved, the seeds), unreleased and obscure titles. The order is then spread out: each
  * further title suggested mainly by the same seed weighs a bit less, so one series does not fill the row.
  */
-export function scoreCandidates(lists: SeedLists[], exclude: Set<number>, today: string, max = 100): Pick[] {
+export function scoreCandidates(lists: SeedLists[], exclude: Set<number>, today: string, max = 100, profile = genreProfile(lists)): Pick[] {
   const acc = new Map<number, { score: number; top: number; because: number }>();
   const add = (seed: SeedLists, hits: TmdbHit[], weight: number) => {
     hits.forEach((h, rank) => {
@@ -126,7 +164,8 @@ export function scoreCandidates(lists: SeedLists[], exclude: Set<number>, today:
       if (exclude.has(h.id) || h.adult || (h.vote_count ?? 0) < MIN_VOTES || isAnime(h)) return;
       const date = h.release_date || h.first_air_date;
       if (!date || date > today) return;
-      const part = seed.weight * weight * (1 - rank / 40) * fameFactor(h.vote_count) * qualityFactor(h, today);
+      const part = seed.weight * seedReliability(seed.votes) * weight * (1 - rank / 40) * fameFactor(h.vote_count)
+        * qualityFactor(h, today) * genreFactor(h, profile);
       const a = acc.get(h.id) ?? { score: 0, top: 0, because: seed.tmdb };
       a.score += part;
       if (part > a.top) Object.assign(a, { top: part, because: seed.tmdb });

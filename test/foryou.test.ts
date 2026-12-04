@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { buildServer } from '../src/server.ts';
 import { cacheSet } from '../src/cache.ts';
 import { computeForYou, type ForYou } from '../src/foryou/index.ts';
-import { BECAUSE_ROWS, LIBRARY_SEEDS_PER_TYPE, becauseSeeds, fameFactor, pickSeeds, qualityFactor, scoreCandidates, type SeedLists } from '../src/foryou/score.ts';
+import { BECAUSE_ROWS, LIBRARY_SEEDS_PER_TYPE, becauseSeeds, fameFactor, genreFactor, genreProfile, pickSeeds, qualityFactor, scoreCandidates, seedReliability, type SeedLists } from '../src/foryou/score.ts';
 import { getViewer, viewerFor } from '../src/foryou/viewers.ts';
 import { mergeAddons, type WatchHistory } from '../src/nuvio.ts';
 import { saveProfile } from '../src/profile/store.ts';
@@ -84,8 +84,28 @@ test('candidates: summed over seeds, excluded and unreleased left out, one seed 
   assert.equal(picks.find((p) => p.tmdb === 20)?.because, 2);
   assert.ok(fameFactor(100_000) < fameFactor(1000));
   assert.equal(fameFactor(1000), 1);
+  assert.ok(fameFactor(50) < fameFactor(500));
   assert.equal(qualityFactor({ id: 1, release_date: '2020-01-01', vote_average: 7 }, '2026-12-01'), 1);
   assert.equal(qualityFactor({ id: 1, release_date: '1973-01-01', vote_average: 5 }, '2026-12-01'), 0.25);
+});
+
+test('candidates: little-known seeds count less, genres the viewer watches count more', () => {
+  assert.equal(seedReliability(undefined), 1);
+  assert.equal(seedReliability(5000), 1);
+  assert.ok(seedReliability(90) < 0.7);
+  const hit = (id: number, genre: number) => ({ id, vote_count: 500, release_date: '2020-01-01', genre_ids: [genre] });
+  const lists: SeedLists[] = [
+    { tmdb: 1, weight: 1, votes: 50, genres: [35, 10751], recommendations: [hit(10, 35)], similar: [] },
+    { tmdb: 2, weight: 1, votes: 5000, genres: [28], recommendations: [hit(20, 28)], similar: [] },
+    { tmdb: 3, weight: 1, votes: 5000, genres: [28, 53], recommendations: [hit(30, 28)], similar: [] },
+  ];
+  const profile = genreProfile(lists);
+  assert.ok(Math.abs(profile.get(28)! - 2 / 3) < 1e-9);
+  assert.ok(genreFactor(hit(0, 28), profile) > genreFactor(hit(0, 35), profile));
+  assert.equal(genreFactor(hit(0, 99), profile), 0.6);
+  assert.equal(genreFactor({ id: 0 }, profile), 1);
+  // Same rank, but the action picks win over the comedy from a little-known seed.
+  assert.equal(scoreCandidates(lists, new Set(), '2026-12-01').at(-1)?.tmdb, 10);
 });
 
 test('computeForYou: history IDs mapped to TMDB, recommendations per seed, watched titles left out', async () => {
@@ -94,6 +114,8 @@ test('computeForYou: history IDs mapped to TMDB, recommendations per seed, watch
     if (url.pathname === '/3/find/tt200') return { movie_results: [], tv_results: [{ id: 200 }] };
     if (url.pathname === '/3/movie/100/recommendations') return { results: [{ id: 101, vote_count: 900, release_date: '2010-01-01' }, { id: 300, vote_count: 900, release_date: '2011-01-01' }] };
     if (url.pathname === '/3/movie/400') return { id: 400, genres: [{ id: 16 }], original_language: 'ja' };
+    if (url.pathname === '/3/movie/500') return { id: 500, genres: [{ id: 16 }], original_language: 'en', runtime: 8 };
+    if (url.pathname === '/3/movie/500/recommendations') return { results: [{ id: 501, vote_count: 900, release_date: '2010-01-01' }] };
     if (url.pathname === '/3/movie/400/recommendations') return { results: [{ id: 401, vote_count: 900, release_date: '2010-01-01' }] };
     if (url.pathname === '/3/tv/200/recommendations') return { results: [{ id: 201, vote_count: 900, first_air_date: '2015-01-01' }] };
     if (/\/similar$/.test(url.pathname)) return { results: [] };
@@ -102,12 +124,12 @@ test('computeForYou: history IDs mapped to TMDB, recommendations per seed, watch
   try {
     const r = await computeForYou({
       ...empty,
-      watched: [{ id: 'tt100', type: 'movie', at: NOW }, { id: 'tt200', type: 'series', season: 1, episode: 1, at: NOW }, { id: 'tmdb:300', type: 'movie', at: NOW - 400 * DAY }, { id: 'tmdb:400', type: 'movie', at: NOW }],
+      watched: [{ id: 'tt100', type: 'movie', at: NOW }, { id: 'tt200', type: 'series', season: 1, episode: 1, at: NOW }, { id: 'tmdb:300', type: 'movie', at: NOW - 400 * DAY }, { id: 'tmdb:400', type: 'movie', at: NOW }, { id: 'tmdb:500', type: 'movie', at: NOW }],
     }, NOW);
     assert.deepEqual(r.movie.map((p) => p.tmdb), [101]);
     assert.deepEqual(r.series.map((p) => p.tmdb), [201]);
-    // The anime seed (400) suggests nothing.
-    assert.equal(r.seeds, 4);
+    // The anime seed (400) and the short (500) suggest nothing.
+    assert.equal(r.seeds, 5);
     // Because you watched: one row per seed with suggestions, its own titles.
     assert.deepEqual(r.because?.movie.map((b) => [b.seed, b.picks.map((p) => p.tmdb)]), [[100, [101]]]);
     assert.deepEqual(r.because?.series.map((b) => b.seed), [200]);

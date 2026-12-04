@@ -12,7 +12,7 @@ import { tmdbGet, tmdbType } from '../sources/tmdb.ts';
 import type { Kind, Ref } from '../types.ts';
 import { mapLimit } from '../util/async.ts';
 import { isoDate } from '../util/dates.ts';
-import { becauseSeeds, pickSeeds, scoreCandidates, type Pick, type SeedLists, type TmdbHit } from './score.ts';
+import { becauseSeeds, genreProfile, pickSeeds, scoreCandidates, type Pick, type SeedLists, type TmdbHit } from './score.ts';
 import { activeViewers, getViewer, listViewers } from './viewers.ts';
 
 export const REFRESH_HOURS = 24;
@@ -98,11 +98,23 @@ async function excluded(h: WatchHistory): Promise<Record<Kind, Set<number>>> {
   return out;
 }
 
-/** Japanese animation (as search tells anime apart), or a show in the anime list. */
-async function animeTitle(type: Kind, tmdb: number): Promise<boolean> {
-  if (type === 'series' && isAnimeShow(tmdb)) return true;
-  const d = await tmdbGet<{ genres?: Array<{ id: number }>; original_language?: string }>(`/${tmdbType(type)}/${tmdb}`, {}, 30 * 86400).catch(() => undefined);
-  return !!d && isAnime({ genre_ids: d.genres?.map((g) => g.id), original_language: d.original_language });
+/** Films shorter than this are shorts (often played by chance, e.g. an extra after a feature): not seeds. */
+const SHORT_MINUTES = 40;
+
+interface SeedInfo { skip: boolean; genres?: number[]; votes?: number }
+
+/**
+ * A seed's genres and votes; `skip` for Japanese animation (as search tells anime apart), shows in the anime list
+ * and shorts: they say little about the films and series to suggest.
+ */
+async function seedInfo(type: Kind, tmdb: number): Promise<SeedInfo> {
+  type Details = { genres?: Array<{ id: number }>; original_language?: string; vote_count?: number; runtime?: number };
+  const d = await tmdbGet<Details>(`/${tmdbType(type)}/${tmdb}`, {}, 30 * 86400).catch(() => undefined);
+  const genres = d?.genres?.map((g) => g.id);
+  const skip = (type === 'series' && isAnimeShow(tmdb))
+    || (!!d && isAnime({ genre_ids: genres, original_language: d.original_language }))
+    || (type === 'movie' && !!d?.runtime && d.runtime < SHORT_MINUTES);
+  return { skip, ...(genres ? { genres } : {}), ...(d?.vote_count != null ? { votes: d.vote_count } : {}) };
 }
 
 const hits = (type: Kind, tmdb: number, list: 'recommendations' | 'similar') =>
@@ -133,18 +145,19 @@ export async function computeForYou(h: WatchHistory, now = Date.now(), salt = ''
       const tmdb = await toTmdb(s.id, type);
       if (!tmdb) return;
       exclude[type].add(tmdb);
-      // An anime watched says little about the films and series to suggest: not a seed.
-      if (await animeTitle(type, tmdb)) return;
+      const info = await seedInfo(type, tmdb);
+      if (info.skip) return;
       const recommendations = await hits(type, tmdb, 'recommendations');
       // Similar titles only stand in for missing recommendations (see scoreCandidates).
       const similar = recommendations.length < 10 ? await hits(type, tmdb, 'similar') : [];
-      byId.set(s.id, { tmdb, weight: s.weight, recommendations, similar });
+      byId.set(s.id, { tmdb, weight: s.weight, recommendations, similar, genres: info.genres, votes: info.votes });
     });
     const lists = mine.map((s) => byId.get(s.id)).filter((x): x is SeedLists => !!x);
-    out[type] = scoreCandidates(lists, exclude[type], today);
+    const profile = genreProfile(lists);
+    out[type] = scoreCandidates(lists, exclude[type], today, 100, profile);
     out.because![type] = becauseSeeds(mine.filter((s) => byId.has(s.id)), type, `${today}:${salt}`)
       .map((s) => byId.get(s.id)!)
-      .map((l) => ({ seed: l.tmdb, picks: scoreCandidates([{ ...l, weight: 1 }], exclude[type], today, BECAUSE_MAX) }))
+      .map((l) => ({ seed: l.tmdb, picks: scoreCandidates([{ ...l, weight: 1 }], exclude[type], today, BECAUSE_MAX, profile) }))
       .filter((b) => b.picks.length > 0);
   }
   return out;
