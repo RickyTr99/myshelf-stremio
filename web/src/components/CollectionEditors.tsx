@@ -239,7 +239,7 @@ export function FolderEditor({
         <>
           <Header title={editing ? t('collections.edit_folder') : t('collections.new_folder_title')} close={close} />
           <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-4 flex flex-col gap-6">
-            <div className="grid sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label>
                 <span className={LABEL}>{t('collections.name')}</span>
                 <input className={INPUT} value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} />

@@ -223,7 +223,7 @@ export default function Status() {
     return (
       <div className="flex flex-col gap-10">
         <h1 className={H1}>{t('status.title')}</h1>
-        <div className="grid lg:grid-cols-2 gap-x-12 gap-y-10 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-12 gap-y-10 items-start">
           <div className="flex flex-col gap-10">
             <Section title={t('status.client')} tip={t('status.counts_hint')}>{wait}</Section>
             <Section title={t('status.rows')}>{wait}</Section>
@@ -261,7 +261,7 @@ export default function Status() {
         <SetupSteps status={status} profile={profile} />
       </div>
 
-      <div className="grid lg:grid-cols-2 gap-x-12 gap-y-10 items-start stagger">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-12 gap-y-10 items-start stagger">
         <div className="flex flex-col gap-10">
           <Section
             title={t('status.client')}

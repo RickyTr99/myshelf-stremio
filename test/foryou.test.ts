@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildServer } from '../src/server.ts';
 import { cacheSet } from '../src/cache.ts';
-import { computeForYou, type ForYou } from '../src/foryou/index.ts';
+import { computeForYou, forYouRefreshHours, setForYouRefreshHours, type ForYou } from '../src/foryou/index.ts';
 import { BECAUSE_ROWS, LIBRARY_SEEDS_PER_TYPE, becauseSeeds, fameFactor, genreFactor, genreProfile, pickSeeds, qualityFactor, scoreCandidates, seedReliability, type SeedLists } from '../src/foryou/score.ts';
 import { getViewer, viewerFor } from '../src/foryou/viewers.ts';
 import { mergeAddons, type WatchHistory } from '../src/nuvio.ts';
@@ -198,4 +198,13 @@ test('addon URLs: "For you" rows only with a viewer, different per viewer, never
     f.restore();
     await app.close();
   }
+});
+
+test('for you: refresh period defaults to a day, only the offered choices are kept', () => {
+  assert.equal(forYouRefreshHours(), 24);
+  setForYouRefreshHours(6);
+  assert.equal(forYouRefreshHours(), 6);
+  assert.throws(() => setForYouRefreshHours(5));
+  assert.equal(forYouRefreshHours(), 6);
+  setForYouRefreshHours(24);
 });

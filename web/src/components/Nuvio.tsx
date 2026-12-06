@@ -7,6 +7,8 @@ import { useI18n } from '../i18n';
 import { ago } from '../time';
 import { BTN_GHOST, BTN_PRIMARY, BTN_SECONDARY, CARD, CHIP, INPUT, LABEL } from '../ui';
 import { ConfirmPopover } from './ConfirmPopover';
+import { Field, FieldList, FIELD_CONTROL } from './Field';
+import { Select } from './Select';
 import { InfoTip } from './InfoTip';
 import { Modal } from './Modal';
 
@@ -359,9 +361,23 @@ export function NuvioAccounts() {
     remember('accounts', list);
     setList(list);
   }, []);
+  const [hours, setHours] = useState<number | null>(() => cached('forYouHours'));
   const load = useCallback(() => {
-    api<{ accounts: NuvioAccount[] }>('/nuvio').then((r) => setAccounts(r.accounts)).catch(() => setList((l) => l ?? []));
+    api<{ accounts: NuvioAccount[]; forYouHours: number }>('/nuvio').then((r) => {
+      setAccounts(r.accounts);
+      remember('forYouHours', r.forYouHours);
+      setHours(r.forYouHours);
+    }).catch(() => setList((l) => l ?? []));
   }, [setAccounts]);
+  const changeHours = (v: string) => {
+    const h = Number(v);
+    const old = hours;
+    setHours(h);
+    api<{ forYouHours: number }>('/foryou', { method: 'PUT', body: { hours: h } })
+      .then((r) => remember('forYouHours', r.forYouHours))
+      .catch(() => setHours(old));
+  };
+  const period = (h: number) => (h < 24 ? t('nuvio.foryou_h', { n: h }) : h === 24 ? t('nuvio.foryou_d1') : h === 168 ? t('nuvio.foryou_w') : t('nuvio.foryou_d', { n: h / 24 }));
   useEffect(load, [load]);
   if (!accounts) return null;
   return (
@@ -389,6 +405,15 @@ export function NuvioAccounts() {
               <Plus size={16} /> {t('nuvio.add')}
             </button>
           </div>
+          {hours !== null && (
+            <FieldList>
+              <Field label={t('nuvio.foryou_refresh')} hint={t('nuvio.foryou_refresh_info')}>
+                <Select className={`${FIELD_CONTROL} w-56`} value={String(hours)} onChange={changeHours}>
+                  {[6, 12, 24, 72, 168].map((h) => <option key={h} value={String(h)}>{period(h)}</option>)}
+                </Select>
+              </Field>
+            </FieldList>
+          )}
         </>
       )}
       {modal && <LinkAccountModal email={modal.email} onClose={() => setModal(null)} onLinked={load} />}

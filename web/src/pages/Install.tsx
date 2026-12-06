@@ -80,7 +80,7 @@ export default function Install() {
       )}
 
       {accounts !== null && (accounts === 0 || manualOpen) && (
-        <div className="grid lg:grid-cols-[1fr_minmax(0,24rem)] gap-x-10 gap-y-6 sm:gap-y-10 items-start stagger animate-fadeIn">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] gap-x-10 gap-y-6 sm:gap-y-10 items-start stagger animate-fadeIn">
           <div className="flex flex-col gap-4 min-w-0">
             <section className="flex flex-col sm:flex-row gap-4 sm:gap-6 pt-4 border-t border-gray-200 dark:border-white/[0.07]">
               <div className="min-w-0 flex-1 flex flex-col gap-3">

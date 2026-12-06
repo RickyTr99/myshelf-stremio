@@ -1,9 +1,10 @@
 // "For you" rows: titles picked from a Nuvio profile's watch history (src/foryou/score.ts), one set per viewer.
 // Never computed while a client waits: a request reads the last result and, if it is missing or old, queues a
-// refresh; viewers whose apps asked for rows lately are refreshed once a day in the background. The day's draw (library
-// sample, "Because you watched" seeds) changes with each refresh.
+// refresh; viewers whose apps asked for rows lately are refreshed in the background every period (a day by default,
+// chosen in the editor). The draw (library sample, "Because you watched" seeds) changes with each refresh.
 import { isAnimeShow } from '../anime/mapping.ts';
 import { cacheGet, cacheSet } from '../cache.ts';
+import { getSetting, setSetting } from '../db.ts';
 import { findTmdbId } from '../enrich.ts';
 import { log } from '../log.ts';
 import { NuvioError, nuvioAccounts, nuvioHistory, nuvioProfiles, type WatchHistory } from '../nuvio.ts';
@@ -15,7 +16,19 @@ import { isoDate } from '../util/dates.ts';
 import { becauseSeeds, genreProfile, pickSeeds, scoreCandidates, type Pick, type SeedLists, type TmdbHit } from './score.ts';
 import { activeViewers, getViewer, listViewers } from './viewers.ts';
 
-export const REFRESH_HOURS = 24;
+/** How often picks are recomputed, chosen in the editor (Settings → Nuvio); one draw per period. */
+export const REFRESH_CHOICES = [6, 12, 24, 72, 168] as const;
+const REFRESH_KEY = 'foryou.refreshHours';
+
+export function forYouRefreshHours(): number {
+  const h = Number(getSetting(REFRESH_KEY));
+  return (REFRESH_CHOICES as readonly number[]).includes(h) ? h : 24;
+}
+
+export function setForYouRefreshHours(h: number): void {
+  if (!(REFRESH_CHOICES as readonly number[]).includes(h)) throw new Error('invalid refresh period');
+  setSetting(REFRESH_KEY, String(h));
+}
 /** History titles mapped to TMDB to leave them out (the most recent ones; older ones rarely come up again). */
 const EXCLUDE_MAX = 400;
 /** A result stays usable this long without a refresh (the viewer stopped using the app, or Nuvio is down). */
@@ -45,8 +58,8 @@ const BECAUSE_MAX = 40;
 
 const resultKey = (viewer: string) => `fy:${viewer}`;
 
-/** Missing, a day old, or computed before "Because you watched" rows existed. */
-const due = (r: ForYou | undefined, now = Date.now()) => !r || !r.because || now - r.at > REFRESH_HOURS * 3600_000;
+/** Missing, older than the refresh period, or computed before "Because you watched" rows existed. */
+const due = (r: ForYou | undefined, now = Date.now()) => !r || !r.because || now - r.at > forYouRefreshHours() * 3600_000;
 
 export function forYouResult(viewer: string): ForYou | undefined {
   return cacheGet<ForYou>(resultKey(viewer))?.value;
@@ -185,7 +198,9 @@ export async function refreshForYou(viewerId: string, reroll = false): Promise<F
       movie: [...prev.movie.slice(0, REROLL_AVOID), ...(prev.because?.movie.flatMap((b) => b.picks.slice(0, REROLL_AVOID / 2)) ?? [])].map((p) => p.tmdb),
       series: [...prev.series.slice(0, REROLL_AVOID), ...(prev.because?.series.flatMap((b) => b.picks.slice(0, REROLL_AVOID / 2)) ?? [])].map((p) => p.tmdb),
     };
-    const salt = reroll ? `${viewerId}:${Date.now()}` : viewerId;
+    // A new draw each period (the date is part of it too, see computeForYou).
+    const period = Math.floor(Date.now() / (forYouRefreshHours() * 3600_000));
+    const salt = reroll ? `${viewerId}:${Date.now()}` : `${viewerId}:${period}`;
     const r = await computeForYou(await nuvioHistory(v.account, v.profile), Date.now(), salt, avoid);
     const name = await nuvioProfiles(v.account).then((ps) => ps.find((p) => p.index === v.profile)?.name, () => undefined);
     if (name) r.name = name;
