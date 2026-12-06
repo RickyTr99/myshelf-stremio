@@ -5,7 +5,7 @@
 // page of every catalog in the collections.
 import fs from 'node:fs';
 import path from 'node:path';
-import { cached, cacheDelete, cacheGet } from '../cache.ts';
+import { cached, cacheDelete, cacheGet, cacheSet } from '../cache.ts';
 import { catalogBrand, sourceBrand } from '../catalogs/registry.ts';
 import { log } from '../log.ts';
 import type { LoadedProfile } from '../profile/store.ts';
@@ -30,6 +30,9 @@ const hasImage = (f: NuvioFolder) => !!(f.coverImageUrl || f.customCoverImageUrl
 const portrait = (f: NuvioFolder) => typeof f.tileShape === 'string' && /POSTER|PORTRAIT/i.test(f.tileShape);
 const square = (f: NuvioFolder) => f.tileShape == null || f.tileShape === 'SQUARE';
 const coversKey = (p: LoadedProfile) => `cov:${STYLE}:${p.slug}:${p.updatedAt}`;
+// The profile's last computed covers, whatever its save: used while those of a new save are being drawn (any save,
+// even of a setting, changes coversKey). Covers go by folder ID, so those of folders still there stay right.
+const lastKey = (p: LoadedProfile) => `covlast:${STYLE}:${p.slug}`;
 
 async function compute(p: LoadedProfile): Promise<Covers> {
   const folders = (p.profile.collections ?? []).flatMap((c) => c.folders ?? []).filter((f) => !hasImage(f));
@@ -86,21 +89,30 @@ const missingFiles = (c: Covers) => Object.values(c).some((x) => !/^https?:/.tes
 export function folderCovers(p: LoadedProfile): Promise<Covers> {
   const hit = cacheGet<Covers>(coversKey(p));
   if (hit && missingFiles(hit.value)) cacheDelete(coversKey(p));
-  return cached<Covers>(coversKey(p), { ttl: TTL, swr: 4, reject: (v) => Object.keys(v).length === 0 }, () => compute(p));
+  return cached<Covers>(coversKey(p), { ttl: TTL, swr: 4, reject: (v) => Object.keys(v).length === 0 }, async () => {
+    const v = await compute(p);
+    if (Object.keys(v).length) cacheSet(lastKey(p), v, TTL * 4);
+    return v;
+  });
 }
 
-/** Covers already computed, or wait at most `waitMs` for them (an empty map if they are not ready). */
+/**
+ * Covers already computed, or wait at most `waitMs` for them; not ready by then, those of the profile's previous save
+ * (an empty map if there are none).
+ */
 export async function folderCoversQuick(p: LoadedProfile, waitMs = 15_000): Promise<Covers> {
   const running = folderCovers(p).catch((e) => {
     log.warn(`covers for "${p.slug}" failed`, e);
-    return {} as Covers;
+    return undefined;
   });
   const hit = cacheGet<Covers>(coversKey(p));
   if (hit) return hit.value;
+  const last = cacheGet<Covers>(lastKey(p))?.value;
+  const fallback = last && !missingFiles(last) ? last : {};
   let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<Covers>((r) => (timer = setTimeout(() => r({}), waitMs)));
+  const timeout = new Promise<Covers>((r) => (timer = setTimeout(() => r(fallback), waitMs)));
   try {
-    return await Promise.race([running, timeout]);
+    return (await Promise.race([running, timeout])) ?? fallback;
   } finally {
     clearTimeout(timer);
   }

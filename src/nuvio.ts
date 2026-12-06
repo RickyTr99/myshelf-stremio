@@ -629,7 +629,8 @@ export async function nuvioPush(p: LoadedProfile, targets: Target[], base: strin
     onProgress?.({ ...progress });
   };
   const ourId = addonId(p);
-  const ours = applyCovers(buildCollections(p), await folderCoversQuick(p), base);
+  // No client waiting: the covers of a profile just saved can take a while to draw.
+  const ours = applyCovers(buildCollections(p), await folderCoversQuick(p, 120_000), base);
   const homeRows = (personal: boolean) => buildManifest(p, personal ? { names: new Map(), drop: new Set() } : undefined).catalogs
     .filter((c) => c.showInHome !== false && !c.extraRequired?.length)
     .map((c) => ({ type: c.type, id: c.id }));
