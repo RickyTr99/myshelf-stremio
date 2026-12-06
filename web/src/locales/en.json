@@ -551,7 +551,7 @@
     "unshare_failed": "separation failed",
     "restore_sharing": "Restore sharing",
     "restore_sharing_confirm": "Put the profiles back as before the separation (sharing and old addon lists)?",
-    "tv_missing": "TV settings not found: open Nuvio on the TV and send again"
+    "tv_missing": "TV settings not in the cloud yet: written at the next send after Nuvio is opened on the TV"
   },
   "list": {
     "titles": "Titles",

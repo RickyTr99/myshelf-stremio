@@ -1,7 +1,7 @@
 // Nuvio accounts: link (a popup), manage (Settings → Nuvio) and send a profile to Nuvio profiles (Install). The server
 // writes the addon, the collections and the home order through Nuvio's sync API.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, ChevronDown, ChevronRight, Link2, Minus, Loader2, Plus, RefreshCw, Send, Unlink, X, Undo2 } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, ChevronRight, Link2, Minus, Loader2, MonitorOff, Plus, RefreshCw, Send, Unlink, X, Undo2 } from 'lucide-react';
 import { ApiError, api } from '../api';
 import { useI18n } from '../i18n';
 import { ago } from '../time';
@@ -516,11 +516,10 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
 
   const result = (target: Target) => data.pushed?.results.find((r) => sameTarget(r, target));
   const profileName = (target: Target) => data.accounts.find((a) => a.id === target.account)?.profiles.find((p) => p.index === target.profile)?.name ?? `#${target.profile}`;
-  const problems = data.pushed?.results.filter((r) => !r.ok || r.addon === 'shared_missing' || r.unshareError || r.tv === 'missing') ?? [];
+  const problems = data.pushed?.results.filter((r) => !r.ok || r.addon === 'shared_missing' || r.unshareError) ?? [];
   const problem = (r: PushResult) => !r.ok ? (r.error === 'auth' ? t('nuvio.expired') : r.error)
     : r.unshareError ? `${t('nuvio.unshare_failed')}: ${r.unshareError}`
-    : r.addon === 'shared_missing' ? t('nuvio.shared_missing', { x: profileName({ account: r.account, profile: 1 }) })
-    : t('nuvio.tv_missing');
+    : t('nuvio.shared_missing', { x: profileName({ account: r.account, profile: 1 }) });
   return (
     <section className={`${CARD} p-5 sm:p-6 flex flex-col gap-5`}>
       <div className="flex items-center gap-3">
@@ -610,6 +609,10 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
                         <span className={`flex items-center gap-1 text-[11px] ${r.ok ? (r.addon === 'shared_missing' ? 'text-amber-400' : 'text-gray-500') : 'text-red-400'}`}>
                           {r.ok ? <Check size={11} /> : <AlertTriangle size={11} />}
                           {r.ok ? ago(data.pushed!.at, lang) : t('nuvio.failed')}
+                          {r.ok && r.tv === 'missing' && (
+                            // Never opened on a TV (phone-only profile): the TV settings are written once it is.
+                            <span title={t('nuvio.tv_missing')} aria-label={t('nuvio.tv_missing')}><MonitorOff size={11} /></span>
+                          )}
                         </span>
                       )}
                     </button>
