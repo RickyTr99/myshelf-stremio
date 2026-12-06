@@ -224,9 +224,9 @@ export default function Layout() {
         <Outlet />
       </main>
 
-      <footer className="px-4 sm:px-8 pb-28 md:pb-10 max-w-6xl mx-auto w-full flex flex-col items-center gap-2 text-center text-xs text-gray-400 dark:text-gray-500">
+      <footer className="px-4 sm:px-8 pb-28 md:pb-10 max-w-6xl mx-auto w-full flex flex-col items-center gap-1 text-center text-[10px] leading-tight text-gray-400 dark:text-gray-500">
         <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer" aria-label="TMDB">
-          <img src={tmdbLogo} alt="TMDB" className="h-3" />
+          <img src={tmdbLogo} alt="TMDB" className="h-2 opacity-80" />
         </a>
         <p>{t('footer.tmdb')}</p>
         {tvdb && (
