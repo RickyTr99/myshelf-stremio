@@ -156,6 +156,7 @@ export function registerTools(server: McpServer, client = 'AI', base = config.ba
           home: c.home !== false,
           source: c.source.kind === 'builtin' ? { kind: 'builtin', resolvesTo: r?.kind } : c.source,
           ...(c.shuffle ? { shuffle: c.shuffle } : {}),
+          ...(c.refreshHours ? { refreshHours: c.refreshHours } : {}),
           ...(c.dedupe ? { dedupe: true } : {}),
           ...(c.hideUnreleased ? { hideUnreleased: true } : {}),
           ...(c.posterShape ? { posterShape: c.posterShape } : {}),

@@ -190,6 +190,10 @@
     "profile_rows": "Righe del profilo",
     "up": "Su",
     "down": "Giù",
+    "foryou_refresh": "Titoli nuovi",
+    "foryou_refresh_info": "Per quanto la riga tiene gli stessi titoli prima di prendere le proposte nuove dalla cronologia di Nuvio. «Aggiorna ora» li cambia subito.",
+    "every_hours": "Ogni {n} ore",
+    "every_days": "Ogni {n} giorni",
     "shuffle": "Rimescola",
     "shuffle_off": "No",
     "daily": "Ogni giorno",
@@ -518,12 +522,6 @@
     "anticipated": "Più attesi"
   },
   "nuvio": {
-    "foryou_refresh": "Aggiorna «Per te»",
-    "foryou_refresh_info": "Ogni quanto si ricalcolano le righe «Per te» e «Perché hai visto» dalla cronologia di Nuvio. Il pulsante aggiorna ora della riga le rifà subito.",
-    "foryou_h": "Ogni {n} ore",
-    "foryou_d1": "Ogni giorno",
-    "foryou_d": "Ogni {n} giorni",
-    "foryou_w": "Ogni settimana",
     "account_hint": "La password va solo a Nuvio: MyShelf tiene la sessione. Puoi collegare più account.",
     "email": "Email",
     "link": "Collega account",

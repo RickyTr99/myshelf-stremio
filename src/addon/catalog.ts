@@ -60,7 +60,7 @@ async function listSource(p: LoadedProfile, c: ResolvedCatalog, ctx: Ctx, offset
     case 'chart': return slice(await listChart(s.service, s.region, c.type, ctx));
     case 'addon': return slice(await listAddon(s, c.type));
     case 'list': return slice(listItems(s.items, c.type));
-    case 'foryou': return slice(ctx.viewer ? forYouRefs(ctx.viewer, c.type, s.because) : []);
+    case 'foryou': return slice(ctx.viewer ? forYouRefs(ctx.viewer, { key: `${p.slug}:${c.type}:${c.id}`, type: c.type, because: s.because, hours: c.refreshHours }) : []);
     case 'search': return [];
     case 'merged': return slice(await mergedPool(p, c, ctx));
   }

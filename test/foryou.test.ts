@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildServer } from '../src/server.ts';
 import { cacheSet } from '../src/cache.ts';
-import { computeForYou, forYouRefreshHours, setForYouRefreshHours, type ForYou } from '../src/foryou/index.ts';
+import { computeForYou, forYouRow, viewerPeriod, type ForYou } from '../src/foryou/index.ts';
 import { BECAUSE_ROWS, LIBRARY_SEEDS_PER_TYPE, becauseSeeds, fameFactor, genreFactor, genreProfile, pickSeeds, qualityFactor, scoreCandidates, seedReliability, type SeedLists } from '../src/foryou/score.ts';
 import { getViewer, viewerFor } from '../src/foryou/viewers.ts';
 import { mergeAddons, type WatchHistory } from '../src/nuvio.ts';
@@ -200,11 +200,27 @@ test('addon URLs: "For you" rows only with a viewer, different per viewer, never
   }
 });
 
-test('for you: refresh period defaults to a day, only the offered choices are kept', () => {
-  assert.equal(forYouRefreshHours(), 24);
-  setForYouRefreshHours(6);
-  assert.equal(forYouRefreshHours(), 6);
-  assert.throws(() => setForYouRefreshHours(5));
-  assert.equal(forYouRefreshHours(), 6);
-  setForYouRefreshHours(24);
+test('for you rows: each keeps its titles for its own period; a reroll renews them all; the viewer follows the shortest', () => {
+  const v = viewerFor('acc-period', 1);
+  const at = Date.now() - 3600_000;
+  const result = (t: number, ids: number[], reroll = false): ForYou => ({
+    at: t, movie: ids.map((tmdb) => ({ tmdb, score: 1, because: 0 })), series: [], watched: 1, seeds: 1,
+    because: { movie: [{ seed: ids[0]!, picks: [] }], series: [] }, ...(reroll ? { reroll: true } : {}),
+  });
+  cacheSet(`fy:${v}`, result(at, [1]));
+  const short = { key: 'p:movie:a', type: 'movie' as const, hours: 6 };
+  const long = { key: 'p:movie:b', type: 'movie' as const, hours: 168 };
+  const now = at + 1000;
+  assert.deepEqual(forYouRow(v, short, now).picks, [1]);
+  assert.deepEqual(forYouRow(v, long, now).picks, [1]);
+  assert.equal(viewerPeriod(v, now), 6);
+  // New picks 7 hours later: the 6-hour row takes them, the weekly one keeps its titles.
+  cacheSet(`fy:${v}`, result(at + 7 * 3600_000, [2]));
+  const later = at + 7 * 3600_000 + 1000;
+  assert.deepEqual(forYouRow(v, short, later).picks, [2]);
+  assert.deepEqual(forYouRow(v, long, later).picks, [1]);
+  // The editor's refresh: every row at once.
+  cacheSet(`fy:${v}`, result(later + 1000, [3], true));
+  assert.deepEqual(forYouRow(v, long, later + 2000).picks, [3]);
+  assert.equal(forYouRow(v, { ...long, key: 'p:movie:c', because: 1 }, later + 2000).seed, 3);
 });

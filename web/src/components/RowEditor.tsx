@@ -221,6 +221,8 @@ interface Form {
   members: string[];
   strategy: 'interleave' | 'sequential';
   shuffle: '' | 'daily' | 'weekly';
+  /** "For you" rows: hours the row keeps the same titles. */
+  refreshHours: string;
   hideUnreleased: boolean;
   dedupe: boolean;
   posterShape: 'poster' | 'landscape' | 'square';
@@ -255,6 +257,7 @@ function initialForm(def?: CatalogDef): Form {
     members: Array.isArray(s.members) ? (s.members as string[]) : [],
     strategy: s.strategy === 'sequential' ? 'sequential' : 'interleave',
     shuffle: def?.shuffle === 'daily' || def?.shuffle === 'weekly' ? def.shuffle : '',
+    refreshHours: typeof def?.refreshHours === 'number' ? String(def.refreshHours) : '24',
     hideUnreleased: def?.hideUnreleased === true,
     dedupe: def?.dedupe === true,
     posterShape: def?.posterShape === 'landscape' || def?.posterShape === 'square' ? def.posterShape : 'poster',
@@ -371,6 +374,7 @@ export function RowEditor({
   const nameOf = (id: string) => others.find((c) => c.id === id && c.type === f.type)?.name || builtinName(id, f.type) || id;
 
   const source = buildSource(f);
+  const forYou = f.kind === 'foryou' || (f.kind === 'builtin' && f.builtinId.startsWith('foryou_'));
   const id = editing?.id ?? (f.kind === 'builtin' ? f.builtinId : newId(f.name, f.kind, f.type, taken));
   const needsName = f.kind !== 'builtin';
   const def: CatalogDef | undefined =
@@ -382,6 +386,7 @@ export function RowEditor({
           ...(editing?.home === false ? { home: false } : {}),
           source,
           ...(f.shuffle ? { shuffle: f.shuffle } : {}),
+          ...(forYou && f.refreshHours !== '24' ? { refreshHours: Number(f.refreshHours) } : {}),
           ...(f.hideUnreleased ? { hideUnreleased: true } : {}),
           ...(f.dedupe ? { dedupe: true } : {}),
           ...(f.posterShape !== 'poster' ? { posterShape: f.posterShape } : {}),
@@ -530,7 +535,7 @@ export function RowEditor({
             {draft && previewDef && (
               <PosterStrip slug={slug} type={previewDef.type} id={previewDef.id} version={0} draft={draft} eager delay={500} size="small" />
             )}
-            {(f.kind === 'foryou' || (f.kind === 'builtin' && f.builtinId.startsWith('foryou_'))) && <ViewerPicker />}
+            {forYou && <ViewerPicker />}
 
             {f.kind !== 'builtin' && <FieldList title={t('editor.content')}>
 
@@ -721,6 +726,17 @@ export function RowEditor({
             )}
 
             <FieldList title={t('editor.options')}>
+              {forYou && (
+                <Field label={t('editor.foryou_refresh')} hint={t('editor.foryou_refresh_info')}>
+                  <Select className={`${FIELD_CONTROL} w-44`} value={f.refreshHours} onChange={(v) => set('refreshHours', v)}>
+                    <option value="6">{t('editor.every_hours', { n: 6 })}</option>
+                    <option value="12">{t('editor.every_hours', { n: 12 })}</option>
+                    <option value="24">{t('editor.daily')}</option>
+                    <option value="72">{t('editor.every_days', { n: 3 })}</option>
+                    <option value="168">{t('editor.weekly')}</option>
+                  </Select>
+                </Field>
+              )}
               <Field label={t('editor.shuffle')}>
                 <Segmented
                   value={f.shuffle}

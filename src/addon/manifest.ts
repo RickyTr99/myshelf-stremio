@@ -3,7 +3,7 @@
 // keeps them out of the home in every client, with a "None" option meaning "no filter".
 import { genreNames } from '../catalogs/genres.ts';
 import { enrichOne } from '../enrich.ts';
-import { becauseSeed, forYouResult } from '../foryou/index.ts';
+import { forYouResult, forYouRow } from '../foryou/index.ts';
 import { t } from '../i18n/index.ts';
 import type { ResolvedCatalog } from '../profile/resolve.ts';
 import type { LoadedProfile } from '../profile/store.ts';
@@ -64,7 +64,7 @@ export async function personalNames(p: LoadedProfile, viewer: string): Promise<P
   for (const c of p.catalogs) {
     if (c.source.kind !== 'foryou' || !c.source.because) continue;
     const key = `${c.type}:${c.id}`;
-    const seed = becauseSeed(viewer, c.type, c.source.because);
+    const seed = forYouRow(viewer, { key: `${p.slug}:${key}`, type: c.type, because: c.source.because, hours: c.refreshHours }).seed;
     const title = seed ? (await enrichOne({ type: c.type, tmdb: seed }, p.profile.language).catch(() => undefined))?.name : undefined;
     if (title) names.set(key, t(p.profile.language, 'builtin.because_title', title));
     else drop.add(key);

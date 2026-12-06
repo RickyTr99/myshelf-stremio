@@ -190,6 +190,10 @@
     "profile_rows": "Profile rows",
     "up": "Up",
     "down": "Down",
+    "foryou_refresh": "New titles",
+    "foryou_refresh_info": "How long the row keeps the same titles before taking new picks from the Nuvio watch history. “Refresh now” changes them at once.",
+    "every_hours": "Every {n} hours",
+    "every_days": "Every {n} days",
     "shuffle": "Shuffle",
     "shuffle_off": "Off",
     "daily": "Daily",
@@ -518,12 +522,6 @@
     "anticipated": "Most anticipated"
   },
   "nuvio": {
-    "foryou_refresh": "Refresh “For you”",
-    "foryou_refresh_info": "How often the “For you” and “Because you watched” rows are recomputed from the Nuvio watch history. A row's refresh button redoes them at once.",
-    "foryou_h": "Every {n} hours",
-    "foryou_d1": "Every day",
-    "foryou_d": "Every {n} days",
-    "foryou_w": "Every week",
     "account_hint": "The password goes only to Nuvio: MyShelf keeps the session. You can link several accounts.",
     "email": "Email",
     "link": "Link account",

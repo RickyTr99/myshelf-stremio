@@ -165,6 +165,7 @@ const rowOptions = {
   home: z.boolean().optional().describe('Shown in the home (default true); hidden rows can still be used in folders'),
   shuffle: z.enum(['daily', 'weekly']).nullable().optional().describe('Reshuffle the order every day or week (null: off)'),
   dedupe: z.boolean().optional().describe('Leave out titles already shown in the home rows above'),
+  refreshHours: z.union([z.literal(6), z.literal(12), z.literal(24), z.literal(72), z.literal(168)]).optional().describe('"For you" rows: hours the row keeps the same titles (default 24)'),
   hideUnreleased: z.boolean().optional(),
   posterShape: z.enum(['poster', 'landscape', 'square']).optional(),
 };
@@ -240,7 +241,7 @@ export const OPS = {
 
   update_row: op({
     title: 'Update row',
-    description: 'Change a row: name, source, home visibility, shuffle, dedupe, hideUnreleased, posterShape. Type and ID stay. A predefined row given a source becomes a custom one.',
+    description: 'Change a row: name, source, home visibility, shuffle, refreshHours, dedupe, hideUnreleased, posterShape. Type and ID stay. A predefined row given a source becomes a custom one.',
     args: {
       row: rowArg,
       name: z.string().max(80).optional(),
@@ -474,7 +475,11 @@ export const OPS = {
 export type OpName = keyof typeof OPS;
 
 /** Row options as stored: defaults left out. */
-function setRowFields(def: CatalogDef, a: { home?: boolean; shuffle?: 'daily' | 'weekly' | null; dedupe?: boolean; hideUnreleased?: boolean; posterShape?: CatalogDef['posterShape'] }): void {
+function setRowFields(def: CatalogDef, a: { home?: boolean; shuffle?: 'daily' | 'weekly' | null; refreshHours?: number; dedupe?: boolean; hideUnreleased?: boolean; posterShape?: CatalogDef['posterShape'] }): void {
+  if (a.refreshHours !== undefined) {
+    if (a.refreshHours === 24) delete def.refreshHours;
+    else def.refreshHours = a.refreshHours;
+  }
   if (a.home !== undefined) {
     if (a.home) delete def.home;
     else def.home = false;

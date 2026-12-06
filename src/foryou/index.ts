@@ -1,10 +1,9 @@
 // "For you" rows: titles picked from a Nuvio profile's watch history (src/foryou/score.ts), one set per viewer.
 // Never computed while a client waits: a request reads the last result and, if it is missing or old, queues a
-// refresh; viewers whose apps asked for rows lately are refreshed in the background every period (a day by default,
-// chosen in the editor). The draw (library sample, "Because you watched" seeds) changes with each refresh.
+// refresh; viewers whose apps asked for rows lately are refreshed in the background at the shortest period
+// their rows ask (a day by default); each row keeps its titles for its own period. The draw (library sample, "Because you watched" seeds) changes with each refresh.
 import { isAnimeShow } from '../anime/mapping.ts';
 import { cacheGet, cacheSet } from '../cache.ts';
-import { getSetting, setSetting } from '../db.ts';
 import { findTmdbId } from '../enrich.ts';
 import { log } from '../log.ts';
 import { NuvioError, nuvioAccounts, nuvioHistory, nuvioProfiles, type WatchHistory } from '../nuvio.ts';
@@ -16,19 +15,9 @@ import { isoDate } from '../util/dates.ts';
 import { becauseSeeds, genreProfile, pickSeeds, scoreCandidates, type Pick, type SeedLists, type TmdbHit } from './score.ts';
 import { activeViewers, getViewer, listViewers } from './viewers.ts';
 
-/** How often picks are recomputed, chosen in the editor (Settings → Nuvio); one draw per period. */
+/** How long a "For you" row keeps the same titles (hours), chosen in each row's editor (`refreshHours`). */
 export const REFRESH_CHOICES = [6, 12, 24, 72, 168] as const;
-const REFRESH_KEY = 'foryou.refreshHours';
-
-export function forYouRefreshHours(): number {
-  const h = Number(getSetting(REFRESH_KEY));
-  return (REFRESH_CHOICES as readonly number[]).includes(h) ? h : 24;
-}
-
-export function setForYouRefreshHours(h: number): void {
-  if (!(REFRESH_CHOICES as readonly number[]).includes(h)) throw new Error('invalid refresh period');
-  setSetting(REFRESH_KEY, String(h));
-}
+export const DEFAULT_REFRESH = 24;
 /** History titles mapped to TMDB to leave them out (the most recent ones; older ones rarely come up again). */
 const EXCLUDE_MAX = 400;
 /** A result stays usable this long without a refresh (the viewer stopped using the app, or Nuvio is down). */
@@ -51,6 +40,8 @@ export interface ForYou {
   library?: number;
   /** The Nuvio profile's name when last refreshed (Status page, editor previews). */
   name?: string;
+  /** Asked from the editor: every row takes the new picks at once, whatever its period. */
+  reroll?: boolean;
 }
 
 /** Titles in a "Because you watched" row. */
@@ -58,8 +49,29 @@ const BECAUSE_MAX = 40;
 
 const resultKey = (viewer: string) => `fy:${viewer}`;
 
-/** Missing, older than the refresh period, or computed before "Because you watched" rows existed. */
-const due = (r: ForYou | undefined, now = Date.now()) => !r || !r.because || now - r.at > forYouRefreshHours() * 3600_000;
+/**
+ * Periods asked lately by each viewer's rows (in memory): its picks are recomputed at the shortest one, a day until
+ * its apps ask. Entries not asked again for two days are forgotten (a row changed or removed).
+ */
+const wanted = new Map<string, Map<string, { hours: number; at: number }>>();
+
+function noteWanted(viewer: string, row: string, hours: number, now: number): void {
+  let m = wanted.get(viewer);
+  if (!m) wanted.set(viewer, (m = new Map()));
+  m.set(row, { hours, at: now });
+}
+
+export function viewerPeriod(viewer: string, now = Date.now()): number {
+  let min = Infinity;
+  for (const [row, w] of wanted.get(viewer) ?? []) {
+    if (now - w.at > 2 * 86400_000) wanted.get(viewer)!.delete(row);
+    else min = Math.min(min, w.hours);
+  }
+  return Number.isFinite(min) ? min : DEFAULT_REFRESH;
+}
+
+/** Missing, older than the viewer's period, or computed before "Because you watched" rows existed. */
+const due = (r: ForYou | undefined, viewer: string, now = Date.now()) => !r || !r.because || now - r.at > viewerPeriod(viewer, now) * 3600_000;
 
 export function forYouResult(viewer: string): ForYou | undefined {
   return cacheGet<ForYou>(resultKey(viewer))?.value;
@@ -70,18 +82,34 @@ const failed = new Map<string, { at: number; error: string }>();
 /** Last refresh error of a viewer (in memory), e.g. its Nuvio session expired. */
 export const forYouError = (viewer: string) => failed.get(viewer);
 
-/** References for a viewer's "For you" row, or its "Because you watched" row `because` (empty until the first refresh). */
-export function forYouRefs(viewer: string, type: Kind, because?: number): Ref[] {
+/** A row as served: its titles (TMDB IDs) and, for "Because you watched", the seed. */
+interface RowSnap { at: number; src: number; seed?: number; picks: number[] }
+
+/** A "For you" row asking for its titles: `key` names it (profile, type, ID), `hours` how long it keeps them. */
+export interface RowAsk { key: string; type: Kind; because?: number; hours?: number }
+
+/**
+ * A viewer's "For you" row, or its "Because you watched" row `because`: the titles it showed last, kept for the row's
+ * period, then the latest picks (empty until the first refresh). The editor's refresh button (a reroll) renews every row.
+ */
+export function forYouRow(viewer: string, ask: RowAsk, now = Date.now()): { seed?: number; picks: number[] } {
+  const hours = ask.hours ?? DEFAULT_REFRESH;
+  noteWanted(viewer, ask.key, hours, now);
   const r = forYouResult(viewer);
-  if (due(r)) queueRefresh(viewer);
-  const picks = because ? r?.because?.[type][because - 1]?.picks : r?.[type];
-  return (picks ?? []).map((p) => ({ type, tmdb: p.tmdb }));
+  if (due(r, viewer, now)) queueRefresh(viewer);
+  const key = `fyrow:${viewer}:${ask.key}`;
+  const snap = cacheGet<RowSnap>(key)?.value;
+  if (!r) return snap ?? { picks: [] };
+  const renew = !snap || (r.at > snap.src && (r.reroll || now - snap.at >= hours * 3600_000));
+  if (!renew) return snap;
+  const b = ask.because ? r.because?.[ask.type][ask.because - 1] : undefined;
+  const picks = (ask.because ? b?.picks : r[ask.type]) ?? [];
+  const next: RowSnap = { at: now, src: r.at, ...(b ? { seed: b.seed } : {}), picks: picks.map((p) => p.tmdb) };
+  cacheSet(key, next, KEEP_DAYS * 86400);
+  return next;
 }
 
-/** The seed of a viewer's "Because you watched" row (TMDB ID), if it has one today. */
-export function becauseSeed(viewer: string, type: Kind, because: number): number | undefined {
-  return forYouResult(viewer)?.because?.[type][because - 1]?.seed;
-}
+export const forYouRefs = (viewer: string, ask: RowAsk): Ref[] => forYouRow(viewer, ask).picks.map((tmdb) => ({ type: ask.type, tmdb }));
 
 /** IMDb or TMDB ID as stored by the apps → TMDB ID (other IDs, e.g. kitsu:…, are skipped). */
 async function toTmdb(id: string, type: Kind): Promise<number | undefined> {
@@ -199,11 +227,12 @@ export async function refreshForYou(viewerId: string, reroll = false): Promise<F
       series: [...prev.series.slice(0, REROLL_AVOID), ...(prev.because?.series.flatMap((b) => b.picks.slice(0, REROLL_AVOID / 2)) ?? [])].map((p) => p.tmdb),
     };
     // A new draw each period (the date is part of it too, see computeForYou).
-    const period = Math.floor(Date.now() / (forYouRefreshHours() * 3600_000));
+    const period = Math.floor(Date.now() / (viewerPeriod(viewerId) * 3600_000));
     const salt = reroll ? `${viewerId}:${Date.now()}` : `${viewerId}:${period}`;
     const r = await computeForYou(await nuvioHistory(v.account, v.profile), Date.now(), salt, avoid);
     const name = await nuvioProfiles(v.account).then((ps) => ps.find((p) => p.index === v.profile)?.name, () => undefined);
     if (name) r.name = name;
+    if (reroll) r.reroll = true;
     cacheSet(resultKey(viewerId), r, KEEP_DAYS * 86400);
     failed.delete(viewerId);
     log.info(`for you: viewer refreshed (${r.watched} watched, ${r.seeds} seeds, ${r.movie.length}+${r.series.length} picks) in ${((Date.now() - started) / 1000).toFixed(1)}s`);
@@ -243,7 +272,7 @@ export function refreshDue(now = Date.now()): number {
   let n = 0;
   for (const v of activeViewers(7, now)) {
     const r = forYouResult(v.id);
-    if (due(r, now)) {
+    if (due(r, v.id, now)) {
       queueRefresh(v.id);
       n++;
     }

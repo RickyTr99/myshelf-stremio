@@ -25,7 +25,7 @@ import { NuvioError, nuvioAccounts, nuvioAddAccount, nuvioProfiles, nuvioRemoveA
 import { ActionError, HTTP_STATUS } from '../actions/errors.ts';
 import { EXAMPLE, collectionsSync, createProfileAction, editorRows, profileFile, restoreVersionAction, saveProfileAction, type CreateRequest } from '../actions/profiles.ts';
 import { previewRow, savedRowPreview } from '../actions/preview.ts';
-import { previewViewer, REFRESH_CHOICES, forYouRefreshHours, setForYouRefreshHours, viewersStatus } from '../foryou/index.ts';
+import { previewViewer, viewersStatus } from '../foryou/index.ts';
 import { refreshRow } from '../actions/rows.ts';
 import { aiActions } from '../mcp/log.ts';
 import { aiActive, editorSeen, forgetActivity } from '../mcp/activity.ts';
@@ -393,14 +393,7 @@ export function apiRoutes(app: FastifyInstance): void {
     return reply.code(status).send({ error: e.code === 'api' ? e.message : e.code });
   };
 
-  app.get('/api/nuvio', async () => ({ accounts: nuvioAccounts(), forYouHours: forYouRefreshHours() }));
-
-  app.put<{ Body: { hours?: unknown } }>('/api/foryou', async (req, reply) => {
-    const h = req.body?.hours;
-    if (typeof h !== 'number' || !(REFRESH_CHOICES as readonly number[]).includes(h)) return reply.code(400).send({ error: 'invalid' });
-    setForYouRefreshHours(h);
-    return { forYouHours: h };
-  });
+  app.get('/api/nuvio', async () => ({ accounts: nuvioAccounts() }));
 
   app.post<{ Body: { email?: unknown; password?: unknown; server?: unknown; key?: unknown } }>('/api/nuvio/accounts', async (req, reply) => {
     const { email, password, server = '', key = '' } = req.body ?? {};

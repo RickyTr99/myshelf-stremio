@@ -65,6 +65,8 @@ export interface CatalogDef {
   home?: boolean;
   source: SourceDef;
   shuffle?: 'daily' | 'weekly';
+  /** "For you" rows: hours the row keeps the same titles (6, 12, 72 or 168; a day if missing). */
+  refreshHours?: number;
   hideUnreleased?: boolean;
   /** Home row: leave out titles already among the first ones of the home rows above it (same type). */
   dedupe?: boolean;

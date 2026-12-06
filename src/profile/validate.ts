@@ -1,5 +1,6 @@
 // Structural validation of a profile, with messages that point to the faulty field.
 import { BECAUSE_ROWS } from '../foryou/score.ts';
+import { DEFAULT_REFRESH, REFRESH_CHOICES } from '../foryou/index.ts';
 import type { CatalogDef, NuvioApp, NuvioCollection, Profile } from '../types.ts';
 
 const SOURCE_KINDS = new Set(['tmdb', 'tmdb_collections', 'trakt', 'mdblist', 'anime_airing', 'chart', 'addon', 'list', 'merged', 'search', 'foryou', 'builtin']);
@@ -107,6 +108,7 @@ export function validateProfile(input: unknown): Profile {
       if (s.strategy && s.strategy !== 'interleave' && s.strategy !== 'sequential') fail(`${at}.source.strategy: interleave or sequential`);
     }
     if (c.shuffle && c.shuffle !== 'daily' && c.shuffle !== 'weekly') fail(`${at}.shuffle: daily or weekly`);
+    if (c.refreshHours !== undefined && !(REFRESH_CHOICES as readonly number[]).includes(c.refreshHours)) fail(`${at}.refreshHours: ${REFRESH_CHOICES.join(', ')}`);
     return {
       id: c.id,
       type: c.type,
@@ -114,6 +116,7 @@ export function validateProfile(input: unknown): Profile {
       ...(c.home === false ? { home: false } : {}),
       source: s,
       ...(c.shuffle ? { shuffle: c.shuffle } : {}),
+      ...(c.refreshHours && c.refreshHours !== DEFAULT_REFRESH ? { refreshHours: c.refreshHours } : {}),
       ...(c.hideUnreleased ? { hideUnreleased: true } : {}),
       ...(c.dedupe ? { dedupe: true } : {}),
       ...(c.posterShape && c.posterShape !== 'poster' ? { posterShape: c.posterShape } : {}),
