@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadProfile, saveProfile } from '../src/profile/store.ts';
 import { deleteSetting, getSetting, setSetting } from '../src/db.ts';
-import { homeSequence, mergeAddons, mergeCollections, mergeHomeOrder, nuvioAccounts, nuvioAddAccount, nuvioProfiles, nuvioPush, nuvioRemoveAccount, nuvioRestoreSharing, nuvioTargets, nuvioUnshare, type HomeItem } from '../src/nuvio.ts';
+import { homeSequence, mergeAddons, mergeTvSettings, tvAppSettings, withSharedAppSettings, mergeCollections, mergeHomeOrder, nuvioAccounts, nuvioAddAccount, nuvioProfiles, nuvioPush, nuvioRemoveAccount, nuvioRestoreSharing, nuvioTargets, nuvioUnshare, type HomeItem } from '../src/nuvio.ts';
 import type { NuvioCollection, Profile } from '../src/types.ts';
 import { viewerFor } from '../src/foryou/viewers.ts';
+import { validateProfile } from '../src/profile/validate.ts';
 
 const col = (id: string, addonId: string, pinToTop = false): NuvioCollection => ({
   id, title: id, pinToTop, folders: [{ id: `${id}-f`, title: 'f', catalogSources: [{ addonId, type: 'movie', catalogId: 'x', genre: null }] }],
@@ -168,8 +169,8 @@ test('two accounts: push to both, an expired session fails only its own profiles
 
     const steps: Array<{ done: number; total: number }> = [];
     const results = await nuvioPush(lp, [{ account: a.id, profile: 1 }, { account: a.id, profile: 2 }, { account: b.id, profile: 1 }], 'https://shelf.example', (pr) => steps.push(pr));
-    // Progress: 2 profile lists + 6 calls per Nuvio profile, never going back, ending at the total.
-    assert.equal(steps[0]!.total, 2 + 3 * 6);
+    // Progress: 2 profile lists + 8 calls per Nuvio profile, never going back, ending at the total.
+    assert.equal(steps[0]!.total, 2 + 3 * 8);
     assert.equal(steps.every((x, i) => i === 0 || x.done >= steps[i - 1]!.done), true);
     assert.equal(steps.at(-1)!.done, steps.at(-1)!.total);
     assert.deepEqual(results.map((r) => [r.account === a.id ? 'A' : 'B', r.profile, r.ok, r.addon]), [['A', 1, true, 'added'], ['A', 2, true, 'shared_missing'], ['B', 1, true, 'added']]);
@@ -261,4 +262,44 @@ test('separate addons: backup, copy of profile 1\'s list, sharing off only where
   } finally {
     f.restore();
   }
+});
+
+test('Nuvio app settings: shared home (phones), TV layout settings kept around ours, hero among the rows sent', () => {
+  assert.deepEqual(withSharedAppSettings({ items: [] }, undefined), { items: [] });
+  assert.deepEqual(withSharedAppSettings({ items: [], show_catalog_type: true }, { cleanNames: true }), { items: [], show_catalog_type: false });
+
+  const rows = [{ type: 'movie', id: 'pop' }];
+  assert.deepEqual(tvAppSettings({}, 'me', rows), {});
+  assert.deepEqual(tvAppSettings({ cleanNames: true, addonMeta: true, addonOrder: false, hero: ['movie:pop', 'series:foryou'] }, 'me', rows), {
+    catalog_type_suffix_enabled: false,
+    catalog_addon_name_enabled: false,
+    prefer_external_meta_addon_detail: true,
+    follow_addons_order: false,
+    hero_section_enabled: true,
+    hero_catalog_keys: '["me_movie_pop"]',
+    hero_catalog_key: 'me_movie_pop',
+  });
+  // A hero row not sent to this Nuvio profile is left out.
+  assert.deepEqual(tvAppSettings({ hero: ['series:foryou'] }, 'me', rows), {});
+
+  // No layout settings on the TV: nothing written (the TV replaces the whole group).
+  assert.equal(mergeTvSettings(null, { follow_addons_order: true }), undefined);
+  assert.equal(mergeTvSettings({ version: 1, features: { theme_settings: {} } }, { follow_addons_order: true }), undefined);
+  const blob = { version: 1, features: { theme_settings: { t: 1 }, layout_settings: { other: { type: 'int', value: 3 }, follow_addons_order: { type: 'boolean', value: true } } } };
+  assert.equal(mergeTvSettings(blob, { follow_addons_order: true })!.changed, false);
+  const next = mergeTvSettings(blob, { follow_addons_order: false, hero_catalog_key: 'me_movie_pop' })!;
+  assert.equal(next.changed, true);
+  assert.deepEqual(next.settings, {
+    version: 1,
+    features: {
+      theme_settings: { t: 1 },
+      layout_settings: { other: { type: 'int', value: 3 }, follow_addons_order: { type: 'boolean', value: false }, hero_catalog_key: { type: 'string', value: 'me_movie_pop' } },
+    },
+  });
+});
+
+test('Nuvio app settings in the profile: booleans kept, hero only among its rows, nothing set → no field', () => {
+  const base = { name: 'N', catalogs: [{ id: 'pop', type: 'movie', name: 'Pop', source: { kind: 'builtin' } }] };
+  assert.equal(validateProfile({ ...base, nuvio: { hero: ['movie:gone'], cleanNames: 'yes' } }).nuvio, undefined);
+  assert.deepEqual(validateProfile({ ...base, nuvio: { cleanNames: false, addonOrder: true, hero: ['movie:pop', 'movie:gone'], extra: 1 } }).nuvio, { cleanNames: false, addonOrder: true, hero: ['movie:pop'] });
 });

@@ -14,7 +14,7 @@ export interface NuvioAccount { id: string; email: string; server: string; custo
 export interface NuvioProfile { index: number; name: string; color?: string; avatar?: string; sharedAddons: boolean }
 interface Target { account: string; profile: number }
 interface PushProgress { done?: number; total?: number; current?: Target }
-interface PushResult extends Target { ok: boolean; addon?: 'added' | 'present' | 'shared_missing'; personal?: boolean; unshareError?: string; collections?: number; rows?: number; error?: string }
+interface PushResult extends Target { ok: boolean; addon?: 'added' | 'present' | 'shared_missing'; personal?: boolean; unshareError?: string; collections?: number; rows?: number; tv?: 'set' | 'same' | 'missing'; error?: string }
 interface Overview {
   accounts: Array<NuvioAccount & { profiles: NuvioProfile[]; error?: string }>;
   targets: Target[];
@@ -516,7 +516,11 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
 
   const result = (target: Target) => data.pushed?.results.find((r) => sameTarget(r, target));
   const profileName = (target: Target) => data.accounts.find((a) => a.id === target.account)?.profiles.find((p) => p.index === target.profile)?.name ?? `#${target.profile}`;
-  const problems = data.pushed?.results.filter((r) => !r.ok || r.addon === 'shared_missing' || r.unshareError) ?? [];
+  const problems = data.pushed?.results.filter((r) => !r.ok || r.addon === 'shared_missing' || r.unshareError || r.tv === 'missing') ?? [];
+  const problem = (r: PushResult) => !r.ok ? (r.error === 'auth' ? t('nuvio.expired') : r.error)
+    : r.unshareError ? `${t('nuvio.unshare_failed')}: ${r.unshareError}`
+    : r.addon === 'shared_missing' ? t('nuvio.shared_missing', { x: profileName({ account: r.account, profile: 1 }) })
+    : t('nuvio.tv_missing');
   return (
     <section className={`${CARD} p-5 sm:p-6 flex flex-col gap-5`}>
       <div className="flex items-center gap-3">
@@ -633,7 +637,7 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
             <li key={`${r.account}:${r.profile}`} className={`flex items-start gap-1.5 text-xs ${r.ok ? 'text-amber-400' : 'text-red-400'}`}>
               <AlertTriangle size={14} className="shrink-0 mt-px" />
               <span className="break-words">
-                {profileName(r)}: {!r.ok ? (r.error === 'auth' ? t('nuvio.expired') : r.error) : r.unshareError ? `${t('nuvio.unshare_failed')}: ${r.unshareError}` : t('nuvio.shared_missing', { x: profileName({ account: r.account, profile: 1 }) })}
+                {profileName(r)}: {problem(r)}
               </span>
             </li>
           ))}

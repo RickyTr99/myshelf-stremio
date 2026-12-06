@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, FileDown, FileUp, History, KeyRound, Link2, Loader2, LogOut, MonitorSmartphone, MonitorX, Plus, SlidersHorizontal, Sparkles, Trash2, Users, type LucideIcon } from 'lucide-react';
 import { Navigate, NavLink, useParams } from 'react-router-dom';
-import { ApiError, api, type ProfileDetail, type ProfileSummary } from '../api';
+import { ApiError, api, type NuvioApp, type ProfileDetail, type ProfileSummary } from '../api';
 import { ConfirmPopover } from '../components/ConfirmPopover';
 import { InfoTip } from '../components/InfoTip';
 import { Toggle } from '../components/Toggle';
@@ -26,6 +26,11 @@ import { VersionsModal } from '../components/Versions';
 import { AiAccess } from '../components/AiAccess';
 
 
+type Detail = Pick<ProfileDetail, 'profile' | 'updatedAt'> & { names?: Record<string, string> };
+
+/** Nuvio app settings compared regardless of key order. */
+const sameApp = (n: NuvioApp) => JSON.stringify(Object.entries(n).filter(([, v]) => v !== undefined).sort(([a], [b]) => a.localeCompare(b)));
+
 function Section({ title, children }: { title?: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-5">
@@ -36,12 +41,15 @@ function Section({ title, children }: { title?: string; children: React.ReactNod
 }
 
 
-/** The profile's own fields, one save: name, language, country; title details (episode source); search rows. */
+/**
+ * The profile's own fields, one save: name, language, country; title details (episode source); search rows; Nuvio app
+ * settings (written by Send to Nuvio).
+ */
 function ProfileForm() {
   const { t, lang } = useI18n();
   const { current, reload } = useProfiles();
   const path = current ? `/profiles/${current.slug}?only=profile` : null;
-  const [detail, setDetail] = useState<Pick<ProfileDetail, 'profile' | 'updatedAt'> | null>(() => (path ? peek(path) ?? null : null));
+  const [detail, setDetail] = useState<Detail | null>(() => (path ? peek(path) ?? null : null));
   const [name, setName] = useState(detail?.profile.name ?? '');
   const [language, setLanguage] = useState(detail?.profile.language ?? '');
   const [region, setRegion] = useState(detail?.profile.region ?? '');
@@ -49,9 +57,10 @@ function ProfileForm() {
   const [episodes, setEpisodes] = useState<'tmdb' | 'tvdb'>(detail?.profile.episodes === 'tvdb' ? 'tvdb' : 'tmdb');
   const [search, setSearch] = useState(detail?.profile.search?.enabled !== false);
   const [searchAnime, setSearchAnime] = useState(detail?.profile.search?.anime !== false);
+  const [nuvio, setNuvio] = useState<NuvioApp>(detail?.profile.nuvio ?? {});
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error' | 'conflict'>('idle');
 
-  const show = useCallback((d: Pick<ProfileDetail, 'profile' | 'updatedAt'>) => {
+  const show = useCallback((d: Detail) => {
     setDetail(d);
     setName(d.profile.name);
     setLanguage(d.profile.language);
@@ -60,12 +69,13 @@ function ProfileForm() {
     setEpisodes(d.profile.episodes === 'tvdb' ? 'tvdb' : 'tmdb');
     setSearch(d.profile.search?.enabled !== false);
     setSearchAnime(d.profile.search?.anime !== false);
+    setNuvio(d.profile.nuvio ?? {});
   }, []);
 
   // The fields are reset only when the saved profile changed since the copy shown (a save made elsewhere).
   const load = useCallback(() => {
     if (!path) return;
-    api<Pick<ProfileDetail, 'profile' | 'updatedAt'>>(path).then((d) => {
+    api<Detail>(path).then((d) => {
       remember(path, d);
       setDetail((old) => {
         if (old?.updatedAt !== d.updatedAt) show(d);
@@ -81,19 +91,21 @@ function ProfileForm() {
     || meta !== (detail.profile.meta !== false)
     || episodes !== (detail.profile.episodes === 'tvdb' ? 'tvdb' : 'tmdb')
     || search !== (detail.profile.search?.enabled !== false)
-    || searchAnime !== (detail.profile.search?.anime !== false);
+    || searchAnime !== (detail.profile.search?.anime !== false)
+    || sameApp(nuvio) !== sameApp(detail.profile.nuvio ?? {});
 
   const save = async () => {
     setState('saving');
     try {
-      const { meta: _m, episodes: _e, search: _s, ...rest } = detail.profile;
+      const { meta: _m, episodes: _e, search: _s, nuvio: _n, ...rest } = detail.profile;
       const searchDef = search && searchAnime ? undefined : { enabled: search, anime: searchAnime };
       const profile = {
         ...rest, name: name.trim(), language, region,
         ...(meta ? {} : { meta: false }), ...(episodes === 'tvdb' ? { episodes } : {}), ...(searchDef ? { search: searchDef } : {}),
+        ...(Object.keys(nuvio).length ? { nuvio } : {}),
       };
       const r = await api<{ updatedAt: number }>(`/profiles/${current.slug}`, { method: 'PUT', body: { profile, updatedAt: detail.updatedAt } });
-      const saved = { profile, updatedAt: r.updatedAt };
+      const saved = { ...detail, profile, updatedAt: r.updatedAt };
       if (path) remember(path, saved);
       setDetail(saved);
       setState('saved');
@@ -105,6 +117,20 @@ function ProfileForm() {
 
   const languages = LANGUAGES.includes(language) ? LANGUAGES : [language, ...LANGUAGES];
   const regions = REGIONS.includes(region) ? REGIONS : [region, ...REGIONS];
+  // A yes / no setting of the app, or the app's own choice (field left out).
+  const choice = (k: 'cleanNames' | 'addonMeta' | 'addonOrder') => (
+    <Select
+      className={`${FIELD_CONTROL} w-56`}
+      value={nuvio[k] === undefined ? '' : nuvio[k] ? 'on' : 'off'}
+      onChange={(v) => setNuvio(({ [k]: _, ...rest }) => (v ? { ...rest, [k]: v === 'on' } : rest))}
+    >
+      <option value="">{t('settings.nuvio_keep')}</option>
+      <option value="on">{t('settings.nuvio_on')}</option>
+      <option value="off">{t('settings.nuvio_off')}</option>
+    </Select>
+  );
+  const heroRows = detail.profile.catalogs.filter((c) => c.home !== false).map((c) => `${c.type}:${c.id}`);
+  const hero = nuvio.hero?.[0] ?? '';
   return (
     <>
       <Section>
@@ -146,6 +172,23 @@ function ProfileForm() {
               <Toggle checked={searchAnime} onChange={setSearchAnime} label={t('settings.search_anime')} />
             </Field>
           )}
+        </FieldList>
+      </Section>
+      <Section title={t('settings.section_nuvio_app')}>
+        <FieldList>
+          <Field label={t('settings.nuvio_clean_names')} hint={<>{t('settings.nuvio_clean_names_info')} {t('settings.nuvio_info')}</>}>{choice('cleanNames')}</Field>
+          <Field label={t('settings.nuvio_addon_meta')} hint={<>{t('settings.nuvio_addon_meta_info')} {t('settings.nuvio_info')}</>}>{choice('addonMeta')}</Field>
+          <Field label={t('settings.nuvio_addon_order')} hint={<>{t('settings.nuvio_addon_order_info')} {t('settings.nuvio_info')}</>}>{choice('addonOrder')}</Field>
+          <Field label={t('settings.nuvio_hero')} hint={<>{t('settings.nuvio_hero_info')} {t('settings.nuvio_info')}</>}>
+            <Select
+              className={`${FIELD_CONTROL} w-56`}
+              value={hero}
+              onChange={(v) => setNuvio(({ hero: _, ...rest }) => (v ? { ...rest, hero: [v] } : rest))}
+            >
+              <option value="">{t('settings.nuvio_keep')}</option>
+              {(heroRows.includes(hero) || !hero ? heroRows : [hero, ...heroRows]).map((r) => <option key={r} value={r}>{detail.names?.[r] ?? r.slice(r.indexOf(':') + 1)}</option>)}
+            </Select>
+          </Field>
         </FieldList>
       </Section>
       <div className="flex flex-wrap items-center gap-3">

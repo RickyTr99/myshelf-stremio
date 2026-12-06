@@ -86,6 +86,20 @@ export interface Profile {
   meta?: boolean;
   /** Where series episodes come from (default TMDB; TVDB needs a key, and falls back to TMDB). */
   episodes?: 'tmdb' | 'tvdb';
+  /** Nuvio app settings written by "Send to Nuvio"; a missing field leaves the app's own. */
+  nuvio?: NuvioApp;
+}
+
+/** Nuvio app settings MyShelf can set. TV only, except `cleanNames` (TV and phone). */
+export interface NuvioApp {
+  /** Row names without the type ("Movie") and the addon name. */
+  cleanNames?: boolean;
+  /** Details from the addons (MyShelf) rather than Nuvio's own. */
+  addonMeta?: boolean;
+  /** Rows in the addons' order (the catalogs' order in the manifest). */
+  addonOrder?: boolean;
+  /** Rows shown in the hero at the top of the home, as "<type>:<id>". */
+  hero?: string[];
 }
 
 export interface NuvioCatalogSource { addonId: string; type: string; catalogId: string; genre: string | null }

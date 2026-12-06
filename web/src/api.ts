@@ -47,7 +47,10 @@ export interface Row { id: string; type: Kind; name: string; kind: string; avail
 
 export interface CatalogDef { id: string; type: Kind; name: string; home?: boolean; source: { kind: string; [k: string]: unknown }; [k: string]: unknown }
 
-export interface Profile { name: string; language: string; region: string; catalogs: CatalogDef[]; collections?: Collection[]; meta?: boolean; episodes?: 'tmdb' | 'tvdb'; search?: { enabled?: boolean; anime?: boolean }; [k: string]: unknown }
+export interface Profile { name: string; language: string; region: string; catalogs: CatalogDef[]; collections?: Collection[]; meta?: boolean; episodes?: 'tmdb' | 'tvdb'; search?: { enabled?: boolean; anime?: boolean }; nuvio?: NuvioApp; [k: string]: unknown }
+
+/** Nuvio app settings written by Send to Nuvio; a missing field leaves the app's own. */
+export interface NuvioApp { cleanNames?: boolean; addonMeta?: boolean; addonOrder?: boolean; hero?: string[] }
 
 // Nuvio collections, as Nuvio reads them (enum values from Nuvio's models). Unknown fields are kept as they are.
 export type TileShape = 'POSTER' | 'LANDSCAPE' | 'SQUARE';
