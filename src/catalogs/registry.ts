@@ -208,7 +208,7 @@ export function catalogBrand(id: string): Brand | undefined {
   }
   if ((x = /^(?:service|chart)_(.+)$/.exec(stem))) {
     const s = splitVariant(x[1], SERVICES);
-    const n = s && SERVICES[s.key].network;
+    const n = s && (SERVICES[s.key].network ?? SERVICES[s.key].logo);
     return n ? { kind: 'network', id: n } : undefined;
   }
   return undefined;

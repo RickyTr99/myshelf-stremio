@@ -6,6 +6,8 @@ export interface Service {
   /** TMDB watch provider ID(s), "|" = any of them. */
   provider: number | string;
   network?: number;
+  /** TMDB network used only for the logo on folder covers (its shows are not the service's originals). */
+  logo?: number;
   region?: string;
 }
 
@@ -18,12 +20,12 @@ export const SERVICES: Record<string, Service> = {
   paramount: { label: 'Paramount+', provider: 531, network: 4330 },
   hulu: { label: 'Hulu', provider: 15, network: 453, region: 'US' },
   crunchyroll: { label: 'Crunchyroll', provider: 283, network: 1112 },
-  discovery: { label: 'Discovery+', provider: '524|584' },
-  pluto: { label: 'Pluto TV', provider: 300 },
-  now: { label: 'NOW', provider: 39 },
-  skygo: { label: 'Sky Go', provider: 29 },
-  timvision: { label: 'Timvision', provider: 109 },
-  infinity: { label: 'Mediaset Infinity', provider: 359 },
-  raiplay: { label: 'RaiPlay', provider: 222 },
-  mubi: { label: 'MUBI', provider: 11 },
+  discovery: { label: 'Discovery+', provider: '524|584', logo: 4741 },
+  pluto: { label: 'Pluto TV', provider: 300, logo: 3245 },
+  now: { label: 'NOW', provider: 39, logo: 5652 },
+  skygo: { label: 'Sky Go', provider: 29, logo: 7520 },
+  timvision: { label: 'Timvision', provider: 109, logo: 1322 },
+  infinity: { label: 'Mediaset Infinity', provider: 359, logo: 7919 },
+  raiplay: { label: 'RaiPlay', provider: 222, logo: 3463 },
+  mubi: { label: 'MUBI', provider: 11, logo: 8303 },
 };

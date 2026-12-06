@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import opentype from 'opentype.js';
 import sharp from 'sharp';
 import { config } from '../config.ts';
+import { cached } from '../cache.ts';
 import { readBody } from '../http.ts';
 import type { Brand } from '../catalogs/registry.ts';
 import { IMG, tmdbGet } from '../sources/tmdb.ts';
@@ -18,7 +19,7 @@ const LANDSCAPE: Canvas = { w: 1280, h: 720 };
 const SQUARE: Canvas = { w: 960, h: 960 };
 const MARGIN = 68;
 /** Bump when the drawing changes, so covers are drawn again. */
-export const STYLE = 4;
+export const STYLE = 5;
 
 const FONT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../assets/fonts/ArchivoBlack-Regular.ttf');
 
@@ -32,21 +33,42 @@ async function download(url: string): Promise<Buffer> {
 
 interface TmdbLogo { file_path: string; file_type?: string; vote_average?: number; aspect_ratio?: number }
 
-/** Best PNG logo of a TMDB company or network, or undefined. */
+/**
+ * The first logo of a TMDB company or network (best voted first) that can be drawn white on a cover, or undefined.
+ * The choice is kept for 30 days.
+ */
 export async function brandLogo(b: Brand): Promise<string | undefined> {
-  const r = await tmdbGet<{ logos?: TmdbLogo[] }>(`/${b.kind}/${b.id}/images`, {}, 30 * 86400).catch(() => undefined);
-  // `file_type` is the uploaded original (often .svg); TMDB serves every logo as the PNG named in `file_path`.
-  const logos = (r?.logos ?? []).filter((l) => l.file_path.endsWith('.png'));
-  logos.sort((a, b2) => (b2.vote_average ?? 0) - (a.vote_average ?? 0));
-  return logos[0]?.file_path;
+  const pick = await cached<{ path: string | null }>(`logo:${b.kind}:${b.id}`, { ttl: 30 * 86400, swr: 2 }, async () => {
+    const r = await tmdbGet<{ logos?: TmdbLogo[] }>(`/${b.kind}/${b.id}/images`, {}, 30 * 86400);
+    // `file_type` is the uploaded original (often .svg); TMDB serves every logo as the PNG named in `file_path`.
+    const logos = (r.logos ?? []).filter((l) => l.file_path.endsWith('.png'));
+    logos.sort((a, b2) => (b2.vote_average ?? 0) - (a.vote_average ?? 0));
+    for (const l of logos.slice(0, 12)) {
+      const buf = await download(`${IMG}/w500${l.file_path}`).catch(() => undefined);
+      if (buf && (await whiteLogo(buf, LANDSCAPE).catch(() => undefined))) return { path: l.file_path };
+    }
+    return { path: null };
+  }).catch(() => undefined);
+  return pick?.path ?? undefined;
 }
+
+type Mark = { data: Buffer; width: number; height: number };
+
+const isLight = (d: Buffer, i: number) => {
+  const max = Math.max(d[i], d[i + 1], d[i + 2]);
+  const min = Math.min(d[i], d[i + 1], d[i + 2]);
+  return d[i + 3] >= 128 && min > 190 && max - min < 40;
+};
 
 /**
  * The logo as a white silhouette (keeps its alpha), sized by area so that wide and compact logos look equally
  * heavy (about 5% of the image, at most 38% wide and 22% high). Undefined when it has no transparency (a boxed
- * logo) or is clearly taller than wide (unreadable at tile size): the title is drawn instead.
+ * logo), is clearly taller than wide (unreadable at tile size) or gives an unreadable shape.
+ * Two-tone logos (white letters on a coloured shape) are tried twice: first keeping only the light parts (a badge
+ * becomes its letters), then as a cut-out (the shape stays, the white letters enclosed in it become holes, e.g. a
+ * box with a name in it, Discovery+'s "D"). Single-colour logos become a plain silhouette.
  */
-async function whiteLogo(buf: Buffer, c: Canvas): Promise<{ data: Buffer; width: number; height: number } | undefined> {
+export async function whiteLogo(buf: Buffer, c: Canvas): Promise<Mark | undefined> {
   const trimmed = await sharp(buf).ensureAlpha().trim().png().toBuffer({ resolveWithObject: true });
   const aspect = trimmed.info.width / trimmed.info.height;
   if (aspect < 0.75) return undefined;
@@ -60,33 +82,63 @@ async function whiteLogo(buf: Buffer, c: Canvas): Promise<{ data: Buffer; width:
   let transparent = 0;
   for (let i = 3; i < data.length; i += 4) if (data[i] < 32) transparent++;
   if (transparent / (info.width * info.height) < 0.08) return undefined;
-  // Two-tone logos (white letters on a coloured shape, e.g. a badge) would become a blank shape: keep only the
-  // light parts. Single-colour logos become a plain white silhouette.
   let opaque = 0;
   let light = 0;
   for (let i = 0; i < data.length; i += 4) {
     if (data[i + 3] < 128) continue;
     opaque++;
-    const max = Math.max(data[i], data[i + 1], data[i + 2]);
-    const min = Math.min(data[i], data[i + 1], data[i + 2]);
-    if (min > 190 && max - min < 40) light++;
+    if (isLight(data, i)) light++;
   }
-  const knockout = opaque > 0 && light / opaque > 0.08 && light / opaque < 0.7;
-  for (let i = 0; i < data.length; i += 4) {
-    if (knockout) {
-      const min = Math.min(data[i], data[i + 1], data[i + 2]);
-      // Soft edge between the coloured shape and the light letters.
-      data[i + 3] = Math.round((data[i + 3] * Math.max(0, Math.min(1, (min - 150) / 60))));
+  const twoTone = opaque > 0 && light / opaque > 0.08 && light / opaque < 0.7;
+  return (twoTone && (await finish(knockout(data), info.width, info.height, aspect))) || finish(cutout(data, info.width, info.height), info.width, info.height, aspect);
+}
+
+/** Only the light parts, with a soft edge towards the coloured shape. */
+function knockout(src: Buffer): Buffer {
+  const d = Buffer.from(src);
+  for (let i = 0; i < d.length; i += 4) {
+    const min = Math.min(d[i], d[i + 1], d[i + 2]);
+    d[i + 3] = Math.round(d[i + 3] * Math.max(0, Math.min(1, (min - 150) / 60)));
+  }
+  return d;
+}
+
+/** Everything opaque, except light areas that do not touch the outside (letters inside a shape): those are holes. */
+function cutout(src: Buffer, w: number, h: number): Buffer {
+  const d = Buffer.from(src);
+  const seen = new Uint8Array(w * h);
+  for (let start = 0; start < w * h; start++) {
+    if (seen[start] || !isLight(d, start * 4)) continue;
+    const comp = [start];
+    seen[start] = 1;
+    let outside = false;
+    for (let n = 0; n < comp.length; n++) {
+      const p = comp[n];
+      const x = p % w;
+      const y = (p - x) / w;
+      for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) { outside = true; continue; }
+        const q = ny * w + nx;
+        if (d[q * 4 + 3] < 128) outside = true;
+        else if (!seen[q] && isLight(d, q * 4)) { seen[q] = 1; comp.push(q); }
+      }
     }
-    data[i] = data[i + 1] = data[i + 2] = 255;
+    if (!outside) for (const p of comp) d[p * 4 + 3] = 0;
   }
-  // Unreadable results: a solid blob (an emblem without inner detail) or too little ink (thin, tiny text).
+  return d;
+}
+
+/** White, or undefined when unreadable: a solid blob (an emblem without inner detail) or too little ink. */
+async function finish(d: Buffer, w: number, h: number, aspect: number): Promise<Mark | undefined> {
   let ink = 0;
-  for (let i = 3; i < data.length; i += 4) if (data[i] >= 128) ink++;
-  const fill = ink / (info.width * info.height);
+  for (let i = 0; i < d.length; i += 4) {
+    d[i] = d[i + 1] = d[i + 2] = 255;
+    if (d[i + 3] >= 128) ink++;
+  }
+  const fill = ink / (w * h);
   if (fill < 0.12 || (fill > 0.6 && aspect < 1.6)) return undefined;
-  const png = await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer();
-  return { data: png, width: info.width, height: info.height };
+  const png = await sharp(d, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer();
+  return { data: png, width: w, height: h };
 }
 
 let font: opentype.Font | undefined;
