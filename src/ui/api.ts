@@ -89,13 +89,12 @@ export function apiRoutes(app: FastifyInstance): void {
     })),
   );
 
-  // `?only=profile`: just the profile, its save time and the rows' names (Settings), without the rows' state.
+  // `?only=profile`: just the profile and its save time (Settings), without the rows' state.
   app.get<{ Params: { slug: string }; Querystring: { only?: string } }>('/api/profiles/:slug', async (req, reply) => {
     const sp = getProfileBySlug(req.params.slug);
     if (!sp) return reply.code(404).send({ error: 'not found' });
     if (req.query.only === 'profile') {
-      const names = Object.fromEntries((editorRows(sp.slug) ?? []).map((r) => [`${r.type}:${r.id}`, r.name]));
-      return { slug: sp.slug, updatedAt: sp.updatedAt, profile: sp.profile, names };
+      return { slug: sp.slug, updatedAt: sp.updatedAt, profile: sp.profile };
     }
     const base = publicBase(req);
     return {

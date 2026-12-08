@@ -321,20 +321,7 @@
     "section_ai": "AI",
     "section_general": "General",
     "section_profiles": "Profiles",
-    "new": "New",
-    "nuvio_keep": "As in the app",
-    "nuvio_on": "Yes",
-    "nuvio_off": "No",
-    "nuvio_info": "Written to Nuvio by Send to Nuvio. \"As in the app\" keeps the choice made on the device.",
-    "nuvio_clean_names": "Clean names",
-    "nuvio_clean_names_info": "Row names without the type (Movie, Series) and the addon name. TV and phone.",
-    "nuvio_addon_meta": "Details from addons",
-    "nuvio_addon_meta_info": "TV only: title details come from the addons (MyShelf) instead of Nuvio.",
-    "nuvio_addon_order": "Addon order",
-    "nuvio_addon_order_info": "TV only: rows follow the order of the addons and their catalogs; they can't be reordered in the app. Not synced on phones.",
-    "nuvio_hero": "Hero",
-    "nuvio_hero_info": "TV only: row shown in the large banner at the top of the home.",
-    "section_nuvio_app": "Nuvio app"
+    "new": "New"
   },
   "keys": {
     "tmdb": "TMDB",
@@ -554,8 +541,7 @@
     "send_shared": "Send without separating",
     "unshare_failed": "separation failed",
     "restore_sharing": "Restore sharing",
-    "restore_sharing_confirm": "Put the profiles back as before the separation (sharing and old addon lists)?",
-    "tv_missing": "TV settings not in the cloud yet: written at the next send after Nuvio is opened on the TV"
+    "restore_sharing_confirm": "Put the profiles back as before the separation (sharing and old addon lists)?"
   },
   "list": {
     "titles": "Titles",

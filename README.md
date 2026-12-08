@@ -99,8 +99,6 @@ in Stremio or Nuvio, with a QR code.
 - Stremio and Nuvio need HTTPS (except on localhost): put MyShelf behind a reverse proxy and set `BASE_URL`.
 - For Nuvio, link your account in Install (or Settings → Nuvio) and use **Send to Nuvio**. Without an account you can
   import `collections.json` (same address as `manifest.json`) in Nuvio, again after each change.
-  Settings → General → Nuvio app picks a few app settings it also writes (clean row names; on TV: details from
-  addons, addon order, hero row).
 - Forgot the password? `docker compose exec myshelf node dist/cli.js reset-login` prints a new setup code.
 - To update: `docker compose pull && docker compose up -d`.
 

@@ -1,7 +1,7 @@
 // Nuvio accounts: link (a popup), manage (Settings → Nuvio) and send a profile to Nuvio profiles (Install). The server
 // writes the addon, the collections and the home order through Nuvio's sync API.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, ChevronDown, ChevronRight, Link2, Minus, Loader2, MonitorOff, Plus, RefreshCw, Send, Unlink, X, Undo2 } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, ChevronRight, Link2, Minus, Loader2, Plus, RefreshCw, Send, Unlink, X, Undo2 } from 'lucide-react';
 import { ApiError, api } from '../api';
 import { useI18n } from '../i18n';
 import { ago } from '../time';
@@ -14,7 +14,7 @@ export interface NuvioAccount { id: string; email: string; server: string; custo
 export interface NuvioProfile { index: number; name: string; color?: string; avatar?: string; sharedAddons: boolean }
 interface Target { account: string; profile: number }
 interface PushProgress { done?: number; total?: number; current?: Target }
-interface PushResult extends Target { ok: boolean; addon?: 'added' | 'present' | 'shared_missing'; personal?: boolean; unshareError?: string; collections?: number; rows?: number; tv?: 'set' | 'same' | 'missing'; error?: string }
+interface PushResult extends Target { ok: boolean; addon?: 'added' | 'present' | 'shared_missing'; personal?: boolean; unshareError?: string; collections?: number; rows?: number; error?: string }
 interface Overview {
   accounts: Array<NuvioAccount & { profiles: NuvioProfile[]; error?: string }>;
   targets: Target[];
@@ -609,10 +609,6 @@ export function NuvioSend({ slug, onAccounts }: { slug: string; onAccounts: (n: 
                         <span className={`flex items-center gap-1 text-[11px] ${r.ok ? (r.addon === 'shared_missing' ? 'text-amber-400' : 'text-gray-500') : 'text-red-400'}`}>
                           {r.ok ? <Check size={11} /> : <AlertTriangle size={11} />}
                           {r.ok ? ago(data.pushed!.at, lang) : t('nuvio.failed')}
-                          {r.ok && r.tv === 'missing' && (
-                            // Never opened on a TV (phone-only profile): the TV settings are written once it is.
-                            <span title={t('nuvio.tv_missing')} aria-label={t('nuvio.tv_missing')}><MonitorOff size={11} /></span>
-                          )}
                         </span>
                       )}
                     </button>

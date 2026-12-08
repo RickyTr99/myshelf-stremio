@@ -321,20 +321,7 @@
     "section_ai": "IA",
     "section_general": "Generale",
     "section_profiles": "Profili",
-    "new": "Nuovo",
-    "nuvio_keep": "Come nell'app",
-    "nuvio_on": "Sì",
-    "nuvio_off": "No",
-    "nuvio_info": "Scritte in Nuvio con Invia a Nuvio. \"Come nell'app\" lascia la scelta fatta sul dispositivo.",
-    "nuvio_clean_names": "Nomi puliti",
-    "nuvio_clean_names_info": "Nomi delle righe senza tipo (Film, Serie) e nome dell'addon. TV e telefono.",
-    "nuvio_addon_meta": "Schede dagli addon",
-    "nuvio_addon_meta_info": "Solo TV: le schede dei titoli arrivano dagli addon (MyShelf) invece che da Nuvio.",
-    "nuvio_addon_order": "Ordine degli addon",
-    "nuvio_addon_order_info": "Solo TV: le righe seguono l'ordine degli addon e dei loro cataloghi; riordinarle nell'app non è più possibile. Sul telefono non si sincronizza.",
-    "nuvio_hero": "In evidenza",
-    "nuvio_hero_info": "Solo TV: riga mostrata nel riquadro grande in cima alla home.",
-    "section_nuvio_app": "App Nuvio"
+    "new": "Nuovo"
   },
   "keys": {
     "tmdb": "TMDB",
@@ -554,8 +541,7 @@
     "send_shared": "Invia senza separare",
     "unshare_failed": "separazione non riuscita",
     "restore_sharing": "Ripristina condivisione",
-    "restore_sharing_confirm": "Rimettere i profili come prima della separazione (condivisione e vecchie liste di addon)?",
-    "tv_missing": "Impostazioni TV non ancora nel cloud: si scrivono al prossimo invio dopo aver aperto Nuvio sulla TV"
+    "restore_sharing_confirm": "Rimettere i profili come prima della separazione (condivisione e vecchie liste di addon)?"
   },
   "list": {
     "titles": "Titoli",

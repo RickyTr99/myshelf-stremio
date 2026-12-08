@@ -425,7 +425,7 @@ export const OPS = {
 
   update_settings: op({
     title: 'Update settings',
-    description: 'Profile settings: name, language (TMDB, e.g. it-IT), region (country, e.g. IT), search rows, details pages (meta), episodes source, Nuvio app settings.',
+    description: 'Profile settings: name, language (TMDB, e.g. it-IT), region (country, e.g. IT), search rows, details pages (meta), episodes source.',
     args: {
       name: z.string().min(1).max(60).optional(),
       language: z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/).optional().describe('e.g. en-US, it-IT'),
@@ -433,12 +433,6 @@ export const OPS = {
       search: z.object({ enabled: z.boolean().optional(), anime: z.boolean().optional().describe('Anime in search rows of their own') }).optional(),
       meta: z.boolean().optional().describe('Details pages served by MyShelf (false: left to other addons)'),
       episodes: z.enum(['tmdb', 'tvdb']).optional().describe('Where series episodes come from (tvdb needs its key)'),
-      nuvio: z.object({
-        cleanNames: z.boolean().nullable().optional().describe('Row names without type and addon name (TV and phone)'),
-        addonMeta: z.boolean().nullable().optional().describe('TV: details from the addons (MyShelf) rather than Nuvio\'s own'),
-        addonOrder: z.boolean().nullable().optional().describe('TV: rows in the addons\' order'),
-        hero: z.array(z.string()).nullable().optional().describe('TV: rows ("<type>:<id>") in the hero at the top of the home'),
-      }).optional().describe('Nuvio app settings written by send_to_nuvio; null leaves the app\'s own'),
     },
     run: (p, _items, a) => {
       const changed: string[] = [];
@@ -455,17 +449,6 @@ export const OPS = {
         if (a.episodes === 'tvdb') p.episodes = 'tvdb';
         else delete p.episodes;
         changed.push('episodes');
-      }
-      if (a.nuvio) {
-        const n: Record<string, unknown> = { ...(p.nuvio ?? {}) };
-        for (const [k, v] of Object.entries(a.nuvio)) {
-          if (v === undefined) continue;
-          if (v === null || (Array.isArray(v) && !v.length)) delete n[k];
-          else n[k] = v;
-        }
-        if (Object.keys(n).length) p.nuvio = n as typeof p.nuvio;
-        else delete p.nuvio;
-        changed.push('Nuvio app');
       }
       return { note: `changed settings: ${changed.join(', ') || 'none'}` };
     },

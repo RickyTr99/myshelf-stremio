@@ -1,7 +1,7 @@
 // Structural validation of a profile, with messages that point to the faulty field.
 import { BECAUSE_ROWS } from '../foryou/score.ts';
 import { DEFAULT_REFRESH, REFRESH_CHOICES } from '../foryou/index.ts';
-import type { CatalogDef, NuvioApp, NuvioCollection, Profile } from '../types.ts';
+import type { CatalogDef, NuvioCollection, Profile } from '../types.ts';
 
 const SOURCE_KINDS = new Set(['tmdb', 'tmdb_collections', 'trakt', 'mdblist', 'anime_airing', 'chart', 'addon', 'list', 'merged', 'search', 'foryou', 'builtin']);
 
@@ -132,19 +132,6 @@ export function validateProfile(input: unknown): Profile {
     ...(p.search ? { search: p.search } : {}),
     ...(p.meta === false ? { meta: false } : {}),
     ...(p.episodes === 'tvdb' ? { episodes: 'tvdb' as const } : {}),
-    ...nuvioApp(p.nuvio, seen),
   };
 }
 
-/** Nuvio app settings: booleans kept when set, hero rows among the profile's. Nothing set → no field. */
-function nuvioApp(input: unknown, rows: Set<string>): { nuvio?: NuvioApp } {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
-  const n = input as Record<string, unknown>;
-  const out: NuvioApp = {};
-  for (const k of ['cleanNames', 'addonMeta', 'addonOrder'] as const) if (typeof n[k] === 'boolean') out[k] = n[k];
-  if (Array.isArray(n.hero)) {
-    const hero = [...new Set(n.hero.filter((x): x is string => typeof x === 'string' && rows.has(x)))];
-    if (hero.length) out.hero = hero;
-  }
-  return Object.keys(out).length ? { nuvio: out } : {};
-}

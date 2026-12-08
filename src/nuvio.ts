@@ -12,15 +12,13 @@ import { USER_AGENT, readBody } from './http.ts';
 import { log } from './log.ts';
 import { installUrl, type LoadedProfile } from './profile/store.ts';
 import { deleteViewers, viewerFor } from './foryou/viewers.ts';
-import type { NuvioApp, NuvioCollection } from './types.ts';
+import type { NuvioCollection } from './types.ts';
 
 export const NUVIO_SERVER = 'https://api.nuvio.tv';
 /** Publishable key that Nuvio publishes for third-party clients (nuvio.tv/docs/server-api): public, not a secret. */
 export const NUVIO_KEY = 'sb_publishable_1Clq8rlTVACkdcZuqr6_AD__xUUC_EN';
 /** Home order shared by Nuvio's TV, phone and desktop apps. */
 const HOME_PLATFORM = 'home_catalog_shared';
-// The TV app's settings (the phone's have another format, and none of ours but the row names, kept in HOME_PLATFORM).
-const TV_PLATFORM = 'tv';
 /** Profiles the current Nuvio apps support. */
 const MAX_PROFILES = 6;
 const MAX_ACCOUNTS = 20;
@@ -523,59 +521,6 @@ export function homeSequence(
   return out;
 }
 
-// ---- App settings ----
-
-/** The home settings shared by TV and phone with the app settings of the profile (row names: phone only). */
-export function withSharedAppSettings(settings: Record<string, unknown>, app: NuvioApp | undefined): Record<string, unknown> {
-  return app?.cleanNames === undefined ? settings : { ...settings, show_catalog_type: !app.cleanNames };
-}
-
-/**
- * TV app settings to set: preference name → value, as the TV app keeps them (`layout_settings`). Hero rows are the
- * profile's among `rows` (those sent to this Nuvio profile), as the TV's keys "<addon>_<type>_<catalog>".
- */
-export function tvAppSettings(app: NuvioApp | undefined, addonId: string, rows: Array<{ type: string; id: string }>): Record<string, boolean | string> {
-  const out: Record<string, boolean | string> = {};
-  if (!app) return out;
-  if (app.cleanNames !== undefined) {
-    out.catalog_type_suffix_enabled = !app.cleanNames;
-    out.catalog_addon_name_enabled = !app.cleanNames;
-  }
-  if (app.addonMeta !== undefined) out.prefer_external_meta_addon_detail = app.addonMeta;
-  if (app.addonOrder !== undefined) out.follow_addons_order = app.addonOrder;
-  const sent = new Set(rows.map((r) => `${r.type}:${r.id}`));
-  const hero = (app.hero ?? []).filter((r) => sent.has(r)).map((r) => {
-    const i = r.indexOf(':');
-    return `${addonId}_${r.slice(0, i)}_${r.slice(i + 1)}`;
-  });
-  if (hero.length) {
-    out.hero_section_enabled = true;
-    out.hero_catalog_keys = JSON.stringify(hero);
-    out.hero_catalog_key = hero[0];
-  }
-  return out;
-}
-
-/**
- * The TV's settings blob with `changes` in its layout settings ({type, value} entries, as the app writes them).
- * Undefined without the app's layout settings: the TV replaces each group as a whole, so a blob made here would wipe
- * the rest. `changed` false when it already had them.
- */
-export function mergeTvSettings(blob: unknown, changes: Record<string, boolean | string>): { settings: Record<string, unknown>; changed: boolean } | undefined {
-  const b = blob as { features?: Record<string, unknown> } | null | undefined;
-  const layout = b?.features?.layout_settings;
-  if (!layout || typeof layout !== 'object' || Array.isArray(layout)) return undefined;
-  const next: Record<string, unknown> = { ...(layout as Record<string, unknown>) };
-  let changed = false;
-  for (const [k, value] of Object.entries(changes)) {
-    const entry = { type: typeof value === 'boolean' ? 'boolean' : 'string', value };
-    if (JSON.stringify(next[k]) === JSON.stringify(entry)) continue;
-    next[k] = entry;
-    changed = true;
-  }
-  return { settings: { ...(b as Record<string, unknown>), features: { ...b!.features, layout_settings: next } }, changed };
-}
-
 // ---- Push ----
 
 export interface Target { account: string; profile: number }
@@ -593,11 +538,6 @@ export interface PushResult extends Target {
   unshareError?: string;
   collections?: number;
   rows?: number;
-  /**
-   * TV app settings: written, already so, or not found (the TV has never saved its settings for this profile; they
-   * are written at the next push after Nuvio is opened on the TV). Absent when the profile sets none.
-   */
-  tv?: 'set' | 'same' | 'missing';
   /** `auth`: the account's session is gone; otherwise Nuvio's message. */
   error?: string;
 }
@@ -616,9 +556,8 @@ export function nuvioTargets(slug: string): { targets: Target[]; pushed?: { at: 
 
 export interface PushProgress { done: number; total: number; current?: Target }
 
-// Steps of one push: the profile list of each account, then 8 calls per Nuvio profile (2 for the TV settings, counted
-// also when there are none to write).
-const STEPS_PER_TARGET = 8;
+// Steps of one push: the profile list of each account, then 6 calls per Nuvio profile.
+const STEPS_PER_TARGET = 6;
 
 /** Send a profile to Nuvio profiles of one or more accounts. `base`: public address of this server (addon URL, covers). */
 export async function nuvioPush(p: LoadedProfile, targets: Target[], base: string, onProgress?: (p: PushProgress) => void): Promise<PushResult[]> {
@@ -674,24 +613,12 @@ export async function nuvioPush(p: LoadedProfile, targets: Target[], base: strin
     const home = (await rpc<Array<{ settings_json?: Record<string, unknown> }>>(account, 'sync_pull_home_catalog_settings', { p_profile_id: index, p_platform: HOME_PLATFORM }))?.[0];
     tick();
     const kind = np.sharedAddons ? 'shared' : 'personal';
-    const settings = withSharedAppSettings(mergeHomeOrder(home?.settings_json, { addonId: ourId, items: sequence[kind], removed: merged.removed }), p.profile.nuvio);
+    const settings = mergeHomeOrder(home?.settings_json, { addonId: ourId, items: sequence[kind], removed: merged.removed });
     await rpc(account, 'sync_push_home_catalog_settings', { p_profile_id: index, p_platform: HOME_PLATFORM, p_settings_json: settings });
     tick();
 
-    let tv: PushResult['tv'];
-    const changes = tvAppSettings(p.profile.nuvio, ourId, plan[kind]);
-    if (Object.keys(changes).length) {
-      const blob = (await rpc<Array<{ settings_json?: unknown }>>(account, 'sync_pull_profile_settings_blob', { p_profile_id: index, p_platform: TV_PLATFORM }))?.[0];
-      tick();
-      const next = mergeTvSettings(blob?.settings_json, changes);
-      // Without the TV's settings only the row names are also in the shared home settings (phones): no warning.
-      const tvOnly = Object.keys(changes).some((k) => !k.startsWith('catalog_'));
-      tv = next ? (next.changed ? 'set' : 'same') : tvOnly ? 'missing' : undefined;
-      if (next?.changed) await rpc(account, 'sync_push_profile_settings_blob', { p_profile_id: index, p_platform: TV_PLATFORM, p_settings_json: next.settings });
-      tick();
-    }
     log.info(`profile "${p.slug}" sent to a Nuvio profile`);
-    return { account, profile: index, ok: true, addon, personal: !np.sharedAddons, collections: ours.length, rows: plan[kind].length, ...(tv ? { tv } : {}) };
+    return { account, profile: index, ok: true, addon, personal: !np.sharedAddons, collections: ours.length, rows: plan[kind].length };
   };
 
   // Accounts in parallel, the profiles of one account in turn.
